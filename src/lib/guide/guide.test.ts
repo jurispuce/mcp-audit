@@ -12,12 +12,16 @@ import {
 	chapterOf,
 	clock,
 	connectorReady,
-	whereInStep,
 	desktopConfig,
 	fill,
+	pathProgress,
 	rich,
+	SUBSTEPS,
 	stepByKey,
-	stepProgress
+	substepByKey,
+	substepsOn,
+	type SubstepFact,
+	type SubstepKey
 } from './content.ts';
 import { ADDRESS_PLACEHOLDER, GUIDE_TITLE, guideDocument, guideFragment, guidePolicy } from './standalone.ts';
 
@@ -27,11 +31,12 @@ const routeExists = (href: string) =>
 	existsSync(path.join(ROUTES, href.replace(/^\//, ''), '+page.server.ts'));
 
 describe('guide content (#84)', () => {
-	it('is five steps that cover the eight phases once each, and every screen is a real route', () => {
+	it('is five steps of substeps, each substep once, and every screen is a real route', () => {
 		expect(STEPS.map((s) => s.number)).toEqual([1, 2, 3, 4, 5]);
-		expect(STEPS.flatMap((s) => s.phases).sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+		const keys = SUBSTEPS.map((x) => x.sub.key);
+		expect(new Set(keys).size).toBe(keys.length);
 		for (const s of STEPS) {
-			expect(s.you.length, s.key).toBeGreaterThan(0);
+			expect(s.subs.length, s.key).toBeGreaterThan(1);
 			expect(s.ai.length, s.key).toBeGreaterThan(0);
 			for (const screen of s.screens) expect(routeExists(`/e/[e]${screen.path}`), screen.path).toBe(true);
 		}
@@ -51,20 +56,23 @@ describe('guide content (#84)', () => {
 		for (const n of named) expect(labels.has(n) || n === 'Propose findings', n).toBe(true);
 	});
 
-	it("takes each step's state from the phases: done, then the first open one, then to do", () => {
-		const phases = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
-			number: n,
-			title: `P${n}`,
-			fact: '',
-			done: n <= 5
-		}));
-		const p = stepProgress(phases);
-		expect(STEPS.map((s) => p.get(s.key)!.state)).toEqual(['done', 'done', 'current', 'todo', 'todo']);
-		expect(p.get('setup')!.facts.map((f) => f.title)).toEqual(['P1', 'P2', 'P3', 'P4']);
-		// One phase of a step open: the step is not done.
-		phases[2]!.done = false;
-		expect(stepProgress(phases).get('setup')!.state).toBe('current');
-		expect(stepProgress(phases).get('rules')!.state).toBe('done');
+	it("takes each substep's and step's state from the facts: the first open substep is current (#115)", () => {
+		const facts = (done: (k: SubstepKey) => boolean) =>
+			Object.fromEntries(
+				SUBSTEPS.map((x) => [x.sub.key, { done: done(x.sub.key), fact: x.sub.key }])
+			) as Record<SubstepKey, SubstepFact>;
+		const set = ['details', 'documents', 'requirements', 'scopes', 'roles', 'risks', 'extract', 'review'];
+		let p = pathProgress(facts((k) => set.includes(k)));
+		expect(p.steps.map((s) => s.state)).toEqual(['done', 'done', 'current', 'todo', 'todo']);
+		expect(p.current).toMatchObject({ key: 'inputs', number: '3.1', screen: '/plan/events' });
+		expect(p.doneCount).toBe(8);
+		// One substep of a step open: the step is current; a later done step stays done.
+		p = pathProgress(facts((k) => set.includes(k) && k !== 'scopes'));
+		expect(p.steps.map((s) => s.state)).toEqual(['current', 'done', 'todo', 'todo', 'todo']);
+		expect(p.current?.number).toBe('1.4');
+		expect(p.steps[0]!.subs.map((x) => x.state)).toEqual(['done', 'done', 'done', 'current', 'done', 'done']);
+		// All done: nothing is current.
+		expect(pathProgress(facts(() => true)).current).toBeNull();
 	});
 
 	it('fills the address into commands; the desktop bridge allows http only for an http address', () => {
@@ -150,40 +158,34 @@ describe('the guide as a public page (#100)', () => {
 describe('the guide as a path to follow (#106)', () => {
 	const STATIC = path.resolve(import.meta.dirname, '../../../static');
 
-	it('ties every action to a screen of its step, and every screen is a real route', () => {
+	it('ties every substep to a screen of its step, and every screen is a real route', () => {
 		for (const s of STEPS) {
 			const paths = s.screens.map((x) => x.path);
-			expect(s.you.length, s.key).toBeGreaterThan(1);
-			for (const a of s.you) {
-				expect(a.screen, a.text).toBeDefined();
-				expect(paths, `${s.key}: ${a.text}`).toContain(a.screen);
+			for (const a of s.subs) {
+				expect(paths, `${s.key}: ${a.title}`).toContain(a.screen);
 				expect(routeExists(`/e/[e]${a.screen}`), a.screen).toBe(true);
 			}
 		}
+		// Set up starts with the documents and ends with the risks (#115).
+		expect(stepByKey('setup')!.subs.map((x) => x.key)).toEqual([
+			'details',
+			'documents',
+			'requirements',
+			'scopes',
+			'roles',
+			'risks'
+		]);
 	});
 
-	it('tells, on each screen, what to do there and where the next action is', () => {
-		const plan = stepByKey('plan')!;
-		const onEvents = whereInStep(plan, '/plan/events');
-		expect(onEvents.here.map((a) => a.text)).toEqual([plan.you[0]!.text, plan.you[1]!.text]);
-		expect(onEvents.next?.screen).toBe('/plan/coverage');
-		expect(whereInStep(plan, '/plan/coverage').next?.screen).toBe('/plan/document');
-		// The last screen of a step has no next action.
-		expect(whereInStep(plan, '/plan/document')).toMatchObject({ next: null });
-		// A screen of another step: nothing here; the next action is the step's first.
-		expect(whereInStep(plan, '/findings/matrix')).toEqual({ here: [], next: plan.you[0] });
+	it('knows which substeps each screen is for (#115)', () => {
+		expect(substepsOn('/plan/events').map((x) => x.number)).toEqual(['3.1', '3.2']);
+		expect(substepsOn('/setup/documents').map((x) => x.sub.key)).toEqual(['documents', 'extract', 'review']);
 		// A screen covers the pages below it: an event's own page is Run, All events.
-		const run = stepByKey('run')!;
-		expect(whereInStep(run, '/run/events/abc-123').here.map((a) => a.screen)).toEqual([
-			'/run/events',
-			'/run/events',
-			'/run/events'
-		]);
-		expect(whereInStep(run, '/run/events/abc-123').next?.screen).toBe('/run/inbox');
+		expect(substepsOn('/run/events/abc-123').map((x) => x.sub.key)).toEqual(['report']);
 		// Home is the empty path, and only Home.
-		const setup = stepByKey('setup')!;
-		expect(whereInStep(setup, '').here.map((a) => a.screen)).toEqual(['']);
-		expect(whereInStep(setup, '/setup/risks').here.map((a) => a.screen)).toEqual(['/setup/risks']);
+		expect(substepsOn('').map((x) => x.sub.key)).toEqual(['details']);
+		expect(substepsOn('/proposals')).toEqual([]);
+		expect(substepByKey('risks')?.number).toBe('1.6');
 		expect(stepByKey('nonsense')).toBeNull();
 	});
 

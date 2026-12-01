@@ -14,14 +14,39 @@ export interface GuideScreen {
 	path: string;
 }
 
+export type SubstepKey =
+	| 'details'
+	| 'documents'
+	| 'requirements'
+	| 'scopes'
+	| 'roles'
+	| 'risks'
+	| 'extract'
+	| 'review'
+	| 'inputs'
+	| 'draft'
+	| 'coverage'
+	| 'agree'
+	| 'hold'
+	| 'inbox'
+	| 'report'
+	| 'propose'
+	| 'approve'
+	| 'export';
+
 /**
- * One thing a person does in a step. `screen` is where it is done, a path below /e/:e as in the
- * step's `screens`; the guide's Go button opens it, and the guide bar shows the action there (#106).
- * A screen also covers the pages below it: /run/events covers an event's own page.
+ * One substep of the audit path: a thing a person does, on one screen (#115). `screen` is a path below
+ * /e/:e as in the step's `screens`; Home's path, the guide's Go button and the path bar open it. A
+ * screen also covers the pages below it: /run/events covers an event's own page. Its number ("1.2") is
+ * the step's number and its place in the step.
  */
-export interface GuideAction {
+export interface Substep {
+	key: SubstepKey;
+	/** Short, for Home and the path bar: "Collect the auditee's documents". */
+	title: string;
+	/** What the person does, for the guide. */
 	text: string;
-	screen?: string;
+	screen: string;
 }
 
 export interface GuideStep {
@@ -30,9 +55,8 @@ export interface GuideStep {
 	title: string;
 	/** One line under the title. */
 	summary: string;
-	/** Numbers of the Home checklist's phases this step covers. */
-	phases: number[];
-	you: GuideAction[];
+	/** The substeps, in the order the work is done. */
+	subs: Substep[];
 	ai: string[];
 	decide: string;
 	done: string;
@@ -97,35 +121,57 @@ export const STEPS: GuideStep[] = [
 		number: 1,
 		title: 'Set up',
 		summary: 'Say what is audited, and against what.',
-		phases: [1, 2, 3, 4],
-		you: [
+		subs: [
 			{
+				key: 'details',
+				title: 'Engagement details',
 				text: 'Create the engagement: the auditee, the dates, the working language and the report language. Change them under **Edit details** on Home.',
 				screen: ''
 			},
 			{
-				text: 'Select the requirements from the library, for example NIS 2 Article 21 or ISO 27001 Annex A.',
+				key: 'documents',
+				title: "Collect the auditee's documents",
+				text: "Upload the auditee's documents in one go: policies, procedures, registers, the Statement of Applicability, screenshots and records. Each document needs a kind: confirm the kind AI recognised, or set it yourself.",
+				screen: '/setup/documents'
+			},
+			{
+				key: 'requirements',
+				title: 'Select requirements',
+				text: "Select the requirements from the library for the auditee's role, for example NIS 2 Article 21 for an important entity, or ISO 27001 Annex A. Rules the documents refer to that the library lacks are offered for import.",
 				screen: '/setup/requirements'
 			},
 			{
-				text: 'Choose one scope or several. With several, say per requirement whether it gets one finding or one per scope.',
+				key: 'scopes',
+				title: 'Decide the scopes',
+				text: 'Choose one scope or several, such as the sites the documents name. With several, say per requirement whether it gets one finding or one per scope.',
 				screen: '/setup/scopes'
 			},
-			{ text: "Record the auditee's roles: who owns what.", screen: '/setup/auditee' },
 			{
-				text: 'Record at least one risk. Risks set how critical each requirement is.',
+				key: 'roles',
+				title: "Record the auditee's roles",
+				text: "Record the auditee's roles: who owns what.",
+				screen: '/setup/auditee'
+			},
+			{
+				key: 'risks',
+				title: 'Record the risks',
+				text: 'Record at least one risk, from the risk register among the documents where there is one. Risks set how critical each requirement is.',
 				screen: '/setup/risks'
 			}
 		],
 		ai: [
+			"**Recognise documents** proposes each document's kind, such as policy, risk register, incident register or Statement of Applicability, and notes the external rules and the sites it names.",
 			"**Derive roles from documents** proposes the auditee's roles with the document each was found in.",
-			'**Extract risks** reads an uploaded risk register (PDF, Excel, Word, CSV or Markdown). With web search on, it also proposes recent risks the register lacks.',
+			'**Extract risks** reads the risk register found among the documents, or one you upload (PDF, Excel, Word, CSV or Markdown). With web search on, it also proposes recent risks the register lacks.',
 			'For ISO 27001 and 27701, **Check scope against SoA** flags selected controls the Statement of Applicability excludes or does not list.'
 		],
-		decide: 'Which requirements and scopes are in the audit, and which proposed roles and risks you accept.',
-		done: 'Requirements are selected, at least one role and one risk are recorded, and scope handling is set.',
+		decide:
+			'Which requirements and scopes are in the audit, which kinds, roles and risks you accept, and which rules the documents refer to are worth importing.',
+		done: 'Every document has a kind, requirements are selected, scope handling is set, and at least one role and one risk are recorded.',
+		tip: 'Upload everything at the start. A risk register or SoA among the documents is used later on Risks and Requirements, so nobody asks for it twice.',
 		screens: [
 			{ label: 'Home', path: '' },
+			{ label: 'Set-up, Documents', path: '/setup/documents' },
 			{ label: 'Set-up, Requirements', path: '/setup/requirements' },
 			{ label: 'Set-up, Scopes', path: '/setup/scopes' },
 			{ label: 'Set-up, Auditee', path: '/setup/auditee' },
@@ -137,18 +183,17 @@ export const STEPS: GuideStep[] = [
 		number: 2,
 		title: "The auditee's own rules",
 		summary: 'Turn their policies and procedures into rules you can test.',
-		phases: [5],
-		you: [
+		subs: [
 			{
-				text: "Upload the auditee's policies, procedures and registers. Title and kind can be added afterwards.",
+				key: 'extract',
+				title: 'Extract internal requirements',
+				text: 'Have the policies and procedures read for the rules the auditee set for itself, each mapped to the selected requirements it implements. Add one by hand where AI is off.',
 				screen: '/setup/documents'
 			},
 			{
-				text: 'Review each proposed internal requirement: its quote, its section and the requirement it implements. Accept, edit or reject; select several to decide together.',
-				screen: '/setup/documents'
-			},
-			{
-				text: 'When the auditee sends a new version, use **Upload new version** on the old document, so its rules are checked against the new text.',
+				key: 'review',
+				title: 'Review internal requirements',
+				text: 'Review each proposed internal requirement: its quote, its section and the requirement it implements. Accept, edit or reject; select several to decide together. When the auditee sends a new version, use **Upload new version** on the old document, so its rules are checked against the new text.',
 				screen: '/setup/documents'
 			}
 		],
@@ -157,7 +202,7 @@ export const STEPS: GuideStep[] = [
 			'After a new version, **Recheck against new version** compares every rule that needs review and proposes an update or a removal, with the reason.'
 		],
 		decide: 'Which rules are real obligations worth testing. A rule counts only after you accept it.',
-		done: 'At least one internal requirement is confirmed.',
+		done: 'At least one internal requirement is confirmed and none is left proposed.',
 		tip: 'Audited this auditee before? **Carry them over** brings in the accepted rules of the earlier engagement.',
 		screens: [{ label: 'Set-up, Documents', path: '/setup/documents' }]
 	},
@@ -166,21 +211,28 @@ export const STEPS: GuideStep[] = [
 		number: 3,
 		title: 'Plan',
 		summary: 'Agree who you meet, when, and what you need to see.',
-		phases: [6],
-		you: [
+		subs: [
 			{
+				key: 'inputs',
+				title: 'Enter the planning inputs',
 				text: 'Enter the planning inputs first: fieldwork days, working hours, lunch, about how many meetings, and exceptions.',
 				screen: '/plan/events'
 			},
 			{
+				key: 'draft',
+				title: 'Draft and review the events',
 				text: 'Review the drafted events and the evidence planned for each. Edit, accept or remove them.',
 				screen: '/plan/events'
 			},
 			{
+				key: 'coverage',
+				title: 'Check coverage',
 				text: 'On Coverage, make sure every requirement is in an event, or remove it from the audit scope with a reason.',
 				screen: '/plan/coverage'
 			},
 			{
+				key: 'agree',
+				title: 'Send and agree the plan',
 				text: 'Export the audit plan as Word or PDF, send it, and mark the plan as sent, then agreed.',
 				screen: '/plan/document'
 			}
@@ -202,22 +254,25 @@ export const STEPS: GuideStep[] = [
 		number: 4,
 		title: 'Run',
 		summary: 'Collect the evidence, meeting by meeting. Built for a phone.',
-		phases: [7],
-		you: [
-			{ text: "Open today's event and choose **Mark held** when it starts.", screen: '/run/today' },
+		subs: [
 			{
-				text: 'Take notes as you go. Type / for a promise, a suspected issue or a document, and @ to mention a requirement, a role, a document or planned evidence.',
-				screen: '/run/events'
+				key: 'hold',
+				title: 'Hold the meetings',
+				text: "Open today's event and choose **Mark held** when it starts. Take notes as you go: type / for a promise, a suspected issue or a document, and @ to mention a requirement, a role, a document or planned evidence. Add files and photos, and set each planned evidence item to received, partial, promised or missing.",
+				screen: '/run/today'
 			},
 			{
-				text: 'Add files and photos, and set each planned evidence item to received, partial, promised or missing.',
-				screen: '/run/events'
+				key: 'inbox',
+				title: 'Link what arrives later',
+				text: 'Link what arrives later, such as transcripts and promised documents, from the inbox.',
+				screen: '/run/inbox'
 			},
 			{
+				key: 'report',
+				title: 'Send the post-event reports',
 				text: 'Export the post-event report for the people who attended: what was received, what is outstanding, who promised what.',
 				screen: '/run/events'
-			},
-			{ text: 'Link what arrives later, such as transcripts, from the inbox.', screen: '/run/inbox' }
+			}
 		],
 		ai: [
 			'**Process event materials** links notes, files and transcripts to the planned evidence, with the place in the document.',
@@ -225,7 +280,7 @@ export const STEPS: GuideStep[] = [
 		],
 		decide:
 			'Whether each link really supports the evidence: supports, partly supports or contradicts. Suspected issues stay with you and never appear in what the auditee receives.',
-		done: 'No planned evidence is still waiting in status planned.',
+		done: 'Every event is held and no planned evidence is still waiting in status planned.',
 		screens: [
 			{ label: 'Run, Today', path: '/run/today' },
 			{ label: 'Run, All events', path: '/run/events' },
@@ -237,21 +292,22 @@ export const STEPS: GuideStep[] = [
 		number: 5,
 		title: 'Conclude',
 		summary: 'Decide what the evidence shows, requirement by requirement.',
-		phases: [8],
-		you: [
+		subs: [
 			{
-				text: 'Open Findings: one card per requirement and scope, with its evidence, internal rules and suspected issues.',
+				key: 'propose',
+				title: 'Review the proposed findings',
+				text: 'Open Findings: one card per requirement and scope, with its evidence, internal rules and suspected issues. Review each proposed finding and its rationale. Accept it as a draft, edit it or reject it.',
 				screen: '/findings/matrix'
 			},
 			{
-				text: 'Review each proposed finding and its rationale. Accept it as a draft, edit it or reject it.',
-				screen: '/findings/matrix'
-			},
-			{
+				key: 'approve',
+				title: 'Approve the findings',
 				text: 'Approve each finding. Approval locks it; reopen it if something changes.',
 				screen: '/findings/to-approve'
 			},
 			{
+				key: 'export',
+				title: 'Export the findings report',
 				text: 'Export the findings report. It holds approved findings only.',
 				screen: '/findings/conclusions'
 			}
@@ -260,7 +316,7 @@ export const STEPS: GuideStep[] = [
 			'**Propose findings** drafts a finding with a rationale that cites the evidence, for one requirement or for all that have none.'
 		],
 		decide: 'Every finding. Only a person approves, and only in the app.',
-		done: 'Every requirement and scope has an approved finding.',
+		done: 'Every requirement and scope has an approved finding, and the findings report is exported.',
 		tip: 'Evidence incomplete? The honest finding is **No reasonable assurance**. A suspected issue blocks a proposal of conformity.',
 		screens: [
 			{ label: 'Findings, Matrix', path: '/findings/matrix' },
@@ -321,23 +377,23 @@ export function screenLabel(step: GuideStep, path: string): string {
 	return step.screens.find((x) => x.path === path)?.label ?? 'Home';
 }
 
-/**
- * Where a person is, within a step: the actions done on the screen at `path` (a path below /e/:e),
- * and the next action that is done somewhere else, for the guide bar (#106).
- */
-export function whereInStep(
-	step: GuideStep,
-	path: string
-): { here: GuideAction[]; next: GuideAction | null } {
-	const covers = (screen: string) =>
-		screen === '' ? path === '' : path === screen || path.startsWith(`${screen}/`);
-	const withScreen = step.you.filter((a) => a.screen !== undefined);
-	const here = withScreen.filter((a) => covers(a.screen!));
-	const last = here.length ? withScreen.lastIndexOf(here[here.length - 1]!) : -1;
-	const next =
-		withScreen.slice(last + 1).find((a) => !covers(a.screen!)) ??
-		(here.length ? null : (withScreen[0] ?? null));
-	return { here, next };
+/** Does the screen at `path` (below /e/:e) cover `screen`? A screen covers the pages below it. */
+export function covers(screen: string, path: string): boolean {
+	return screen === '' ? path === '' || path === '/' : path === screen || path.startsWith(`${screen}/`);
+}
+
+/** Every substep of the path in order, with its number ("1.2") and its step. */
+export const SUBSTEPS: { step: GuideStep; sub: Substep; number: string }[] = STEPS.flatMap((step) =>
+	step.subs.map((sub, i) => ({ step, sub, number: `${step.number}.${i + 1}` }))
+);
+
+export function substepByKey(key: string | null | undefined) {
+	return SUBSTEPS.find((x) => x.sub.key === key) ?? null;
+}
+
+/** The substeps done on the screen at `path` (below /e/:e), in path order. */
+export function substepsOn(path: string) {
+	return SUBSTEPS.filter((x) => covers(x.sub.screen, path));
 }
 
 /** The steps in one line, for the welcome. */
@@ -514,21 +570,66 @@ export function rich(text: string): { text: string; bold: boolean }[] {
 
 export type StepState = 'done' | 'current' | 'todo';
 
-/** Each step's state and facts, from the Home checklist's phases. */
-export function stepProgress(
-	phases: { number: number; title: string; fact: string; done: boolean }[]
-): Map<GuideStep['key'], { state: StepState; facts: { title: string; fact: string; done: boolean }[] }> {
-	const out = new Map<
-		GuideStep['key'],
-		{ state: StepState; facts: { title: string; fact: string; done: boolean }[] }
-	>();
-	let currentTaken = false;
-	for (const step of STEPS) {
-		const own = phases.filter((p) => step.phases.includes(p.number));
-		const done = own.length > 0 && own.every((p) => p.done);
-		const state: StepState = done ? 'done' : currentTaken ? 'todo' : 'current';
-		if (state === 'current') currentTaken = true;
-		out.set(step.key, { state, facts: own.map((p) => ({ title: p.title, fact: p.fact, done: p.done })) });
-	}
-	return out;
+/** What the engagement's data says about one substep: done or not, and one fact (#115). */
+export interface SubstepFact {
+	done: boolean;
+	fact: string;
+}
+
+export interface SubstepProgress {
+	key: SubstepKey;
+	number: string;
+	title: string;
+	screen: string;
+	fact: string;
+	done: boolean;
+	state: StepState;
+}
+
+export interface StepProgress {
+	key: GuideStep['key'];
+	number: number;
+	title: string;
+	state: StepState;
+	done: number;
+	subs: SubstepProgress[];
+}
+
+export interface PathProgress {
+	steps: StepProgress[];
+	/** The first substep not done: where Continue goes. Null when all are done. */
+	current: SubstepProgress | null;
+	doneCount: number;
+	total: number;
+}
+
+/**
+ * The audit path's state (#115): the first substep not done is current, and its step is current. A
+ * step is done when all its substeps are. Substeps are guidance, not gates: a later one can be done
+ * before an earlier one.
+ */
+export function pathProgress(facts: Record<SubstepKey, SubstepFact>): PathProgress {
+	let current: SubstepProgress | null = null;
+	const steps = STEPS.map((step) => {
+		const subs = step.subs.map((sub, i) => {
+			const f = facts[sub.key];
+			const p: SubstepProgress = {
+				key: sub.key,
+				number: `${step.number}.${i + 1}`,
+				title: sub.title,
+				screen: sub.screen,
+				fact: f.fact,
+				done: f.done,
+				state: f.done ? 'done' : current ? 'todo' : 'current'
+			};
+			if (p.state === 'current') current = p;
+			return p;
+		});
+		const done = subs.filter((x) => x.done).length;
+		const state: StepState =
+			done === subs.length ? 'done' : subs.some((x) => x.state === 'current') ? 'current' : 'todo';
+		return { key: step.key, number: step.number, title: step.title, state, done, subs };
+	});
+	const all = steps.flatMap((s) => s.subs);
+	return { steps, current, doneCount: all.filter((x) => x.done).length, total: all.length };
 }

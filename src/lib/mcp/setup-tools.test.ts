@@ -73,8 +73,16 @@ describe('orientation (#43)', () => {
 		]);
 		const o = (await call('get_engagement_overview', { engagement_id: e.id })).data;
 		expect(o.engagement).toMatchObject({ id: e.id, scope_mode: 'single' });
-		expect(o.phases).toHaveLength(8);
-		expect(o.next).toBe('Phase 2: Select requirements');
+		expect(o.path.map((s: { title: string }) => s.title)).toEqual([
+			'Set up',
+			"The auditee's own rules",
+			'Plan',
+			'Run',
+			'Conclude'
+		]);
+		expect(o.path[0].substeps[1]).toMatchObject({ number: '1.2', key: 'documents', state: 'current' });
+		expect(o.next).toBe("1.2 Collect the auditee's documents");
+		expect(o.documents_found).toMatchObject({ total: 0, reused: [] });
 		expect(o.scopes).toMatchObject([{ name: 'Baltic Freight SIA', units: 0 }]);
 	});
 });
@@ -391,5 +399,66 @@ requirements:
 
 		const all = await call('select_requirements', { engagement_id: e.id, select_source: { source: 'nkdl' } });
 		expect(all.data).toMatchObject({ selected: 1, already: 3 });
+	});
+});
+
+describe('recognise_documents (#115)', () => {
+	it('proposes kinds for the auditor to confirm and notes the rules and sites the documents name', async () => {
+		const [r1, r2] = await uploadArtifacts(app, human, path.join(dataDir, 'files'), e.id, [
+			{
+				name: 'riski-2026.csv',
+				type: 'text/csv',
+				bytes: new TextEncoder().encode('Risk;Level\nLeavers;High')
+			},
+			{ name: 'policy.txt', type: 'text/plain', bytes: new TextEncoder().encode('We follow ISO 27001.') }
+		]);
+		const register = r1!.artifact!;
+		const policy = r2!.artifact!;
+		const r = await call('recognise_documents', {
+			engagement_id: e.id,
+			documents: [
+				{ artifact_id: register.id, kind: 'risk_register', reason: 'A table of risks with levels.' },
+				{
+					artifact_id: policy.id,
+					kind: 'policy',
+					references: [{ title: 'NIS 2 Directive', source: 'nis2' }, { title: 'ISO/IEC 27001' }],
+					sites: ['Warehouse']
+				}
+			]
+		});
+		expect(r.data).toMatchObject({ proposed: 2, noted: 1 });
+		const list = (await call('list_artifacts', { engagement_id: e.id })).data.artifacts;
+		expect(list.find((a: { id: string }) => a.id === register.id)).toMatchObject({
+			kind: null,
+			proposed_kind: 'risk_register'
+		});
+		const o = (await call('get_engagement_overview', { engagement_id: e.id })).data;
+		expect(o.documents_found).toMatchObject({
+			toConfirm: 2,
+			reused: [{ kind: 'risk_register', proposed: true }],
+			sites: [{ name: 'Warehouse' }]
+		});
+		expect(
+			o.documents_found.references.map((x: { title: string; inLibrary: string | null }) => [
+				x.title,
+				x.inLibrary
+			])
+		).toEqual([
+			['NIS 2 Directive', 'nis2'],
+			['ISO/IEC 27001', null]
+		]);
+		// An unknown kind is refused; the history says who proposed it.
+		expect(
+			(
+				await call('recognise_documents', {
+					engagement_id: e.id,
+					documents: [{ artifact_id: policy.id, kind: 'poem' }]
+				})
+			).isError
+		).toBe(true);
+		expect(getItemHistory(app, 'artifact', register.id)[0]).toMatchObject({
+			authorAgent: 'Claude',
+			channel: 'mcp'
+		});
 	});
 });

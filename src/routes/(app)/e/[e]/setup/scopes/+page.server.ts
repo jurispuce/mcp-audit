@@ -7,6 +7,7 @@ import {
 	unitsInScope,
 	updateScope
 } from '#lib/domain/selection.ts';
+import { documentFindings } from '#lib/domain/recognition.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { formFailure, formValues, uiActor } from '#lib/server/http.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -15,7 +16,9 @@ export const load: PageServerLoad = ({ params }) => {
 	const app = appDatabase();
 	return {
 		scopes: listScopes(app, params.e).map((s) => ({ ...s, units: unitsInScope(app, s.id) })),
-		units: countUnits(app, params.e)
+		units: countUnits(app, params.e),
+		// Sites the auditee's documents name that are not a scope yet (#115).
+		sites: documentFindings(app, params.e).sites
 	};
 };
 

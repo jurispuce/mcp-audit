@@ -245,18 +245,22 @@ describe('coverage (#48)', () => {
 	});
 });
 
-describe('Home phases 6 and 7', () => {
-	it('plan events is done when the plan is agreed with evidence; run when no evidence is still planned', () => {
+describe('Home audit path, Plan and Run (#115)', () => {
+	it('draft is done with accepted events and evidence, agree with the plan agreed; hold when every event is held', () => {
 		const ev = addEvent(app, human, e.id, { title: 'Access interview', requirement_ids: [req('i')] });
 		const x = addEvidence(app, human, e.id, ev.id, { text: 'Leaver list' });
-		let o = engagementOverview(app, e.id);
-		expect(o.phases[5]).toMatchObject({ done: false, fact: '1 event, 1 evidence item · plan draft' });
+		const sub = (k: string) =>
+			engagementOverview(app, e.id)
+				.path.steps.flatMap((s) => s.subs)
+				.find((y) => y.key === k)!;
+		expect(sub('draft')).toMatchObject({ number: '3.2', done: true, fact: '1 event, 1 evidence item' });
+		expect(sub('agree')).toMatchObject({ number: '3.4', done: false, fact: 'Plan draft' });
 		const sent = setPlanStatus(app, human, e.id, e.version, 'sent');
 		setPlanStatus(app, human, e.id, sent.version, 'agreed');
-		o = engagementOverview(app, e.id);
-		expect(o.phases[5]!.done).toBe(true);
-		expect(o.phases[6]).toMatchObject({ done: false, fact: '0 of 1 event held · 1 evidence still planned' });
+		expect(sub('agree').done).toBe(true);
+		expect(sub('hold')).toMatchObject({ number: '4.1', done: false, fact: '0 of 1 event held' });
+		expect(sub('report').fact).toBe('0 post-event reports exported · 1 evidence still planned');
 		updateEvidence(app, human, e.id, x.id, x.version, { status: 'received' });
-		expect(engagementOverview(app, e.id).phases[6]!.done).toBe(true);
+		expect(sub('report').fact).toBe('0 post-event reports exported · 0 evidence still planned');
 	});
 });

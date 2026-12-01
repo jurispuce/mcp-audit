@@ -63,7 +63,7 @@ erDiagram
 | Event | engagement_id, title, format, date, **start_time**, duration_min, participants (roles), requirements (many), status (**planned, held**), proposed | A requirement may sit in several events. `proposed` marks an AI draft awaiting accept or reject; it stays editable. |
 | EvidenceItem | event_id, text, kind (rule, record, observation, testimony, technical), criticality, requirements (many), scope, status (planned, received, partial, promised, missing), promised_by, promised_due | Planned evidence. |
 | **Note** | event_id, type (note, promise, issue), text, mentions (type, id, label), at | Auditor notes taken during an event. Mentions point at requirements, internal requirements, documents, roles or planned evidence. A promise mentioning an evidence item sets it to promised. A suspected issue is auditor-only. |
-| Artifact | engagement_id, kind, file_hash, filename, title, extracted_text, language, origin, state (received, mentioned), received_from, received_at, event_id | Documents are uploaded without title or kind; both are editable afterwards. `mentioned` marks a document named in an interview and not yet received. |
+| Artifact | engagement_id, kind, proposed_kind, recognition, file_hash, filename, title, extracted_text, language, origin, state (received, mentioned), received_from, received_at, event_id | Documents are uploaded without title or kind; both are editable afterwards. `mentioned` marks a document named in an interview and not yet received. `proposed_kind` (#115) is a kind AI recognised that waits for a person; setting the kind clears it. `recognition` holds what AI noted: the external rules the document refers to (`references`, with the library source when it matched), the sites it names and a one-line reason. Kinds include risk, incident and non-conformity registers, the Statement of Applicability and evidence (screenshots, exports). |
 | EvidenceLink | artifact_id, evidence_item_id, locator, excerpt, sufficiency (supports, partial, contradicts), status (proposed, confirmed) | Confirming a link sets planned or missing evidence to received. |
 | Finding | assessment_unit_id, finding_value_id, rationale, cited evidence, confidence, status (proposed, draft, approved), approved_by, approved_at, approved_version | An approved finding is a conclusion. |
 | Comment | entity_type, entity_id, body, author, created_at | Append-only. |
@@ -72,7 +72,7 @@ erDiagram
 ## Derived values (not stored)
 
 - **Coverage:** for each selected requirement, the events that include it. Requirements in no event must be visible before the plan is sent.
-- **Phase progress:** the eight-phase checklist on Home is computed from counts (see workflow-and-screens.md).
+- **Path progress:** the audit path on Home and in the path bar (five steps of substeps) is computed from counts (see workflow-and-screens.md).
 - **Suspected issues per unit:** notes of type issue whose mentions include the unit's requirement. They block proposing conformity and cannot support a non-conformity alone.
 
 ## Changes made after prototype testing

@@ -356,6 +356,10 @@ describe('findings and approval (#57, #58)', () => {
 		saveDraft(app, human, e.id, i!.unitId, { findingValueId: value('cn'), rationale: 'Minor gaps' });
 		expect(approveAllDrafts(app, human, e.id)).toBe(2);
 		const o = engagementOverview(app, e.id);
-		expect(o.phases[7]).toMatchObject({ done: true, fact: '2 of 2 assessment units concluded' });
+		const approve = o.path.steps[4]!.subs.find((x) => x.key === 'approve')!;
+		expect(approve).toMatchObject({ number: '5.2', done: true, fact: '2 of 2 assessment units approved' });
+		expect(o.path.steps[4]!.subs.find((x) => x.key === 'propose')!.done).toBe(true);
+		// 5.3 waits for the findings report.
+		expect(o.path.steps[4]!.state).not.toBe('done');
 	});
 });

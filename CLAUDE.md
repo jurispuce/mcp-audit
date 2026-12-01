@@ -27,7 +27,7 @@ An audit planning and running app: a versioned audit database with a thin respon
 ## Rules that must hold everywhere
 
 1. Every create, update, delete and revert goes through the one domain write function and produces a revision. No direct table writes from routes, MCP tools or jobs.
-2. Every AI write records both the user and the agent. Judgement writes by AI (evidence links, findings, drafted events, roles, internal requirements) are stored as proposed.
+2. Every AI write records both the user and the agent. Judgement writes by AI (evidence links, findings, drafted events, roles, internal requirements, document kinds) are stored as proposed.
 3. Approving a finding and changing plan status are UI-only actions.
 4. History is never rewritten: delete is a flag, revert is a new version.
 5. Internal requirements never cross from one auditee to another.

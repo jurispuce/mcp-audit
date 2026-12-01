@@ -319,6 +319,80 @@ test('Risks: upload the auditee register, extract its risks with AI, accept them
 	);
 });
 
+test('Recognise documents: kinds proposed and confirmed; the register, rules and sites found are offered on later screens (#115)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/setup/documents`);
+	await page.getByLabel('Upload documents').setInputFiles([
+		{
+			name: 'Riska_registrs_2026.csv',
+			mimeType: 'text/csv',
+			buffer: Buffer.from('ID;Risk;Level\nR-1;Leavers;High')
+		},
+		{
+			name: 'incidents-2026.csv',
+			mimeType: 'text/csv',
+			buffer: Buffer.from('Date;Incident\n2026-03-02;Phishing')
+		},
+		{
+			name: 'security-policy.txt',
+			mimeType: 'text/plain',
+			buffer: Buffer.from('We follow ISO/IEC 27001. The Riga data centre hosts the servers.')
+		}
+	]);
+	await page.getByRole('button', { name: 'Upload', exact: true }).click();
+	await expect(page.getByTestId('path-bar')).toHaveAttribute('data-substep', 'documents');
+	await expect(page.getByTestId('kinds-summary')).toContainText('4 without a kind.');
+
+	await runAction(page, 'recognise_documents', 'Recognise documents');
+	await expect(page.getByTestId('kinds-summary')).toContainText('4 recognised, to confirm.');
+	await expect(page.getByTestId('document-Riska_registrs_2026.csv')).toContainText(
+		'Recognised: Risk register'
+	);
+	const found = page.getByTestId('found-in-documents');
+	await expect(found.getByTestId('found-risk_register')).toContainText('(recognised; confirm its kind)');
+	await expect(found.getByTestId('found-incident_register')).toContainText('incidents-2026.csv');
+	await expect(found.getByTestId('found-references-missing')).toContainText('ISO/IEC 27001');
+	await expect(found.getByTestId('found-sites')).toContainText('Riga data centre');
+
+	// The kinds wait on Proposals too; one is set by hand instead, the rest confirmed together.
+	await page.goto(`/e/${e.id}/proposals`);
+	await expect(page.getByRole('link', { name: /^Document kinds/ })).toBeVisible();
+	await expect(page.getByRole('main')).toContainText('Riska_registrs_2026.csv: Risk register');
+	await page.goto(`/e/${e.id}/setup/documents`);
+	await page.getByRole('button', { name: 'Reject the recognised kind of security-policy.txt' }).click();
+	await expect(page.getByRole('status')).toHaveText('Recognised kind rejected. Set the kind with Edit.');
+	await page.getByTestId('confirm-all-kinds').click();
+	await expect(page.getByRole('status')).toHaveText('3 kinds confirmed.');
+	await page.getByRole('button', { name: 'Edit security-policy.txt' }).click();
+	await page.getByLabel('Kind').selectOption('policy');
+	await page.getByRole('button', { name: 'Save document' }).click();
+	await expect(page.getByTestId('kinds-summary')).toHaveText('Every document has a kind.');
+
+	// Risks offers the register already uploaded; another one is still possible.
+	await page.goto(`/e/${e.id}/setup/risks`);
+	await expect(page.getByTestId('register-from-documents')).toBeVisible();
+	await expect(page.getByTestId('register-Riska_registrs_2026.csv')).toBeVisible();
+	await expect(page.getByTestId('other-register')).not.toHaveAttribute('open', '');
+
+	// Requirements names the rule the library lacks; Scopes offers the site as a scope.
+	await page.goto(`/e/${e.id}/setup/requirements`);
+	await expect(page.getByTestId('document-references')).toContainText('ISO/IEC 27001 is not in the library.');
+	await page.goto(`/e/${e.id}/setup/scopes`);
+	await page
+		.getByTestId('document-sites')
+		.getByRole('button', { name: 'Add Riga data centre as a scope' })
+		.click();
+	await expect(page.getByTestId('scope-Riga data centre')).toBeVisible();
+	await expect(page.getByTestId('document-sites')).toHaveCount(0);
+
+	// Home: the documents substep is done.
+	await page.goto(`/e/${e.id}`);
+	await expect(page.getByTestId('substep-documents')).toHaveAttribute('data-state', 'done');
+	await expect(page.getByTestId('substep-documents')).toContainText('risk register, incident register found');
+});
+
 test('ISO 27001: upload the SoA, check the scope against it with AI, keep or remove each conflict (#81)', async ({
 	page,
 	baseURL

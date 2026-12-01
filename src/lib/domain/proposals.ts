@@ -14,7 +14,9 @@ import {
 	rejectRecheckProposal,
 	removeAfterRecheck
 } from './internal';
+import { KIND_LABELS, listArtifacts } from './artifacts';
 import { acceptPerson, listPeople, rejectPerson } from './people';
+import { confirmKind, rejectKind } from './recognition';
 import {
 	acceptEvent,
 	acceptEvidence,
@@ -28,7 +30,7 @@ import { acceptRisk, listRisks, rejectRisk } from './risks';
 import type { Actor } from './write';
 
 /**
- * Everything AI proposed in an engagement and nobody has reviewed yet, across screens: roles, internal
+ * Everything AI proposed in an engagement and nobody has reviewed yet, across screens: document kinds, roles, internal
  * requirements, drafted events and evidence, evidence links and findings. Accepting and rejecting go
  * through each item's own domain function, so the rules stay where they are.
  */
@@ -37,6 +39,7 @@ export { PROPOSAL_LABELS, PROPOSAL_TYPES, type ProposalType } from '../proposal-
 import { PROPOSAL_TYPES, RECEIVED_SOURCE, type ProposalType } from '../proposal-types';
 
 const ENTITY: Record<ProposalType, string> = {
+	kind: 'artifact',
 	role: 'person',
 	risk: 'risk',
 	internal: 'requirement',
@@ -112,6 +115,18 @@ export function listProposals(app: AppDatabase, engagementId: string, type?: Pro
 	let internalRows: ReturnType<typeof listInternal> | null = null;
 	const internal = () => (internalRows ??= listInternal(app, e.id));
 
+	if (want('kind'))
+		for (const a of listArtifacts(app, e.id).filter((a) => a.proposedKind))
+			out.push({
+				type: 'kind',
+				id: a.id,
+				title: `${a.displayName}: ${KIND_LABELS[a.proposedKind!] ?? a.proposedKind}`,
+				detail: [a.kind ? `Now: ${KIND_LABELS[a.kind] ?? a.kind}` : 'No kind yet', a.recognition?.reason]
+					.filter(Boolean)
+					.join(' · '),
+				path: '/setup/documents',
+				version: a.version
+			});
 	if (want('role'))
 		for (const p of listPeople(app, e.auditeeId).filter((p) => p.status === 'proposed'))
 			out.push({
@@ -277,6 +292,7 @@ export function proposalSummary(app: AppDatabase, engagementId: string): Proposa
  * `listProposals` shows for that type. Bulk review calls this per id, so it must not build the list.
  */
 const WAITING: Record<ProposalType, string> = {
+	kind: `SELECT 1 FROM artifact WHERE engagement_id = ? AND id = ? AND deleted = 0 AND proposed_kind IS NOT NULL`,
 	role: `SELECT 1 FROM person p JOIN engagement e ON e.auditee_id = p.auditee_id
 	        WHERE e.id = ? AND p.id = ? AND p.deleted = 0 AND p.status = 'proposed'`,
 	risk: `SELECT 1 FROM risk WHERE engagement_id = ? AND id = ? AND deleted = 0 AND proposed = 1`,
@@ -311,6 +327,9 @@ export function acceptProposalItem(
 	requireHuman(actor, 'Accepting a proposal');
 	find(app, engagementId, type, id);
 	switch (type) {
+		case 'kind':
+			confirmKind(app, actor, engagementId, id);
+			break;
 		case 'role':
 			acceptPerson(app, actor, id);
 			break;
@@ -350,6 +369,9 @@ export function rejectProposalItem(
 ): void {
 	find(app, engagementId, type, id);
 	switch (type) {
+		case 'kind':
+			rejectKind(app, actor, engagementId, id);
+			break;
 		case 'role':
 			rejectPerson(app, actor, id);
 			break;

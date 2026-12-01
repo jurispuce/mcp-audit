@@ -1,6 +1,7 @@
 /** Proposal types and their names, shared by the domain and the screens (no server imports here). */
 
 export const PROPOSAL_TYPES = [
+	'kind',
 	'role',
 	'risk',
 	'internal',
@@ -13,6 +14,7 @@ export const PROPOSAL_TYPES = [
 export type ProposalType = (typeof PROPOSAL_TYPES)[number];
 
 export const PROPOSAL_LABELS: Record<ProposalType, [string, string]> = {
+	kind: ['document kind', 'document kinds'],
 	role: ['role', 'roles'],
 	risk: ['risk', 'risks'],
 	internal: ['internal requirement', 'internal requirements'],

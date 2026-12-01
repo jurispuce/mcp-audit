@@ -3,20 +3,20 @@
 	import ExplainerVideo from '#lib/components/guide/ExplainerVideo.svelte';
 	import GuideStepper from '#lib/components/guide/GuideStepper.svelte';
 	import Rich from '#lib/components/guide/Rich.svelte';
-	import { STEPS, screenLabel, stepByKey, stepProgress } from '#lib/guide/content.ts';
+	import { STEPS, screenLabel, stepByKey } from '#lib/guide/content.ts';
 
 	let { data } = $props();
 	const s = $derived(stepByKey(page.params.step)!);
 	const e = $derived(data.engagement);
 	const q = $derived(e ? `?e=${e.id}` : '');
-	const progress = $derived(data.phases ? stepProgress(data.phases) : null);
+	const progress = $derived(data.path ? new Map(data.path.steps.map((x) => [x.key, x])) : null);
 	const states = $derived(progress ? new Map([...progress].map(([k, v]) => [k, v.state])) : null);
 	const p = $derived(progress?.get(s.key) ?? null);
 	const prev = $derived(STEPS[s.number - 2] ?? null);
 	const next = $derived(STEPS[s.number] ?? null);
 	const STATE = { done: 'Done', current: 'Next', todo: 'To do' } as const;
-	/** Go: the screen in the engagement, with the guide bar on for this step. */
-	const go = (screen: string) => `/e/${e!.id}${screen}?guide=${s.key}`;
+	/** Go: the screen in the engagement, where the path bar shows the substep (#115). */
+	const go = (screen: string) => `/e/${e!.id}${screen}`;
 </script>
 
 <svelte:head><title>{s.number}. {s.title} · Guide · {page.data.instance}</title></svelte:head>
@@ -47,7 +47,8 @@
 	{#if e}
 		<div class="au-guide-engagement" data-testid="guide-engagement">
 			<p class="au-muted">
-				In <strong>{e.name}</strong>. Go opens the screen there, and a guide bar keeps this step with you.
+				In <strong>{e.name}</strong>. Go opens the screen there; its path bar shows where you are and what is
+				next.
 			</p>
 			<a class="au-linkbtn" href="/guide/{s.key}">Another engagement</a>
 		</div>
@@ -70,21 +71,27 @@
 		<section aria-labelledby="you-do" class="au-guide-page__main">
 			<h3 class="au-guide-label" id="you-do">You do</h3>
 			<ol class="au-guide-actions">
-				{#each s.you as a, i (a.text)}
-					<li data-testid="guide-action">
-						<span class="au-guide-actions__n" aria-hidden="true">{i + 1}</span>
-						<span class="au-guide-actions__text" id="action-{i}"><Rich text={a.text} /></span>
-						{#if a.screen !== undefined}
-							{#if e}
-								<a
-									class="au-btn au-btn--small"
-									href={go(a.screen)}
-									data-sveltekit-preload-data="off"
-									aria-describedby="action-{i}">Go: {screenLabel(s, a.screen)}</a
-								>
-							{:else}
-								<span class="au-muted au-guide-actions__where">{screenLabel(s, a.screen)}</span>
-							{/if}
+				{#each s.subs as a, i (a.key)}
+					{@const sp = p?.subs[i]}
+					<li data-testid="guide-action" data-substep={a.key} data-state={sp?.state ?? 'none'}>
+						<span class="au-guide-actions__n" aria-hidden="true">{s.number}.{i + 1}</span>
+						<span class="au-guide-actions__text" id="action-{i}"
+							><strong>{a.title}</strong>{#if sp}
+								<span
+									class="au-badge {sp.done ? 'au-badge--ok' : sp.state === 'current' ? 'au-badge--info' : ''}"
+									>{sp.done ? 'Done' : sp.state === 'current' ? 'Next' : 'Open'}</span
+								>{/if}<br /><Rich text={a.text} />{#if sp}<br /><span class="au-muted">{sp.fact}</span
+								>{/if}</span
+						>
+						{#if e}
+							<a
+								class="au-btn au-btn--small"
+								href={go(a.screen)}
+								data-sveltekit-preload-data="off"
+								aria-describedby="action-{i}">Go: {screenLabel(s, a.screen)}</a
+							>
+						{:else}
+							<span class="au-muted au-guide-actions__where">{screenLabel(s, a.screen)}</span>
 						{/if}
 					</li>
 				{/each}
@@ -97,19 +104,6 @@
 			<p><span class="au-guide-label">You decide</span> {s.decide}</p>
 			<p><span class="au-guide-label">Done when</span> {s.done}</p>
 			{#if s.tip}<p class="au-muted"><Rich text={s.tip} /></p>{/if}
-
-			{#if p}
-				<ul class="au-guide-facts" aria-label="Progress in {e?.name}">
-					{#each p.facts as f (f.title)}
-						<li data-done={f.done}>
-							<span class="au-badge {f.done ? 'au-badge--ok' : 'au-badge--neutral'}"
-								>{f.done ? 'Done' : 'Open'}</span
-							>
-							<span>{f.title}</span><span class="au-muted">{f.fact}</span>
-						</li>
-					{/each}
-				</ul>
-			{/if}
 		</section>
 
 		<aside class="au-guide-page__side" aria-label="Watch this step">

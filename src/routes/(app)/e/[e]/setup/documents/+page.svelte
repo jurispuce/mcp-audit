@@ -7,6 +7,7 @@
 	import Field from '#lib/components/Field.svelte';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import ItemCard from '#lib/components/ItemCard.svelte';
+	import FoundInDocuments from '#lib/components/setup/FoundInDocuments.svelte';
 
 	let { data, form } = $props();
 	type Result = {
@@ -164,6 +165,39 @@
 		</div>
 	</form>
 
+	{#if data.found.total}
+		<div class="au-stack" data-testid="kinds">
+			<p class="au-muted" data-testid="kinds-summary">
+				{#if data.found.withoutKind || data.found.toConfirm}
+					Each document needs a kind, so later steps can find the registers and the SoA among them.
+					{data.found.withoutKind ? `${data.found.withoutKind} without a kind.` : ''}
+					{data.found.toConfirm ? `${data.found.toConfirm} recognised, to confirm.` : ''}
+				{:else}
+					Every document has a kind.
+				{/if}
+			</p>
+			<div class="au-row">
+				{#if data.found.withoutKind || data.found.toConfirm}
+					<AiAction
+						action="recognise_documents"
+						label="Recognise documents"
+						hint={data.found.withoutKind
+							? 'Reads the documents without a kind and proposes one for each, with the external rules and sites they name. You confirm each kind.'
+							: 'Every document has a kind or a recognised one to confirm.'}
+					/>
+				{/if}
+				{#if data.found.toConfirm}
+					<form method="POST" action="?/confirmAllKinds" use:enhance={after}>
+						<button class="au-btn au-btn--primary" type="submit" data-testid="confirm-all-kinds"
+							>Confirm all {data.found.toConfirm} recognised kinds</button
+						>
+					</form>
+				{/if}
+			</div>
+		</div>
+		<FoundInDocuments found={data.found} engagementId={e.id} />
+	{/if}
+
 	{#if mentioning || failed('mention')}
 		<form method="POST" action="?/mention" class="au-form au-item" use:enhance={after}>
 			<p class="au-muted">A document named in an interview that you have not received yet.</p>
@@ -206,7 +240,12 @@
 			<li>
 				<ItemCard
 					ref={[
-						d.kind ? kindLabel.get(d.kind) : 'Kind not set',
+						// A recognised kind shows as its own badge below, with Confirm and Reject.
+						d.kind
+							? kindLabel.get(d.kind)
+							: !d.proposedKind && d.state === 'received' && !d.eventId && d.origin !== 'generated'
+								? 'Kind not set'
+								: null,
 						d.filename,
 						size(d.size),
 						d.versionLabel ? `v ${d.versionLabel}` : null,
@@ -231,6 +270,38 @@
 				>
 					{#snippet details()}
 						{@const open = data.openSections[d.id]}
+						{#if d.proposedKind}
+							<div class="au-row" data-testid="recognised-kind">
+								<span class="au-badge au-badge--ai"
+									>{d.kind ? 'Recognised instead' : 'Recognised'}: {kindLabel.get(d.proposedKind)}</span
+								>
+								{#if d.recognition?.reason}<span class="au-muted">{d.recognition.reason}</span>{/if}
+								<form method="POST" action="?/confirmKind" use:enhance={after}>
+									<input type="hidden" name="id" value={d.id} />
+									<button
+										class="au-btn au-btn--small au-btn--primary"
+										type="submit"
+										aria-label="Confirm {d.displayName} as {kindLabel.get(d.proposedKind)}">Confirm</button
+									>
+								</form>
+								<form method="POST" action="?/rejectKind" use:enhance={after}>
+									<input type="hidden" name="id" value={d.id} />
+									<button
+										class="au-btn au-btn--small au-btn--ghost"
+										type="submit"
+										aria-label="Reject the recognised kind of {d.displayName}">Reject</button
+									>
+								</form>
+							</div>
+						{/if}
+						{#if d.recognition && (d.recognition.references.length || d.recognition.sites.length)}
+							<p class="au-muted" data-testid="recognition-notes">
+								{#if d.recognition.references.length}Refers to {d.recognition.references
+										.map((r) => r.title)
+										.join('; ')}.{/if}
+								{#if d.recognition.sites.length}Names {d.recognition.sites.join(', ')}.{/if}
+							</p>
+						{/if}
 						{#if open?.length && !d.replacedBy}
 							<div class="au-stack" data-testid="open-sections">
 								<p class="au-muted">

@@ -29,6 +29,7 @@ import {
 	removeAfterRecheck
 } from '#lib/domain/internal.ts';
 import { listSelected } from '#lib/domain/selection.ts';
+import { confirmAllKinds, confirmKind, documentFindings, rejectKind } from '#lib/domain/recognition.ts';
 import { loadConfig } from '#lib/server/config.ts';
 import { bulkMessage, reviewProposalItems } from '#lib/domain/proposals.ts';
 import { linkReceivedDocuments } from '#lib/domain/received-documents.ts';
@@ -57,7 +58,9 @@ export const load: PageServerLoad = ({ params }) => {
 			refCode: s.refCode,
 			title: s.pinned.title
 		})),
-		kinds: ARTIFACT_KINDS.map((k) => [k, KIND_LABELS[k]!] as [string, string])
+		kinds: ARTIFACT_KINDS.map((k) => [k, KIND_LABELS[k]!] as [string, string]),
+		// What the documents hold for later steps, and the kinds still to settle (#115).
+		found: documentFindings(app, params.e)
 	};
 };
 
@@ -136,6 +139,39 @@ export const actions: Actions = {
 			return { success: 'Document saved.' };
 		} catch (e) {
 			return formFailure(e, { ...values, id, action: 'meta' });
+		}
+	},
+	/** A recognised kind (#115): confirm it, or set another kind in its place. */
+	confirmKind: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		try {
+			const a = confirmKind(
+				appDatabase(),
+				uiActor(locals),
+				params.e,
+				String(data.get('id')),
+				String(data.get('kind') ?? '') || null
+			);
+			return { success: `${a.displayName} is a ${KIND_LABELS[a.kind ?? '']?.toLowerCase() ?? 'document'}.` };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	rejectKind: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		try {
+			rejectKind(appDatabase(), uiActor(locals), params.e, String(data.get('id')));
+			return { success: 'Recognised kind rejected. Set the kind with Edit.' };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	confirmAllKinds: async ({ locals, params }) => {
+		try {
+			const n = confirmAllKinds(appDatabase(), uiActor(locals), params.e);
+			return { success: `${n} ${n === 1 ? 'kind' : 'kinds'} confirmed.` };
+		} catch (e) {
+			return formFailure(e);
 		}
 	},
 	mention: async ({ request, locals, params }) => {

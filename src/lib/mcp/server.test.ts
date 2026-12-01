@@ -88,6 +88,7 @@ describe('MCP endpoint (#30)', () => {
 				'list_library_proposals',
 				'propose_finding',
 				'propose_recheck',
+				'recognise_documents',
 				'record_soa',
 				'register_artifact',
 				'render_audit_plan',

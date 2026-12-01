@@ -34,6 +34,13 @@ export const candidateKey = (c: { artifactId: string; evidenceItemId: string }) 
 
 const NUM = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true });
 
+const KIND_NAMES: Record<string, string[]> = {
+	statement_of_applicability: ['statement of applicability'],
+	risk_register: ['risk register'],
+	incident_register: ['incident register'],
+	nonconformity_register: ['nonconformity register', 'non-conformity register']
+};
+
 /** The name a document goes by: its title, else the file name without company prefix and extension. */
 function documentNames(a: Artifact): string[] {
 	const names = new Set<string>();
@@ -54,7 +61,8 @@ function documentNames(a: Artifact): string[] {
 			.trim();
 		for (const n of [base, last]) if (n.length >= 6) names.add(n.toLowerCase().replace(/\s+/g, ' '));
 	}
-	if (a.kind === 'statement_of_applicability') names.add('statement of applicability');
+	// A register's kind names it too (#115): planned evidence asking for "the risk register" finds it.
+	for (const n of KIND_NAMES[a.kind ?? ''] ?? []) names.add(n);
 	return [...names];
 }
 

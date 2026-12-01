@@ -52,6 +52,41 @@ function contextOf(messages) {
 }
 
 const SCRIPTS = {
+	// Recognise documents (#115): a kind from the file name, the rules and sites a policy names.
+	recognise_documents: [
+		({ ctx }) => [toolCall('list_artifacts', { engagement_id: ctx.engagement_id })],
+		({ ctx, results }) => {
+			const docs = (results[0]?.artifacts ?? []).filter((a) => !a.kind && !a.proposed_kind && !a.event_id);
+			const kindOf = (name) =>
+				/risk|riska|riski/i.test(name)
+					? 'risk_register'
+					: /incident/i.test(name)
+						? 'incident_register'
+						: /soa|applicability/i.test(name)
+							? 'statement_of_applicability'
+							: /screenshot|\.png$/i.test(name)
+								? 'evidence'
+								: 'policy';
+			return docs.length
+				? [
+						toolCall('recognise_documents', {
+							engagement_id: ctx.engagement_id,
+							documents: docs.map((a) => {
+								const kind = kindOf(`${a.title} ${a.filename ?? ''}`);
+								return {
+									artifact_id: a.id,
+									kind,
+									reason: 'Recognised from its name and headings.',
+									...(kind === 'policy'
+										? { references: [{ title: 'ISO/IEC 27001' }], sites: ['Riga data centre'] }
+										: {})
+								};
+							})
+						})
+					]
+				: null;
+		}
+	],
 	derive_roles: [
 		({ ctx }) => [toolCall('list_artifacts', { engagement_id: ctx.engagement_id })],
 		({ ctx, results }) => [

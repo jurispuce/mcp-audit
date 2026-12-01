@@ -36,6 +36,13 @@ const MAX_TOOL_RESULT = 30_000;
 
 /** The tools each action may use: reads it needs plus the proposal writes of its skill. */
 export const ACTION_TOOLS: Record<AiAction, string[]> = {
+	recognise_documents: [
+		'get_engagement_overview',
+		'list_artifacts',
+		'get_artifact_text',
+		'search_requirements',
+		'recognise_documents'
+	],
 	derive_roles: ['get_engagement_overview', 'list_artifacts', 'get_artifact_text', 'upsert_people'],
 	extract_internal: [
 		'get_engagement_overview',
@@ -124,6 +131,10 @@ export function taskText(
 	opts: { webSearch?: boolean; planningBrief?: string } = {}
 ): string {
 	switch (action) {
+		case 'recognise_documents':
+			return ctx.artifact_id
+				? `Recognise document ${ctx.artifact_id}: read its first pages with get_artifact_text (for a spreadsheet, its sheet and column headings), then record with recognise_documents its kind, the external laws, regulations and standards it says the auditee follows (check each with search_requirements and give the library source code when it is there), and the sites or units it names.`
+				: "Recognise the auditee's documents that have no kind yet and none proposed (list_artifacts; leave out documents with an event_id). For each, read its first pages with get_artifact_text (for a spreadsheet, its sheet and column headings) and decide its kind. Then record them with recognise_documents, a few at a time: the kind, a one-line reason, the external laws, regulations and standards each says the auditee follows (check each with search_requirements and give the library source code when it is there), and the sites or units it names. Say in your summary which documents you could not place.";
 		case 'derive_roles':
 			return "Derive the auditee's roles from the engagement's documents. Read the documents, then propose each role with upsert_people, naming the source document and section it was found in.";
 		case 'extract_internal':

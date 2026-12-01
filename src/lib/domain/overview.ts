@@ -1,27 +1,23 @@
 import type { AppDatabase } from '#lib/db/client.ts';
+import {
+	pathProgress,
+	type PathProgress,
+	type SubstepFact,
+	type SubstepKey,
+	type SubstepProgress
+} from '#lib/guide/content.ts';
+import { listArtifacts } from './artifacts';
 import { getEngagement, listScopes, type Engagement } from './engagements';
+import { inbox } from './execution';
 import { OWN_OR_CARRIED } from './internal';
+import { coverage } from './planning';
+import { documentFindings } from './recognition';
 
 /**
- * The eight-phase checklist on Home (docs/workflow-and-screens.md). Phases are guidance, not gates:
- * each gets a state and one fact, computed from counts. Phases 6 to 8 grow real facts as planning,
- * running and findings arrive in later milestones. Drafted (proposed) events and evidence do not count
- * until a person accepts them.
+ * The audit path on Home (#115): five steps, each with its substeps, in the order the work is done
+ * (src/lib/guide/content.ts). Each substep gets a state and one fact, computed from counts. Substeps are
+ * guidance, not gates. Drafted (proposed) events and evidence do not count until a person accepts them.
  */
-
-export type PhaseState = 'done' | 'current' | 'todo';
-
-export interface Phase {
-	number: number;
-	title: string;
-	/** The verb phrase for the Continue button. */
-	next: string;
-	fact: string;
-	done: boolean;
-	state: PhaseState;
-	/** Path below /e/:e. */
-	href: string;
-}
 
 export interface Overview {
 	engagement: Engagement;
@@ -36,9 +32,9 @@ export interface Overview {
 		internalConfirmed: number;
 		internalProposed: number;
 	};
-	phases: Phase[];
-	/** The first phase not done, or null when all are. */
-	current: Phase | null;
+	path: PathProgress;
+	/** The first substep not done, or null when all are. */
+	current: SubstepProgress | null;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -109,86 +105,146 @@ export function engagementOverview(app: AppDatabase, engagementId: string): Over
 		e.id
 	);
 
-	const raw: Omit<Phase, 'state'>[] = [
-		{
-			number: 1,
-			title: 'Define the engagement',
-			next: 'define the engagement',
-			fact: `${e.auditeeName} · from ${e.startDate}`,
-			done: true,
-			href: ''
+	const found = documentFindings(app, e.id);
+	counts.documents = found.total;
+	const cov = coverage(app, e.id);
+	const uncovered = cov.total - cov.covered;
+	const reports = listArtifacts(app, e.id).filter((a) => a.kind === 'generated_report');
+	const postEventReports = reports.filter((a) => (a.filename ?? '').startsWith('post-event-report')).length;
+	const findingsReport = reports.some((a) => /^findings-report-\d/.test(a.filename ?? ''));
+	const waiting = inbox(app, e.id).filter(
+		(a) => a.eventId || ['transcript', 'photo', 'evidence'].includes(a.kind ?? '')
+	).length;
+	const withFinding = n(
+		`SELECT count(DISTINCT f.assessment_unit_id) AS n FROM finding f JOIN assessment_unit u ON u.id = f.assessment_unit_id
+		  WHERE f.engagement_id = ? AND f.deleted = 0 AND u.deleted = 0 AND f.status != 'proposed'`,
+		e.id
+	);
+	const register = found.reused.find((d) => d.kind === 'risk_register');
+	const reusedNames = [...new Set(found.reused.map((d) => d.kindLabel.toLowerCase()))];
+	const roleOf = selectedRoles(app, e.id);
+
+	const facts: Record<SubstepKey, SubstepFact> = {
+		details: { done: true, fact: `${e.auditeeName} · from ${e.startDate}` },
+		documents: {
+			done: found.total > 0 && found.withoutKind === 0 && found.toConfirm === 0,
+			fact: found.total
+				? [
+						plural(found.total, 'document'),
+						found.toConfirm ? `${found.toConfirm} kind${found.toConfirm === 1 ? '' : 's'} to confirm` : '',
+						found.withoutKind ? `${found.withoutKind} without a kind` : '',
+						reusedNames.length ? `${reusedNames.join(', ')} found` : ''
+					]
+						.filter(Boolean)
+						.join(' · ')
+				: 'None yet'
 		},
-		{
-			number: 2,
-			title: 'Select requirements',
-			next: 'select requirements',
-			fact: counts.selected ? plural(counts.selected, 'requirement') + ' selected' : 'None selected',
+		requirements: {
 			done: counts.selected > 0,
-			href: '/setup/requirements'
+			fact: counts.selected
+				? `${plural(counts.selected, 'requirement')} selected${roleOf ? ` · ${roleOf}` : ''}`
+				: found.references.some((r) => !r.inLibrary)
+					? 'None selected · the documents refer to rules not in the library'
+					: 'None selected'
 		},
-		{
-			number: 3,
-			title: 'Understand the auditee',
-			next: 'understand the auditee',
-			fact: `${plural(counts.people, 'role')}, ${plural(counts.risks, 'risk')}${counts.proposedPeople ? ` · ${counts.proposedPeople} proposed` : ''}`,
-			done: counts.people > 0 && counts.risks > 0,
-			href: counts.people > 0 && counts.risks === 0 ? '/setup/risks' : '/setup/auditee'
-		},
-		{
-			number: 4,
-			title: 'Set scope handling',
-			next: 'set scope handling',
+		scopes: {
+			done: counts.selected > 0 && (e.scopeMode === 'single' || scopes >= 2),
 			fact:
-				e.scopeMode === 'single'
+				(e.scopeMode === 'single'
 					? `Single scope · ${plural(counts.units, 'assessment unit')}`
-					: `${plural(scopes, 'scope')} · ${plural(counts.units, 'assessment unit')}`,
-			done: e.scopeMode === 'single' || scopes >= 2,
-			href: '/setup/scopes'
+					: `${plural(scopes, 'scope')} · ${plural(counts.units, 'assessment unit')}`) +
+				(found.sites.length ? ` · the documents name ${found.sites.map((x) => x.name).join(', ')}` : '')
 		},
-		{
-			number: 5,
-			title: 'Extract internal requirements',
-			next: 'extract internal requirements',
-			fact: `${plural(counts.documents, 'document')} · ${counts.internalConfirmed} confirmed${counts.internalProposed ? `, ${counts.internalProposed} proposed` : ''}`,
-			done: counts.internalConfirmed > 0,
-			href: '/setup/documents'
+		roles: {
+			done: counts.people > 0,
+			fact: `${plural(counts.people, 'role')}${counts.proposedPeople ? ` · ${counts.proposedPeople} proposed` : ''}`
 		},
-		{
-			number: 6,
-			title: 'Plan events',
-			next: 'plan events',
-			fact: `${plural(events, 'event')}${drafts ? ` (+${drafts} drafted)` : ''}, ${plural(evidence, 'evidence item')} · plan ${e.planStatus === 'sent' ? 'sent to auditee' : e.planStatus}`,
-			done: e.planStatus === 'agreed' && evidence > 0,
-			href: '/plan/events'
+		risks: {
+			done: counts.risks > 0,
+			fact: counts.risks
+				? plural(counts.risks, 'risk')
+				: register
+					? `None yet · risk register found: ${register.name}`
+					: 'None yet'
 		},
-		{
-			number: 7,
-			title: 'Run events',
-			next: 'run events',
-			fact: events
-				? `${held} of ${plural(events, 'event')} held · ${stillPlanned} evidence still planned`
-				: 'Nothing planned yet',
-			done: evidence > 0 && stillPlanned === 0,
-			href: '/run/today'
+		extract: {
+			done: counts.internalConfirmed + counts.internalProposed > 0,
+			fact: `${counts.internalConfirmed + counts.internalProposed} internal requirements from ${plural(counts.documents, 'document')}`
 		},
-		{
-			number: 8,
-			title: 'Conclude',
-			next: 'conclude',
-			fact: `${approved} of ${plural(counts.units, 'assessment unit')} concluded`,
+		review: {
+			done: counts.internalConfirmed > 0 && counts.internalProposed === 0,
+			fact: `${counts.internalConfirmed} confirmed${counts.internalProposed ? `, ${counts.internalProposed} proposed` : ''}`
+		},
+		inputs: {
+			done: !!e.planInputs,
+			fact: e.planInputs
+				? `${e.planInputs.from} to ${e.planInputs.to}, ${e.planInputs.dayStart}–${e.planInputs.dayEnd}`
+				: 'Not entered yet'
+		},
+		draft: {
+			done: events > 0 && drafts === 0 && evidence > 0,
+			fact: `${plural(events, 'event')}${drafts ? ` (+${drafts} drafted)` : ''}, ${plural(evidence, 'evidence item')}`
+		},
+		coverage: {
+			done: cov.total > 0 && uncovered === 0,
+			fact: cov.total
+				? `${cov.covered} of ${plural(cov.total, 'requirement')} in an event`
+				: 'Nothing selected'
+		},
+		agree: {
+			done: e.planStatus === 'agreed',
+			fact: `Plan ${e.planStatus === 'sent' ? 'sent to auditee' : e.planStatus}`
+		},
+		hold: {
+			done: events > 0 && held >= events,
+			fact: events ? `${held} of ${plural(events, 'event')} held` : 'Nothing planned yet'
+		},
+		inbox: {
+			done: held > 0 && waiting === 0,
+			fact: waiting ? `${plural(waiting, 'item')} waiting in the inbox` : 'Nothing waiting'
+		},
+		report: {
+			done: evidence > 0 && stillPlanned === 0 && postEventReports >= held && held > 0,
+			fact: `${plural(postEventReports, 'post-event report')} exported · ${stillPlanned} evidence still planned`
+		},
+		propose: {
+			done: counts.units > 0 && withFinding >= counts.units,
+			fact: `${withFinding} of ${plural(counts.units, 'assessment unit')} with a finding`
+		},
+		approve: {
 			done: counts.units > 0 && approved >= counts.units,
-			href: '/findings/to-approve'
+			fact: `${approved} of ${plural(counts.units, 'assessment unit')} approved`
+		},
+		export: {
+			done: findingsReport,
+			fact: findingsReport ? 'Findings report exported' : 'Not exported yet'
 		}
-	];
-	const firstOpen = raw.find((p) => !p.done) ?? null;
-	const phases: Phase[] = raw.map((p) => ({
-		...p,
-		state: p.done ? 'done' : p === firstOpen ? 'current' : 'todo'
-	}));
-	return {
-		engagement: e,
-		counts,
-		phases,
-		current: phases.find((p) => p.state === 'current') ?? null
 	};
+	const path = pathProgress(facts);
+	return { engagement: e, counts, path, current: path.current };
+}
+
+/** The roles chosen when selecting (#110): "important entity", from the selected requirements' roles. */
+function selectedRoles(app: AppDatabase, engagementId: string): string | null {
+	const rows = app.sqlite
+		.prepare(
+			`SELECT DISTINCT s.roles AS source_roles, r.roles AS roles FROM engagement_requirement er
+			   JOIN requirement r ON r.id = er.requirement_id JOIN source s ON s.id = r.source_id
+			  WHERE er.engagement_id = ? AND er.deleted = 0 AND r.roles IS NOT NULL`
+		)
+		.all(engagementId) as { source_roles: string | null; roles: string | null }[];
+	const labels = new Set<string>();
+	for (const row of rows) {
+		try {
+			const keys = JSON.parse(row.roles ?? '[]') as string[];
+			const all = JSON.parse(row.source_roles ?? '[]') as { key: string; label: string }[];
+			for (const k of keys) {
+				const l = all.find((x) => x.key === k)?.label;
+				if (l) labels.add(l.toLowerCase());
+			}
+		} catch {
+			// A malformed roles list names nothing.
+		}
+	}
+	return labels.size === 1 ? [...labels][0]! : null;
 }

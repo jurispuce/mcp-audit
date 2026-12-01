@@ -466,7 +466,11 @@ export const artifact = sqliteTable(
 		eventId: text('event_id'),
 		textStatus: text('text_status', { enum: ['none', 'extracted', 'failed', 'unsupported'] }).notNull(),
 		/** The earlier version of the same document that this one replaces (#76). */
-		supersedesId: text('supersedes_id')
+		supersedesId: text('supersedes_id'),
+		/** A kind AI recognised and nobody has confirmed yet (#115); kind stays as it was until then. */
+		proposedKind: text('proposed_kind'),
+		/** What AI noted in the document (#115), as JSON: external rules it refers to and sites it names. */
+		recognition: text('recognition')
 	},
 	(t) => [
 		index('artifact_engagement').on(t.engagementId),

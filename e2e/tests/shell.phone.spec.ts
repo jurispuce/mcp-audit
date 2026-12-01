@@ -50,9 +50,10 @@ test('on a phone: every tappable element is at least 44px high', async ({ page }
 		'/guide/plan',
 		`/guide/plan?e=${e}`,
 		'/guide/connect',
-		// With the guide bar on (#106).
-		`/e/${e}/plan/events?guide=plan`,
-		`/e/${e}/run/events?guide=run`
+		// With the path bar (#115), open and on Home's audit path.
+		`/e/${e}/plan/events`,
+		`/e/${e}/run/events`,
+		`/e/${e}/setup/documents`
 	]) {
 		await page.goto(route);
 		const small = await page.evaluate(() =>

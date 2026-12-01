@@ -10,8 +10,12 @@
 	 */
 	interface Props {
 		check: SoaCheck;
+		/** A document recognised as the SoA among the auditee's documents, not confirmed yet (#115). */
+		recognised?: { id: string; name: string } | null;
+		/** The form action that confirms it, keeping the page's query. */
+		confirmAction?: string;
 	}
-	let { check }: Props = $props();
+	let { check, recognised = null, confirmAction = '?/confirmSoa' }: Props = $props();
 	let uploading = $state(false);
 	const KIND = { excluded: 'Excluded in the SoA', missing: 'Not listed in the SoA' } as const;
 	const open = $derived(check.conflicts.filter((c) => !c.kept));
@@ -27,6 +31,18 @@
 {#if check.relevant}
 	<section class="au-section au-item" aria-labelledby="soa-title" data-testid="soa-panel">
 		<h2 class="au-section__title" id="soa-title">Statement of Applicability</h2>
+		{#if !check.soa && recognised}
+			<div class="au-row" data-testid="soa-recognised">
+				<p class="au-muted">
+					<strong>{recognised.name}</strong> was recognised among the documents as the Statement of Applicability.
+					Confirm it to check the audit scope against it.
+				</p>
+				<form method="POST" action={confirmAction} use:enhance={keep}>
+					<input type="hidden" name="id" value={recognised.id} />
+					<button class="au-btn au-btn--primary" type="submit">Use it as the SoA</button>
+				</form>
+			</div>
+		{/if}
 		{#if !check.soa}
 			<p class="au-muted">
 				This audit covers ISO/IEC 27001 or 27701 controls. Upload the auditee's Statement of Applicability to

@@ -30,6 +30,7 @@ import {
 	resolveRequirementRef
 } from '#lib/domain/library.ts';
 import { engagementOverview } from '#lib/domain/overview.ts';
+import { documentFindings, proposeRecognition } from '#lib/domain/recognition.ts';
 import { addPerson, listPeople, updatePerson, type PersonInput } from '#lib/domain/people.ts';
 import {
 	addRisk,
@@ -117,7 +118,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 		{
 			title: 'Engagement overview',
 			description:
-				'One engagement: the eight phases with done/next and one fact each, counts, scopes, selected requirements with criticality, roles, risks and documents. Use it to see what is missing next.',
+				'One engagement: the audit path (five steps, each with its substeps in order, done/next and one fact each), what the documents hold for later steps (registers, SoA, external rules referred to, sites), counts, scopes, selected requirements with criticality, roles, risks and documents. Use it to see what is missing next.',
 			inputSchema: { engagement_id: engagementId },
 			annotations: { readOnlyHint: true }
 		},
@@ -144,8 +145,22 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 							: null,
 						version: e.version
 					},
-					phases: o.phases.map((p) => ({ number: p.number, title: p.title, state: p.state, fact: p.fact })),
-					next: o.current ? `Phase ${o.current.number}: ${o.current.title}` : 'All phases done',
+					// The audit path (#115): five steps, each with its substeps in the order the work is done.
+					path: o.path.steps.map((st) => ({
+						step: st.number,
+						title: st.title,
+						state: st.state,
+						substeps: st.subs.map((x) => ({
+							number: x.number,
+							key: x.key,
+							title: x.title,
+							state: x.state,
+							fact: x.fact,
+							screen: x.screen
+						}))
+					})),
+					next: o.current ? `${o.current.number} ${o.current.title}` : 'Every substep is done',
+					documents_found: documentFindings(app, e.id),
 					counts: o.counts,
 					scopes: listScopes(app, e.id).map((s) => ({
 						id: s.id,
@@ -442,7 +457,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 		{
 			title: 'List documents',
 			description:
-				"The engagement's documents and other artifacts with ids, kind, state (received or mentioned) and whether their text could be read. A document with replaced_by set is an earlier version; read the newer one.",
+				"The engagement's documents and other artifacts with ids, kind (null when not set), proposed_kind (recognised, waiting for the auditor), what recognition noted, state (received or mentioned) and whether their text could be read. A document with replaced_by set is an earlier version; read the newer one. Documents with an event_id were captured at a meeting.",
 			inputSchema: { engagement_id: engagementId },
 			annotations: { readOnlyHint: true }
 		},
@@ -453,6 +468,9 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 					title: a.displayName,
 					filename: a.filename,
 					kind: a.kind,
+					proposed_kind: a.proposedKind,
+					recognition: a.recognition,
+					event_id: a.eventId,
 					state: a.state,
 					text: a.textStatus,
 					text_length: a.textLength,
@@ -463,6 +481,41 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 					replaced_by: a.replacedBy?.id ?? null
 				}))
 			}))
+	);
+
+	server.registerTool(
+		'recognise_documents',
+		{
+			title: 'Recognise documents',
+			description: `Propose each document's kind and note what it holds for later steps. kind is one of: ${ARTIFACT_KINDS.join(', ')}. Use risk_register, incident_register, nonconformity_register and statement_of_applicability for those registers; evidence for screenshots, exports and similar proof; record for other records. The kind is stored as proposed until the auditor confirms it; a kind equal to the one already set confirms nothing and changes nothing. references: the external laws, regulations and standards the document says the auditee follows, as written (title), with the library source code when search_requirements finds it (source). sites: the sites, locations or organisational units the document names that could be audit scopes. reason: one line on why this kind.`,
+			inputSchema: {
+				engagement_id: engagementId,
+				documents: z
+					.array(
+						z.object({
+							artifact_id: z.string().min(1),
+							kind: z.enum(ARTIFACT_KINDS).nullable().optional(),
+							reason: z.string().max(300).nullable().optional(),
+							references: z
+								.array(z.object({ title: z.string().min(1), source: z.string().nullable().optional() }))
+								.max(30)
+								.optional(),
+							sites: z.array(z.string().min(1)).max(30).optional()
+						})
+					)
+					.min(1)
+					.max(200)
+			}
+		},
+		({ engagement_id, documents }) =>
+			run(() => {
+				const e = engagement(engagement_id);
+				const r = proposeRecognition(app, actor, e.id, documents);
+				return {
+					...r,
+					next: 'The auditor confirms each kind on Set-up, Documents. Documents found there are reused on Risks and Requirements.'
+				};
+			})
 	);
 
 	server.registerTool(
