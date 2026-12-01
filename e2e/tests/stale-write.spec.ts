@@ -1,4 +1,4 @@
-import { ADMIN, expect, loginAs, seed, test, unique } from '../helpers';
+import { ADMIN, expect, invite, loginAs, seed, test, unique } from '../helpers';
 
 test('a save based on an old version is refused, the newer version is shown, and the change can be redone', async ({
 	page,
@@ -7,12 +7,7 @@ test('a save based on an old version is refused, the newer version is shown, and
 	await seed(page.request);
 	await loginAs(page, ADMIN);
 	const email = `${unique('stale')}@example.test`;
-	await page.goto('/settings/users');
-	await page.getByRole('button', { name: 'Add user' }).click();
-	await page.getByLabel('Name').fill('Sam Original');
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Add user' }).click();
-	await expect(page.getByTestId('one-time-password')).toBeVisible();
+	await invite(page, '', 'Sam Original', email);
 
 	// Two admins open the same user for editing at version 1.
 	const other = await browser.newPage();

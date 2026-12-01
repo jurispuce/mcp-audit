@@ -1,4 +1,4 @@
-import { ADMIN, expect, loginAs, seed, test, unique } from '../helpers';
+import { ADMIN, expect, invite, loginAs, seed, test, unique } from '../helpers';
 
 test('any record opens in the item sheet with details, comments and history, and can be reverted', async ({
 	page
@@ -6,11 +6,7 @@ test('any record opens in the item sheet with details, comments and history, and
 	await seed(page.request);
 	await loginAs(page, ADMIN);
 	const email = `${unique('sheet')}@example.test`;
-	await page.goto('/settings/users');
-	await page.getByRole('button', { name: 'Add user' }).click();
-	await page.getByLabel('Name').fill('Sheet Person');
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Add user' }).click();
+	await invite(page, '', 'Sheet Person', email);
 	const card = page.getByTestId(`user-${email}`);
 	await card.getByRole('button', { name: 'Edit user' }).click();
 	await card.getByLabel('Name').fill('Sheet Person Renamed');

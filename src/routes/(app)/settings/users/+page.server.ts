@@ -9,8 +9,9 @@ import {
 	updateUser
 } from '#lib/domain/users.ts';
 import { emailSettings } from '#lib/domain/email.ts';
+import { ValidationError } from '#lib/domain/errors.ts';
 import {
-	INVITATION_DAYS,
+	INVITATION_VALID,
 	inviteUser,
 	openInvitations,
 	sendInvitationAgain,
@@ -31,9 +32,12 @@ export const load: PageServerLoad = ({ locals }) => {
 	return {
 		users: listUsers(app).map((u) => ({ ...u, invitationUntil: open.get(u.id) ?? null })),
 		roles: USER_ROLES,
-		// Invitations go by email (#90); a one-time password on screen is for instances with passwords.
+		// Invitations go by email (#90). Where email is set up, every new user is invited (#116); a
+		// one-time password on screen is only for an instance with passwords and no email.
 		canInvite: emailSettings().configured,
-		canAdd: signInMethod() === 'password',
+		canAdd: signInMethod() === 'password' && !emailSettings().configured,
+		invitationValid: INVITATION_VALID,
+		canReset: signInMethod() === 'password',
 		now: new Date()
 	};
 };
@@ -49,7 +53,7 @@ function invitationOutcome(action: string, r: InvitationResult) {
 		: {
 				action,
 				id: r.user.id,
-				success: `Invitation sent to ${r.user.email}. The link works once, for ${INVITATION_DAYS} days.`
+				success: `Invitation sent to ${r.user.email}. The link works once, for ${INVITATION_VALID}.`
 			};
 }
 
@@ -103,6 +107,12 @@ export const actions: Actions = {
 	create: async ({ request, locals }) => {
 		const data = await request.formData();
 		const values = formValues(data, ['name', 'email', 'role']);
+		// Where email is set up, every new user is invited by email (#116).
+		if (emailSettings().configured)
+			return formFailure(
+				new ValidationError('Email is set up: invite them by email instead, with Invite user.'),
+				{ ...values, action: 'create' }
+			);
 		try {
 			const { user, temporaryPassword } = await createUser(appDatabase(), uiActor(locals), {
 				name: values.name ?? '',

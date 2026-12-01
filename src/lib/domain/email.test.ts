@@ -71,7 +71,7 @@ describe('templates (#86)', () => {
 			inviteeName: 'Bo',
 			inviterName: 'Ada',
 			link: 'https://audit.example.test/join/abc',
-			days: 7
+			valid: '24 hours'
 		});
 		expect(inv.subject).toBe('Ada invited you (Baltic Audit)');
 		// Join is the one step, and the only button, with the address to copy under it (#103).
@@ -82,7 +82,7 @@ describe('templates (#86)', () => {
 		);
 		expect(inv.html.match(/display:inline-block/g)).toHaveLength(1);
 		expect(inv.html).toContain('If the button does not work, copy this address into your browser:');
-		expect(inv.text).toContain('works once and for 7 days');
+		expect(inv.text).toContain('works once and for 24 hours');
 		expect(inv.html).toContain('href="https://audit.example.test/join/abc"');
 		expect(inv.text).toContain('Sent by Baltic Audit at https://audit.example.test.');
 
@@ -114,12 +114,12 @@ describe('templates (#86)', () => {
 			inviteeName: '<b>Bo</b>',
 			inviterName: 'Ada & Co',
 			link: 'https://audit.example.test/join/abc',
-			days: 1
+			valid: '1 hour'
 		});
 		expect(inv.html).not.toContain('<b>Bo</b>');
 		expect(inv.html).toContain('&lt;b&gt;Bo&lt;/b&gt;');
 		expect(inv.html).toContain('Ada &amp; Co');
-		expect(inv.text).toContain('for 1 day.');
+		expect(inv.text).toContain('for 1 hour.');
 	});
 });
 

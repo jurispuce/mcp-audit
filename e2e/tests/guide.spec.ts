@@ -1,4 +1,16 @@
-import { ADMIN, AUDITOR, expect, loginAs, sampleCopy, seed, signIn, test, unique } from '../helpers';
+import {
+	ADMIN,
+	AUDITOR,
+	expect,
+	loginAs,
+	sampleCopy,
+	seed,
+	test,
+	unique,
+	invite,
+	joinLink,
+	joinWithPassword
+} from '../helpers';
 
 /** #84: the guide, connecting an assistant, the first-time welcome and the standalone copy. */
 test.beforeEach(async ({ request }) => {
@@ -14,20 +26,10 @@ test('a new person is welcomed once: any choice dismisses it, and the guide can 
 	// Seeded people are not first-timers.
 	await page.goto('/');
 	await expect(page.getByTestId('welcome')).toHaveCount(0);
-	await page.goto('/settings/users');
-	await page.getByRole('button', { name: 'Add user' }).click();
-	await page.getByLabel('Name').fill('Gita Guide');
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Add user' }).click();
-	const temp = (await page.getByTestId('one-time-password').locator('.au-secret').textContent())!.trim();
+	const link = joinLink(await invite(page, '', 'Gita Guide', email));
 
 	const other = await browser.newPage();
-	await signIn(other, email, temp);
-	await other.getByLabel('Current password').fill(temp);
-	await other.getByLabel('New password', { exact: true }).fill('gita-own-password');
-	await other.getByLabel('Repeat new password').fill('gita-own-password');
-	await other.getByRole('button', { name: 'Change password' }).click();
-	await expect(other).toHaveURL('/');
+	await joinWithPassword(other, link, 'gita-own-password');
 
 	const welcome = other.getByTestId('welcome');
 	await expect(welcome).toContainText('Welcome to mcp-audit');

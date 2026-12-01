@@ -7,7 +7,9 @@ import { login, validateSession } from './auth';
 import { EmailNotSetUpError, type MailTransport } from './email';
 import { ForbiddenError, ValidationError } from './errors';
 import {
-	INVITATION_DAYS,
+	FIRST_ADMIN_INVITATION_DAYS,
+	INVITATION_HOURS,
+	inviteFirstAdmin,
 	finishJoinWithPasskey,
 	invitationProblem,
 	inviteUser,
@@ -37,7 +39,7 @@ const ENV = {
 };
 const PASSKEY_ENV = { ...ENV, SIGN_IN_METHOD: 'passkey' };
 const T0 = new Date('2026-11-21T10:00:00Z');
-const days = (n: number) => new Date(T0.getTime() + n * 24 * 60 * 60_000);
+const hours = (n: number) => new Date(T0.getTime() + n * 60 * 60_000);
 const rp = relyingParty(ORIGIN, ENV);
 
 let sent: Parameters<MailTransport['sendMail']>[0][];
@@ -84,7 +86,7 @@ describe('inviting by email (#90)', () => {
 		expect(mail.to).toBe('ina@example.test');
 		expect(String(mail.subject)).toContain('Ada invited you');
 		expect(String(mail.text)).toContain('Ada invited you to Baltic Audit');
-		expect(String(mail.text)).toContain(`${INVITATION_DAYS} days`);
+		expect(String(mail.text)).toContain('works once and for 24 hours');
 		expect(token).toHaveLength(43);
 
 		// Only the hash of the link is stored.
@@ -94,7 +96,7 @@ describe('inviting by email (#90)', () => {
 		// Who invited whom is in the person's history.
 		const created = getItemHistory(app, 'user', user.id).at(-1)!;
 		expect(created).toMatchObject({ note: 'Invited by email', authorName: 'Ada' });
-		expect(openInvitations(app).get(user.id)).toEqual(days(INVITATION_DAYS));
+		expect(openInvitations(app).get(user.id)).toEqual(hours(INVITATION_HOURS));
 	});
 
 	it('is for admins, needs email set up, and refuses an address that is taken', async () => {
@@ -148,60 +150,77 @@ describe('inviting by email (#90)', () => {
 });
 
 describe('a link (#90)', () => {
-	it('works for 7 days and reading it never uses it up', async () => {
+	it('works for 24 hours (#116) and reading it never uses it up', async () => {
 		const { token } = await invite();
 		for (let i = 0; i < 3; i++)
-			expect(readInvitation(app, token, days(6))).toMatchObject({
+			expect(readInvitation(app, token, hours(23))).toMatchObject({
 				state: 'open',
 				user: { name: 'Ina', email: 'ina@example.test' },
 				invitedBy: 'Ada'
 			});
-		const late = readInvitation(app, token, days(INVITATION_DAYS));
+		const late = readInvitation(app, token, hours(INVITATION_HOURS));
 		expect(late.state).toBe('expired');
 		expect(invitationProblem(late)).toBe('This invitation has expired. Ask Ada to send it again.');
-		expect(() => joinWithoutPasskey(app, token, { env: PASSKEY_ENV, now: days(INVITATION_DAYS) })).toThrow(
+		expect(() => joinWithoutPasskey(app, token, { env: PASSKEY_ENV, now: hours(INVITATION_HOURS) })).toThrow(
 			'This invitation has expired'
 		);
 	});
 
+	it("a new instance's first admin gets 7 days: nobody is at hand to send another (#116)", async () => {
+		const fresh = createTestDatabase();
+		try {
+			const r = await inviteFirstAdmin(
+				fresh,
+				{ name: 'Ina', email: 'ina@example.test' },
+				{ origin: ORIGIN, now: T0 },
+				deps
+			);
+			expect(r.problem).toBeNull();
+			expect(String(sent.at(-1)?.text)).toContain('works once and for 7 days');
+			expect(openInvitations(fresh).get(r.user.id)).toEqual(hours(24 * FIRST_ADMIN_INVITATION_DAYS));
+		} finally {
+			fresh.close();
+		}
+	});
+
 	it('works once', async () => {
 		const { token, user } = await invite();
-		const joined = joinWithoutPasskey(app, token, { env: PASSKEY_ENV, now: days(1) });
-		expect(validateSession(app, joined.token, days(1))?.user.id).toBe(user.id);
-		const after = readInvitation(app, token, days(1));
+		const joined = joinWithoutPasskey(app, token, { env: PASSKEY_ENV, now: hours(1) });
+		expect(validateSession(app, joined.token, hours(1))?.user.id).toBe(user.id);
+		const after = readInvitation(app, token, hours(1));
 		expect(after.state).toBe('used');
 		expect(invitationProblem(after)).toBe('This invitation was already used. Sign in instead.');
-		expect(() => joinWithoutPasskey(app, token, { env: PASSKEY_ENV, now: days(1) })).toThrow('already used');
+		expect(() => joinWithoutPasskey(app, token, { env: PASSKEY_ENV, now: hours(1) })).toThrow('already used');
 	});
 
 	it('is useless once the invitation is sent again', async () => {
 		const first = await invite();
-		await sendInvitationAgain(app, admin, first.user.id, { origin: ORIGIN, now: days(1) }, deps);
+		await sendInvitationAgain(app, admin, first.user.id, { origin: ORIGIN, now: hours(1) }, deps);
 		const second = linkIn(sent.at(-1)?.text);
 		expect(second).not.toBe(first.token);
-		const old = readInvitation(app, first.token, days(1));
+		const old = readInvitation(app, first.token, hours(1));
 		expect(old.state).toBe('replaced');
 		expect(invitationProblem(old)).toContain('Use the link in the latest email');
-		// The new link runs its own 7 days.
-		expect(readInvitation(app, second, days(7.5)).state).toBe('open');
-		expect(readInvitation(app, second, days(8)).state).toBe('expired');
+		// The new link runs its own 24 hours.
+		expect(readInvitation(app, second, hours(24.5)).state).toBe('open');
+		expect(readInvitation(app, second, hours(25)).state).toBe('expired');
 	});
 
 	it('stops working when withdrawn, and a new invitation brings the person back', async () => {
 		const { token, user } = await invite();
-		const withdrawn = withdrawInvitation(app, admin, user.id, days(1));
+		const withdrawn = withdrawInvitation(app, admin, user.id, hours(1));
 		expect(withdrawn).toMatchObject({ invited: true, active: false });
-		const view = readInvitation(app, token, days(1));
+		const view = readInvitation(app, token, hours(1));
 		expect(view.state).toBe('withdrawn');
 		expect(invitationProblem(view)).toContain('This invitation was withdrawn. Ask Ada');
-		expect(() => joinWithoutPasskey(app, token, { env: PASSKEY_ENV, now: days(1) })).toThrow('withdrawn');
+		expect(() => joinWithoutPasskey(app, token, { env: PASSKEY_ENV, now: hours(1) })).toThrow('withdrawn');
 		expect(getItemHistory(app, 'user', user.id)[0]!.note).toBe('Invitation withdrawn');
 		expect(openInvitations(app).has(user.id)).toBe(false);
 
-		await sendInvitationAgain(app, admin, user.id, { origin: ORIGIN, now: days(2) }, deps);
+		await sendInvitationAgain(app, admin, user.id, { origin: ORIGIN, now: hours(2) }, deps);
 		expect(getUser(app, user.id)).toMatchObject({ invited: true, active: true });
-		expect(readInvitation(app, token, days(2)).state).toBe('withdrawn');
-		expect(readInvitation(app, linkIn(sent.at(-1)?.text), days(2)).state).toBe('open');
+		expect(readInvitation(app, token, hours(2)).state).toBe('withdrawn');
+		expect(readInvitation(app, linkIn(sent.at(-1)?.text), hours(2)).state).toBe('open');
 	});
 
 	it('stops working when the person’s email is corrected: it went to the wrong mailbox', async () => {
@@ -225,7 +244,7 @@ describe('joining (#90)', () => {
 	it('with a passkey: no password exists, the person is signed in, and the history says when they joined', async () => {
 		const { token, user } = await invite();
 		const device = new SoftAuthenticator();
-		const start = await startJoinWithPasskey(app, token, rp, days(1));
+		const start = await startJoinWithPasskey(app, token, rp, hours(1));
 		const joined = await finishJoinWithPasskey(
 			app,
 			token,
@@ -233,10 +252,10 @@ describe('joining (#90)', () => {
 			await device.register(start.options, ORIGIN),
 			rp,
 			'Ina’s phone',
-			days(1)
+			hours(1)
 		);
 		expect(joined.passkeyName).toBe('Ina’s phone');
-		expect(validateSession(app, joined.token, days(1))?.user.id).toBe(user.id);
+		expect(validateSession(app, joined.token, hours(1))?.user.id).toBe(user.id);
 		expect(getUser(app, user.id)).toMatchObject({ invited: false, active: true, passkeys: 1 });
 		expect(listPasskeys(app, user.id)).toHaveLength(1);
 		expect(
@@ -246,13 +265,13 @@ describe('joining (#90)', () => {
 		});
 		const history = getItemHistory(app, 'user', user.id);
 		expect(history[0]).toMatchObject({ note: 'Joined by invitation', authorName: 'Ina' });
-		expect(history[0]!.createdAt).toEqual(days(1));
-		expect(readInvitation(app, token, days(1)).state).toBe('used');
+		expect(history[0]!.createdAt).toEqual(hours(1));
+		expect(readInvitation(app, token, hours(1)).state).toBe('used');
 	});
 
 	it('refuses a passkey for a dead link, and a failed passkey leaves the link open', async () => {
 		const { token, user } = await invite();
-		const start = await startJoinWithPasskey(app, token, rp, days(1));
+		const start = await startJoinWithPasskey(app, token, rp, hours(1));
 		await expect(
 			finishJoinWithPasskey(
 				app,
@@ -261,42 +280,42 @@ describe('joining (#90)', () => {
 				await new SoftAuthenticator().register(start.options, ORIGIN),
 				rp,
 				'',
-				days(1)
+				hours(1)
 			)
 		).rejects.toThrow(ValidationError);
-		expect(readInvitation(app, token, days(1)).state).toBe('open');
+		expect(readInvitation(app, token, hours(1)).state).toBe('open');
 		expect(getUser(app, user.id).invited).toBe(true);
-		withdrawInvitation(app, admin, user.id, days(1));
-		await expect(startJoinWithPasskey(app, token, rp, days(1))).rejects.toThrow('withdrawn');
+		withdrawInvitation(app, admin, user.id, hours(1));
+		await expect(startJoinWithPasskey(app, token, rp, hours(1))).rejects.toThrow('withdrawn');
 	});
 
 	it('with a password, where the instance has passwords', async () => {
 		const { token, user } = await invite();
 		await expect(
-			joinWithPassword(app, token, { password: 'short', repeat: 'short' }, { env: ENV, now: days(1) })
+			joinWithPassword(app, token, { password: 'short', repeat: 'short' }, { env: ENV, now: hours(1) })
 		).rejects.toThrow(ValidationError);
 		await expect(
 			joinWithPassword(
 				app,
 				token,
 				{ password: 'a long enough password', repeat: 'another one entirely' },
-				{ env: ENV, now: days(1) }
+				{ env: ENV, now: hours(1) }
 			)
 		).rejects.toThrow('not the same');
-		expect(readInvitation(app, token, days(1)).state).toBe('open');
+		expect(readInvitation(app, token, hours(1)).state).toBe('open');
 		const joined = await joinWithPassword(
 			app,
 			token,
 			{ password: 'a long enough password', repeat: 'a long enough password' },
-			{ env: ENV, now: days(1) }
+			{ env: ENV, now: hours(1) }
 		);
-		expect(validateSession(app, joined.token, days(1))?.user.id).toBe(user.id);
+		expect(validateSession(app, joined.token, hours(1))?.user.id).toBe(user.id);
 		expect(getUser(app, user.id).invited).toBe(false);
-		const again = await login(app, 'ina@example.test', 'a long enough password', days(1));
+		const again = await login(app, 'ina@example.test', 'a long enough password', hours(1));
 		expect(again.user.mustChangePassword).toBe(false);
 		// Never without a passkey on an instance with passwords.
 		const other = await invite('oto@example.test', 'Oto');
-		expect(() => joinWithoutPasskey(app, other.token, { env: ENV, now: days(1) })).toThrow(ForbiddenError);
+		expect(() => joinWithoutPasskey(app, other.token, { env: ENV, now: hours(1) })).toThrow(ForbiddenError);
 	});
 
 	it('without a passkey, where the instance has none: from then on a code by email signs them in', async () => {
@@ -306,16 +325,16 @@ describe('joining (#90)', () => {
 				app,
 				token,
 				{ password: 'a long enough password', repeat: 'a long enough password' },
-				{ env: PASSKEY_ENV, now: days(1) }
+				{ env: PASSKEY_ENV, now: hours(1) }
 			)
 		).rejects.toThrow(ForbiddenError);
-		joinWithoutPasskey(app, token, { env: PASSKEY_ENV, now: days(1) });
+		joinWithoutPasskey(app, token, { env: PASSKEY_ENV, now: hours(1) });
 		expect(getUser(app, user.id)).toMatchObject({ invited: false, passkeys: 0 });
 		const before = sent.length;
 		const r = requestSignInCode(
 			app,
 			'ina@example.test',
-			{ origin: ORIGIN, address: '203.0.113.5', now: days(1) },
+			{ origin: ORIGIN, address: '203.0.113.5', now: hours(1) },
 			deps
 		);
 		await r.sent;
