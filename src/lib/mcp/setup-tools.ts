@@ -61,7 +61,9 @@ const engagementId = z.string().min(1).describe('Engagement id from list_engagem
 const reqRef = z
 	.string()
 	.min(1)
-	.describe('Requirement id, or "<source code>:<reference>" such as "nis2:Art. 21(2)(b)".');
+	.describe(
+		'Requirement id, "<source code>:<reference>" such as "nis2:Art. 21(2)(b)", or within an engagement the bare reference such as "A.8.23" when it names one selected requirement.'
+	);
 
 /**
  * Set-up and artifact tools (#43). Every tool works inside one engagement: it refuses when AI is
@@ -76,7 +78,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 	};
 	/** A requirement reference readable from this engagement (external, or this auditee's internal). */
 	const requirement = (e: Engagement, ref: string) => {
-		const id = resolveRequirementRef(app, ref);
+		const id = resolveRequirementRef(app, ref, { engagementId: e.id });
 		assertCanReadRequirement(app, id, { auditeeId: e.auditeeId });
 		return id;
 	};
@@ -740,7 +742,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 					e.id,
 					artifact_id,
 					entries.map((x) => ({
-						requirementId: resolveRequirementRef(app, x.requirement),
+						requirementId: resolveRequirementRef(app, x.requirement, { engagementId: e.id }),
 						applicable: x.applicable,
 						justification: x.justification ?? null,
 						implementation: x.implementation ?? null,

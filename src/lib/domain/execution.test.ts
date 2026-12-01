@@ -32,8 +32,8 @@ import {
 } from './findings';
 import { getItemHistory } from './items';
 import { addInternal } from './internal';
-import { findRequirement, getSourceByCode } from './library';
-import { importBuiltInSource } from './library-import';
+import { findRequirement, getSourceByCode, resolveRequirementRef } from './library';
+import { importBuiltInSource, importSourceYaml } from './library-import';
 import { engagementOverview } from './overview';
 import { addPerson, type Person } from './people';
 import { addEvent, addEvidence, listEvidence, type PlanEvent } from './planning';
@@ -361,5 +361,61 @@ describe('findings and approval (#57, #58)', () => {
 		expect(o.path.steps[4]!.subs.find((x) => x.key === 'propose')!.done).toBe(true);
 		// 5.3 waits for the findings report.
 		expect(o.path.steps[4]!.state).not.toBe('done');
+	});
+});
+
+describe('requirements named as a model writes them (#118)', () => {
+	it('finds a requirement by its bare reference, with or without its title, within the engagement', () => {
+		expect(resolveRequirementRef(app, 'Art. 21(2)(b)', { engagementId: e.id })).toBe(req('b'));
+		expect(resolveRequirementRef(app, 'Art. 21(2)(i) Human resources security', { engagementId: e.id })).toBe(
+			req('i')
+		);
+		expect(resolveRequirementRef(app, 'nis2:Art. 21(2)(b) Incident handling')).toBe(req('b'));
+		// Not selected here: not found within the engagement, but found in the library.
+		expect(() => resolveRequirementRef(app, 'Art. 21(2)(c)', { engagementId: e.id })).toThrow(
+			'No requirement'
+		);
+		expect(resolveRequirementRef(app, 'Art. 21(2)(c)')).toBe(req('c'));
+		// Two sources with the same reference: the error lists both.
+		importSourceYaml(
+			app,
+			human,
+			'id: twin\ntitle: Twin source\ntype: standard\nrequirements:\n  - { id: "Art. 21(2)(b)", title: Twin incident handling }\n'
+		);
+		const twin = findRequirement(app, getSourceByCode(app, 'twin')!.id, 'Art. 21(2)(b)')!.id;
+		selectRequirements(app, human, e.id, [twin]);
+		expect(() => resolveRequirementRef(app, 'Art. 21(2)(b)', { engagementId: e.id })).toThrow(
+			'"Art. 21(2)(b)" matches several requirements: '
+		);
+	});
+
+	it('resolves note mentions by reference, INT code, document title, role and evidence text', async () => {
+		const rule = addInternal(app, human, e.id, { title: 'Leavers disabled within a day' });
+		const item = leaverList();
+		const doc = await upload('access-policy.txt', 'Access policy');
+		const { note } = addNote(app, ai, e.id, ev.id, {
+			text: 'Discussed the leaver process.',
+			mentions: [
+				{ type: 'requirement', id: '', label: 'Art. 21(2)(i) Human resources security' },
+				{ type: 'requirement', id: rule.refCode, label: rule.refCode },
+				{ type: 'artifact', id: 'access-policy.txt', label: 'access-policy.txt' },
+				{ type: 'person', id: 'Head of IT', label: 'Head of IT' },
+				{ type: 'evidence_item', id: 'Leaver list for 2026', label: 'Leaver list for 2026' }
+			]
+		});
+		expect(note.mentions.map((m) => [m.type, m.id])).toEqual([
+			['requirement', req('i')],
+			['internal_requirement', rule.id],
+			['artifact', doc.id],
+			['person', head.id],
+			['evidence_item', item.id]
+		]);
+		// What names nothing known is refused, with the forms to use.
+		expect(() =>
+			addNote(app, ai, e.id, ev.id, {
+				text: 'x',
+				mentions: [{ type: 'requirement', id: 'A.8.23', label: 'A.8.23 Web filtering' }]
+			})
+		).toThrow('Mention a selected requirement by its id or reference');
 	});
 });

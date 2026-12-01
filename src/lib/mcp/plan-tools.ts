@@ -37,7 +37,9 @@ const engagementId = z.string().min(1).describe('Engagement id from list_engagem
 const reqRef = z
 	.string()
 	.min(1)
-	.describe('Requirement id, or "<source code>:<reference>" such as "nis2:Art. 21(2)(b)".');
+	.describe(
+		'Requirement id, "<source code>:<reference>" such as "nis2:Art. 21(2)(b)", or within an engagement the bare reference such as "A.8.23" when it names one selected requirement.'
+	);
 const defined = <T extends object>(o: T) =>
 	Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
 
@@ -58,7 +60,7 @@ export function registerPlanTools(
 		return e;
 	};
 	const requirement = (e: Engagement, ref: string) => {
-		const id = resolveRequirementRef(app, ref);
+		const id = resolveRequirementRef(app, ref, { engagementId: e.id });
 		assertCanReadRequirement(app, id, { auditeeId: e.auditeeId });
 		return id;
 	};

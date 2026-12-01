@@ -108,7 +108,7 @@ export function registerRunTools(
 		{
 			title: 'Write notes',
 			description:
-				'Add auditor notes to an event, for example from a transcript: type note, promise or issue, with mentions ({type, id, label}; types requirement, internal_requirement, artifact, person, evidence_item). A promise mentioning planned evidence sets it to promised by the mentioned person. An artifact mention with an empty id records a document named but not received. Say in the text when you inferred a promise or issue.',
+				'Add auditor notes to an event, for example from a transcript: type note, promise or issue, with mentions ({type, id, label}; types requirement, internal_requirement, artifact, person, evidence_item). Give the id where you have it; otherwise a requirement by its reference ("nis2:Art. 21(2)(b)" or "A.8.23", with or without its title), an internal requirement by its INT code, a document by its title, a role by its name and planned evidence by its text are found within the engagement. A promise mentioning planned evidence sets it to promised by the mentioned person. An artifact mention with an empty id records a document named but not received. Say in the text when you inferred a promise or issue.',
 			inputSchema: {
 				engagement_id: engagementId,
 				event_id: z.string().min(1),

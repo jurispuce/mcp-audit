@@ -91,7 +91,9 @@ async function runAsync(fn: () => Promise<unknown>): Promise<CallToolResult> {
 const reqRef = z
 	.string()
 	.min(1)
-	.describe('Requirement id, or "<source code>:<reference>" such as "nis2:Art. 21(2)(b)".');
+	.describe(
+		'Requirement id, "<source code>:<reference>" such as "nis2:Art. 21(2)(b)", or within an engagement the bare reference such as "A.8.23" when it names one selected requirement.'
+	);
 const entityType = z
 	.string()
 	.min(1)
@@ -180,7 +182,7 @@ export function createMcpServer(
 		},
 		({ requirement, engagement_id }) =>
 			run(() => {
-				const id = resolveRequirementRef(app, requirement);
+				const id = resolveRequirementRef(app, requirement, { engagementId: engagement_id });
 				assertCanReadRequirement(app, id, ctx(engagement_id));
 				const r = getRequirement(app, id);
 				const parent = r.parentId ? getRequirement(app, r.parentId) : null;

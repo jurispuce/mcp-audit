@@ -46,6 +46,8 @@ Admins edit either set on Settings, Skills. An edit is stored in `skill_override
 | audit-assurance-review | 5.1 to 5.3 | list_assessment_units, get_assessment_unit, propose_finding, render_findings_report |
 | audit-library-curator | after | set_guidance, set_criteria, link_requirements |
 
+Requirements can be named by id, by `"<source code>:<reference>"`, or within an engagement by the bare reference (`"A.8.23"`), with or without its title, when it names exactly one requirement of the selection; otherwise the error lists the choices (#118). Note mentions are found the same way, and an INT code, a document title, a role name or a planned evidence text works for those.
+
 Report templates live in the skills' `assets/` folders and are used by the render tools.
 
 ## In-app AI actions

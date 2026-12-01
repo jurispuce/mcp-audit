@@ -16,6 +16,7 @@ import {
 	type PlanEvent
 } from './planning';
 import { registerEntity } from './registry';
+import { resolveRequirementRef } from './library';
 import { idList } from './risks';
 import { listSelected } from './selection';
 import {
@@ -225,8 +226,65 @@ function assertMentionsValid(app: AppDatabase, engagementId: string, mentions: M
 					return listEvidence(app, e.id).some((x) => x.id === m.id);
 			}
 		})();
-		if (!ok) throw new ValidationError(`"${m.label || m.id}" is not something this engagement knows.`);
+		if (!ok)
+			throw new ValidationError(
+				`"${m.label || m.id}" is not something this engagement knows. Mention a selected requirement by its id or reference (such as "nis2:Art. 21(2)(b)" or "A.8.23"), an internal requirement by its INT code, a document by its title, a role by its name, or planned evidence by its text.`
+			);
 	}
+}
+
+/**
+ * A mention as a model writes it, made into one the engagement knows (#118): a requirement by its
+ * reference, alone or with its title ("A.8.23 Web filtering"), an INT code, a document by title, a role
+ * by name, planned evidence by its text. A mention that names nothing known stays as given, and is
+ * refused with the forms to use.
+ */
+export function resolveMention(app: AppDatabase, engagementId: string, m: Mention): Mention {
+	const text = String(m.id || m.label || '').trim();
+	const lower = text.toLowerCase();
+	const known = (type: Mention['type'], id: string, label: string): Mention => ({ type, id, label });
+	switch (m.type) {
+		case 'requirement':
+		case 'internal_requirement': {
+			const selected = listSelected(app, engagementId);
+			const internal = internalRefs(app, engagementId);
+			if (m.id && (selected.some((s) => s.requirementId === m.id) || internal.has(m.id))) return m;
+			for (const [id, r] of internal)
+				if (lower === r.refCode.toLowerCase() || lower.startsWith(`${r.refCode.toLowerCase()} `))
+					return known('internal_requirement', id, `${r.refCode} ${r.title}`);
+			try {
+				const id = resolveRequirementRef(app, m.id || m.label, { engagementId });
+				const s = selected.find((x) => x.requirementId === id);
+				if (s) return known('requirement', id, `${s.refCode} ${s.pinned.title}`);
+			} catch {
+				// Not one requirement: refused below with the forms to use.
+			}
+			return m;
+		}
+		case 'artifact': {
+			if (!m.id) return m;
+			const docs = listArtifacts(app, engagementId);
+			if (docs.some((a) => a.id === m.id)) return m;
+			const a = docs.find(
+				(x) => x.displayName.toLowerCase() === lower || (x.filename ?? '').toLowerCase() === lower
+			);
+			return a ? known('artifact', a.id, a.displayName) : m;
+		}
+		case 'person': {
+			const e = getEngagement(app, engagementId);
+			const people = listPeople(app, e.auditeeId);
+			if (people.some((p) => p.id === m.id)) return m;
+			const p = people.find((x) => x.role.toLowerCase() === lower || (x.name ?? '').toLowerCase() === lower);
+			return p ? known('person', p.id, p.name ? `${p.role}: ${p.name}` : p.role) : m;
+		}
+		case 'evidence_item': {
+			const items = listEvidence(app, engagementId);
+			if (items.some((x) => x.id === m.id)) return m;
+			const x = items.find((y) => y.text.toLowerCase() === lower);
+			return x ? known('evidence_item', x.id, x.text) : m;
+		}
+	}
+	return m;
 }
 
 export interface MentionOption extends Mention {
@@ -341,7 +399,8 @@ export function addNote(
 	getEvent(app, engagementId, eventId);
 	return app.sqlite.transaction(() => {
 		const effects: string[] = [];
-		const mentions = (input.mentions ?? []).map((m) => {
+		const mentions = (input.mentions ?? []).map((given) => {
+			const m = resolveMention(app, engagementId, given);
 			if (m.type === 'artifact' && !m.id) {
 				const existing = listArtifacts(app, engagementId).find(
 					(a) => a.displayName.toLowerCase() === m.label.toLowerCase()
