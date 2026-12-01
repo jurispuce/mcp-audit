@@ -331,6 +331,16 @@
 			</label>
 			<button class="au-visually-hidden" type="submit">Upload</button>
 		</form>
+		{#if data.imagesToDescribe}
+			<AiAction
+				action="describe_images"
+				label="Describe images"
+				context={{ event_id: data.event.id }}
+				hint="{data.imagesToDescribe} {data.imagesToDescribe === 1
+					? 'image has'
+					: 'images have'} no text yet. A model that can see images writes what each shows, so it can be read and linked as evidence."
+			/>
+		{/if}
 		<ul class="au-list" aria-label="Event artifacts">
 			{#each data.artifacts as a (a.id)}
 				{@const links = data.links.filter((l) => l.artifactId === a.id)}
@@ -343,6 +353,9 @@
 							>{a.state === 'mentioned' ? 'Mentioned, not received' : (a.kind ?? 'File')}</span
 						>
 					</div>
+					{#if a.description}<p class="au-muted au-clamp" data-testid="image-description">
+							{a.description}
+						</p>{/if}
 					{#each links as l (l.id)}
 						<div class="au-row au-between au-wrap" data-testid="link">
 							<span>

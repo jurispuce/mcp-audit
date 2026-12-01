@@ -144,7 +144,8 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 		'text_status',
 		'supersedes_id',
 		'proposed_kind',
-		'recognition'
+		'recognition',
+		'description'
 	],
 	detailColumns: [
 		'title',
@@ -163,6 +164,7 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 		filename: 'File',
 		kind: 'Kind',
 		proposed_kind: 'Recognised kind',
+		description: 'What the image shows',
 		version_label: 'Version',
 		approval_date: 'Approved on',
 		state: 'State',
@@ -226,6 +228,11 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 			out.proposed_kind = k;
 		}
 		if ('recognition' in input) out.recognition = cleanRecognition(input.recognition);
+		if ('description' in input && existing) {
+			out.description = optional(input.description);
+			// A described image has text to read (#119).
+			out.text_status = out.description ? 'extracted' : 'unsupported';
+		}
 		if ('version_label' in input) out.version_label = optional(input.version_label);
 		if ('approval_date' in input) {
 			const d = optional(input.approval_date);
@@ -241,6 +248,21 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 		title: (row.title as string | null) ?? null,
 		filename: (row.filename as string | null) ?? null
 	}),
+	// An image's description is its text (#119): kept in step on every write, revert included.
+	afterWrite(app, _actor, row, existing) {
+		if ((row.description ?? null) === (existing?.description ?? null)) return;
+		if (row.description)
+			saveText(
+				app,
+				String(row.id),
+				{ status: 'extracted', text: String(row.description), pageStarts: [0] },
+				new Date()
+			);
+		else {
+			app.sqlite.prepare('DELETE FROM artifact_text WHERE artifact_id = ?').run(String(row.id));
+			removeFromIndex(app.sqlite, 'artifact', String(row.id));
+		}
+	},
 	label: (row) => String(row.title || row.filename || 'Untitled document'),
 	refLine: (row) =>
 		[
@@ -388,6 +410,8 @@ export interface Artifact {
 	proposedKind: string | null;
 	/** What AI noted in the document (#115): external rules it refers to, sites it names. */
 	recognition: Recognition | null;
+	/** What an image shows, with a header naming who described it (#119). */
+	description: string | null;
 	version: number;
 	createdAt: Date;
 }
@@ -418,6 +442,7 @@ function toArtifact(r: Row): Artifact {
 			: null,
 		proposedKind: (r.proposed_kind as string | null) ?? null,
 		recognition: parseRecognition(r.recognition),
+		description: (r.description as string | null) ?? null,
 		version: Number(r.current_version),
 		createdAt: new Date(Number(r.created_at))
 	};
@@ -478,7 +503,11 @@ export function getArtifactText(app: AppDatabase, id: string, offset = 0, maxCha
 	if (!row) {
 		const why =
 			a.state === 'mentioned' ? 'it was mentioned but not received yet' : `its text is ${a.textStatus}`;
-		throw new ValidationError(`No text for "${a.displayName}": ${why}.`);
+		// An image has no text until it is described (#119): say how.
+		const image = /^image\/(png|jpeg|webp|gif)$/i.test(a.mimeType ?? '')
+			? ' It is an image: look at it with get_artifact_image and record what it shows with describe_image.'
+			: '';
+		throw new ValidationError(`No text for "${a.displayName}": ${why}.${image}`);
 	}
 	return {
 		artifactId: id,

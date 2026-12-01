@@ -513,3 +513,4 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 .au-found--todo { border-color: var(--warn); background: var(--warn-soft); }
 .au-reuse { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--accent); border-radius: var(--radius-lg); background: var(--surface); }
 .au-path__continue { flex: 1 1 18rem; }
+.au-clamp { display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }

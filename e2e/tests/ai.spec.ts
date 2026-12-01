@@ -393,6 +393,36 @@ test('Recognise documents: kinds proposed and confirmed; the register, rules and
 	await expect(page.getByTestId('substep-documents')).toContainText('risk register, incident register found');
 });
 
+test('Describe images: screenshots get a description to read and link; a person can correct it (#119)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/setup/documents`);
+	await page.getByLabel('Upload documents').setInputFiles({
+		name: 'SCR-20261201-ozcy.png',
+		mimeType: 'image/png',
+		buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
+	});
+	await page.getByRole('button', { name: 'Upload', exact: true }).click();
+	const box = await runAction(page, 'describe_images', 'Describe images');
+	await expect(box).toContainText('1 of 1 image described');
+	const image = page.getByTestId('image-SCR-20261201-ozcy.png');
+	await expect(image.getByTestId('image-description')).toContainText(
+		'Written by AI: check it against the image.'
+	);
+	await expect(image.getByTestId('image-description')).toContainText('Findings: 2 high, 5 medium, 11 low.');
+	await expect(page.getByTestId('ai-describe_images')).toHaveCount(0);
+
+	await image.getByText('Correct the description').click();
+	await image
+		.getByLabel('What the image shows')
+		.fill('Nessus report of 2026-11-28: 2 high findings, both on the VPN gateway.');
+	await image.getByRole('button', { name: 'Save description' }).click();
+	await expect(page.getByRole('status')).toHaveText('Description of SCR-20261201-ozcy.png saved.');
+	await expect(image.getByTestId('image-description')).toContainText('both on the VPN gateway');
+	await expect(image.getByTestId('image-description')).not.toContainText('Written by AI');
+});
+
 test('ISO 27001: upload the SoA, check the scope against it with AI, keep or remove each conflict (#81)', async ({
 	page,
 	baseURL

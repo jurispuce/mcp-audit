@@ -5,6 +5,13 @@ import { AI_ACTIONS, resolveModel, webSearchFor, type AiAction } from '#lib/doma
 import { getEngagement } from '#lib/domain/engagements.ts';
 import { planningBrief } from '#lib/domain/plan-inputs.ts';
 import { linkReceivedDocuments } from '#lib/domain/received-documents.ts';
+import {
+	DESCRIBE_PROMPT,
+	describeImage,
+	imageDataUrl,
+	imagesToDescribe
+} from '#lib/domain/image-descriptions.ts';
+import { loadConfig } from '#lib/server/config.ts';
 import { effectiveSkill, withoutFrontMatter } from '#lib/domain/skills.ts';
 import { listSelected } from '#lib/domain/selection.ts';
 import {
@@ -21,7 +28,7 @@ import { getUser } from '#lib/domain/users.ts';
 import type { Actor } from '#lib/domain/write.ts';
 import { createMcpServer } from '#lib/mcp/server.ts';
 import { APP_VERSION } from '#lib/version.ts';
-import { chat, LlmError, type ChatMessage, type FetchLike, type ToolDefinition } from './llm';
+import { chat, LlmError, type ChatMessage, type FetchLike, type Gateway, type ToolDefinition } from './llm';
 
 /**
  * The in-app AI job runner. A job is an agent loop: the skill's instructions and the internal tool list
@@ -36,6 +43,8 @@ const MAX_TOOL_RESULT = 30_000;
 
 /** The tools each action may use: reads it needs plus the proposal writes of its skill. */
 export const ACTION_TOOLS: Record<AiAction, string[]> = {
+	// Describing images is not an agent loop: each image goes to the model with the prompt (#119).
+	describe_images: [],
 	recognise_documents: [
 		'get_engagement_overview',
 		'list_artifacts',
@@ -131,6 +140,8 @@ export function taskText(
 	opts: { webSearch?: boolean; planningBrief?: string } = {}
 ): string {
 	switch (action) {
+		case 'describe_images':
+			return 'Describe the images of the engagement that have no description yet.';
 		case 'recognise_documents':
 			return ctx.artifact_id
 				? `Recognise document ${ctx.artifact_id}: read its first pages with get_artifact_text (for a spreadsheet, its sheet and column headings), then record with recognise_documents its kind, the external laws, regulations and standards it says the auditee follows (check each with search_requirements and give the library source code when it is there), and the sites or units it names.`
@@ -217,6 +228,8 @@ const running = new Map<string, AbortController>();
 export interface RunDeps {
 	fetch?: FetchLike;
 	env?: Record<string, string | undefined>;
+	/** Where uploaded files are kept, for images to describe (#119). Defaults to the app's. */
+	filesDir?: string;
 }
 
 /** Start an action: record the job and run it in the background. Returns at once with the job. */
@@ -268,6 +281,24 @@ async function runJob(app: AppDatabase, jobId: string, signal: AbortSignal, deps
 	};
 
 	try {
+		// Images first (#119): described images have text the action can read.
+		if (
+			job.engagementId &&
+			(job.action === 'describe_images' ||
+				job.action === 'process_event' ||
+				job.action === 'recognise_documents')
+		) {
+			const r = await describeImages(app, jobId, job, gateway, actor, deps, signal);
+			if (r === 'cancelled') return stopCancelled();
+			if (job.action === 'describe_images') {
+				addJobStep(app, jobId, { kind: 'info', text: 'Finished.' });
+				finishJob(app, jobId, r.failed && !r.described ? 'failed' : 'succeeded', {
+					...(r.failed && !r.described ? { error: r.problem ?? 'No image could be described.' } : {}),
+					summary: r.summary
+				});
+				return;
+			}
+		}
 		const allowed = new Set(ACTION_TOOLS[job.action]);
 		const listed = (await client.listTools()).tools.filter((t) => allowed.has(t.name));
 		const titles = new Map(listed.map((t) => [t.name, t.title ?? t.name]));
@@ -397,4 +428,76 @@ async function runJob(app: AppDatabase, jobId: string, signal: AbortSignal, deps
 		await client.close().catch(() => {});
 		await server.close().catch(() => {});
 	}
+}
+
+/**
+ * Describe the job's images that have no description yet (#119): each goes to the model with the
+ * describing prompt, and the answer becomes its description, written as "<model> on behalf of <user>".
+ * For Process event materials, only that event's images. A model that cannot take images is said in
+ * words, and the action goes on without the images.
+ */
+async function describeImages(
+	app: AppDatabase,
+	jobId: string,
+	job: Job,
+	gateway: Gateway,
+	actor: Actor,
+	deps: RunDeps,
+	signal: AbortSignal
+): Promise<'cancelled' | { described: number; failed: number; problem: string | null; summary: string }> {
+	const engagementId = job.engagementId!;
+	const images = imagesToDescribe(
+		app,
+		engagementId,
+		job.context.event_id ? { eventId: job.context.event_id } : {}
+	);
+	const only = job.context.artifact_id ? images.filter((a) => a.id === job.context.artifact_id) : images;
+	let described = 0;
+	let failed = 0;
+	let problem: string | null = null;
+	const filesDir = deps.filesDir ?? loadConfig().filesDir;
+	for (const a of only) {
+		if (signal.aborted || isCancelRequested(app, jobId)) return 'cancelled';
+		addJobStep(app, jobId, { kind: 'model', text: `Describing ${a.displayName}.` });
+		try {
+			const image = imageDataUrl(filesDir, a);
+			const res = await chat(
+				gateway,
+				{
+					model: job.model,
+					messages: [
+						{
+							role: 'user',
+							content: [
+								{ type: 'text', text: DESCRIBE_PROMPT },
+								{ type: 'image_url', image_url: { url: image.url } }
+							]
+						}
+					],
+					max_tokens: 2_000
+				},
+				{ fetch: deps.fetch, signal }
+			);
+			const text = res.content?.trim();
+			if (!text) throw new LlmError('The model returned no description.');
+			describeImage(app, actor, engagementId, a.id, text);
+			described += 1;
+			addJobStep(app, jobId, { kind: 'tool', text: `Described ${a.displayName}`, ok: true });
+		} catch (e) {
+			if (signal.aborted || isCancelRequested(app, jobId)) return 'cancelled';
+			failed += 1;
+			const msg = e instanceof Error ? e.message : String(e);
+			problem = /image|vision|multimodal|content type|image_url/i.test(msg)
+				? `The model ${job.model} cannot read images. Choose a model that can for this action in Settings, AI, or describe the images by hand on Set-up, Documents.`
+				: msg;
+			addJobStep(app, jobId, { kind: 'tool', text: `${a.displayName}: ${problem}`, ok: false });
+			// One refusal for not taking images says it for all: stop asking.
+			if (problem.startsWith(`The model ${job.model} cannot read images`)) break;
+		}
+	}
+	const summary = only.length
+		? `${described} of ${only.length} ${only.length === 1 ? 'image' : 'images'} described${failed ? `; ${failed} not: ${problem}` : ''}. Each description says it was written by AI; check it against the image.`
+		: 'No image without a description.';
+	if (only.length) addJobStep(app, jobId, { kind: 'info', text: summary, ok: !failed });
+	return { described, failed, problem, summary };
 }

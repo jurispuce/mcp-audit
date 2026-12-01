@@ -9,6 +9,8 @@ import type { Engagement } from '#lib/domain/engagements.ts';
 import { updateEngagement, getEngagement } from '#lib/domain/engagements.ts';
 import { listLinks } from '#lib/domain/execution.ts';
 import { listFindings } from '#lib/domain/findings.ts';
+import { getArtifact, getArtifactText, uploadArtifacts } from '#lib/domain/artifacts.ts';
+import { describeImage } from '#lib/domain/image-descriptions.ts';
 import { getItemHistory } from '#lib/domain/items.ts';
 import { listInternal } from '#lib/domain/internal.ts';
 import { failInterruptedJobs, getJob, listJobs } from '#lib/domain/jobs.ts';
@@ -416,5 +418,67 @@ describe('AI job runner (#64)', () => {
 			status: 'failed',
 			error: expect.stringContaining('declined to continue')
 		});
+	});
+});
+
+describe('Describe images (#119)', () => {
+	const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+	async function screenshot(name = 'SCR-20261201-ozcy.png') {
+		const [r] = await uploadArtifacts(app, human, path.join(dir, 'files'), e.id, [
+			{ name, type: 'image/png', bytes: png }
+		]);
+		return r!.artifact!;
+	}
+
+	it('a model that can see writes what each image shows, as its text, marked as written by AI', async () => {
+		const shot = await screenshot();
+		expect(getArtifact(app, shot.id).textStatus).not.toBe('extracted');
+		expect(() => getArtifactText(app, shot.id)).toThrow('look at it with get_artifact_image');
+
+		const job = await run('describe_images');
+		expect(job).toMatchObject({ status: 'succeeded', label: 'Describe images' });
+		expect(job.summary).toContain('1 of 1 image described');
+		const a = getArtifact(app, shot.id);
+		expect(a.textStatus).toBe('extracted');
+		expect(a.description).toContain('Image described by fake-tools on behalf of');
+		expect(a.description).toContain('Written by AI: check it against the image.');
+		expect(getArtifactText(app, shot.id).text).toContain('Findings: 2 high, 5 medium, 11 low.');
+		expect(getItemHistory(app, 'artifact', shot.id)[0]).toMatchObject({
+			channel: 'ai',
+			authorAgent: 'fake-tools'
+		});
+		// Nothing left to describe: a second run says so.
+		expect((await run('describe_images')).summary).toBe('No image without a description.');
+
+		// A person corrects it: a new version, in their name.
+		describeImage(app, human, e.id, shot.id, 'A Nessus report of 2026-11-28: 2 high findings.');
+		expect(getArtifact(app, shot.id).description).toMatch(
+			/^\[Image described by [^\]]+\]\n\nA Nessus report/
+		);
+		expect(getItemHistory(app, 'artifact', shot.id)[0]).toMatchObject({
+			channel: 'ui',
+			note: 'Description changed'
+		});
+	});
+
+	it('a model that cannot take images is said in words', async () => {
+		const shot = await screenshot();
+		const refusing: FetchLike = async (url, init) =>
+			String(init?.body ?? '').includes('image_url')
+				? new Response(JSON.stringify({ error: { message: 'This model does not support image input.' } }), {
+						status: 400
+					})
+				: fetch(url, init);
+		const { job, done } = startJob(
+			app,
+			human,
+			{ action: 'describe_images', context: { engagement_id: e.id } },
+			{ fetch: refusing, env }
+		);
+		await done;
+		const j = getJob(app, job.id);
+		expect(j.status).toBe('failed');
+		expect(j.error).toContain('The model fake-tools cannot read images.');
+		expect(getArtifact(app, shot.id).description).toBeNull();
 	});
 });

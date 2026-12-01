@@ -1,3 +1,4 @@
+import { imageDescription, imagesToDescribe } from '#lib/domain/image-descriptions.ts';
 import { error } from '@sveltejs/kit';
 import { listArtifacts } from '#lib/domain/artifacts.ts';
 import { NotFoundError } from '#lib/domain/errors.ts';
@@ -41,8 +42,11 @@ export const load: PageServerLoad = ({ params }) => {
 				kind: a.kind,
 				state: a.state,
 				mimeType: a.mimeType,
-				textStatus: a.textStatus
+				textStatus: a.textStatus,
+				// What an image shows, once described (#119).
+				description: imageDescription(a)
 			})),
+			imagesToDescribe: imagesToDescribe(app, params.e, { eventId: event.id }).length,
 			links: listLinks(app, params.e, { eventId: event.id }),
 			mentions: mentionOptions(app, params.e, event.id),
 			statuses: EVIDENCE_STATUSES.map((s) => [s, STATUS_LABELS[s]] as [string, string]),

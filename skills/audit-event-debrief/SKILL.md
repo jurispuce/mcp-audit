@@ -15,6 +15,8 @@ Read `references/audit-rules.md` first. The report template is `assets/post-even
 
 Find the event (`list_engagements`, `list_events`); `get_event_status` gives its planned evidence (with status and links), notes and participants. A transcript from a recording tool or pasted in chat: store it first with `register_artifact` (kind `transcript`) so it is part of the record. Files the auditor uploaded on the event screen, and documents received earlier on Set-up, Documents: `list_artifacts` and `get_artifact_text`. A document received before the event may already answer planned evidence: link it rather than asking for it again.
 
+Screenshots and photos have no text until they are described. For each image with no text (`get_artifact_text` says so), look at it with `get_artifact_image` and record what it shows with `describe_image`: what it is, which system, the settings, values, dates and findings it shows, and nothing it does not show. Then use it like any document; the description is marked as written by AI for the auditor to check.
+
 ### 2. Structure the notes
 
 From the auditor's notes, and from the transcript, extract:

@@ -19,6 +19,8 @@
 	const result = $derived((form ?? null) as Result | null);
 	const e = $derived(data.engagement);
 	const kindLabel = $derived(new Map(data.kinds));
+	/** Images a model can describe (#119). */
+	const isImage = (mime: string | null) => /^image\/(png|jpeg|webp|gif)$/i.test(mime ?? '');
 	const needsReview = $derived(
 		data.internal.filter((r) => r.recheck === 'needs_review' && !r.recheckProposal)
 	);
@@ -197,6 +199,15 @@
 		</div>
 		<FoundInDocuments found={data.found} engagementId={e.id} />
 	{/if}
+	{#if data.imagesToDescribe}
+		<AiAction
+			action="describe_images"
+			label="Describe images"
+			hint="{data.imagesToDescribe} {data.imagesToDescribe === 1
+				? 'image has'
+				: 'images have'} no text yet. A model that can see images writes what each shows, so it can be read and linked as evidence. You can also describe one yourself."
+		/>
+	{/if}
 
 	{#if mentioning || failed('mention')}
 		<form method="POST" action="?/mention" class="au-form au-item" use:enhance={after}>
@@ -292,6 +303,31 @@
 										aria-label="Reject the recognised kind of {d.displayName}">Reject</button
 									>
 								</form>
+							</div>
+						{/if}
+						{#if isImage(d.mimeType) && d.state === 'received'}
+							<div class="au-stack" data-testid="image-{d.filename ?? d.displayName}">
+								{#if d.description}<p class="au-muted au-clamp" data-testid="image-description">
+										{d.description}
+									</p>{/if}
+								<details open={failed('describe', d.id) ? true : undefined}>
+									<summary>{d.description ? 'Correct the description' : 'Describe it yourself'}</summary>
+									<form method="POST" action="?/describe" class="au-form" use:enhance={after}>
+										<input type="hidden" name="id" value={d.id} />
+										<div class="au-field">
+											<label for="describe-{d.id}">What the image shows</label>
+											<textarea id="describe-{d.id}" name="description" rows="5" required
+												>{failed('describe', d.id)?.values?.description ??
+													(d.description ?? '').replace(/^\[Image described by [^\]]*\]\s*/, '')}</textarea
+											>
+										</div>
+										<div class="au-row">
+											<button class="au-btn au-btn--small au-btn--primary" type="submit"
+												>Save description</button
+											>
+										</div>
+									</form>
+								</details>
 							</div>
 						{/if}
 						{#if d.recognition && (d.recognition.references.length || d.recognition.sites.length)}

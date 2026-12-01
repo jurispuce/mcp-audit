@@ -1,0 +1,1 @@
+ALTER TABLE `artifact` ADD `description` text;

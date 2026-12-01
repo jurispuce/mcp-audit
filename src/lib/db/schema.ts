@@ -470,7 +470,12 @@ export const artifact = sqliteTable(
 		/** A kind AI recognised and nobody has confirmed yet (#115); kind stays as it was until then. */
 		proposedKind: text('proposed_kind'),
 		/** What AI noted in the document (#115), as JSON: external rules it refers to and sites it names. */
-		recognition: text('recognition')
+		recognition: text('recognition'),
+		/**
+		 * What an image shows, written by AI or a person (#119), with a header naming who. Versioned; it is
+		 * also the image's searchable text.
+		 */
+		description: text('description')
 	},
 	(t) => [
 		index('artifact_engagement').on(t.engagementId),

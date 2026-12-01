@@ -1,3 +1,4 @@
+import { describeImage, imagesToDescribe } from '#lib/domain/image-descriptions.ts';
 import {
 	addMentionedDocument,
 	ARTIFACT_KINDS,
@@ -60,7 +61,9 @@ export const load: PageServerLoad = ({ params }) => {
 		})),
 		kinds: ARTIFACT_KINDS.map((k) => [k, KIND_LABELS[k]!] as [string, string]),
 		// What the documents hold for later steps, and the kinds still to settle (#115).
-		found: documentFindings(app, params.e)
+		found: documentFindings(app, params.e),
+		// Images with no text yet (#119).
+		imagesToDescribe: imagesToDescribe(app, params.e).length
 	};
 };
 
@@ -164,6 +167,18 @@ export const actions: Actions = {
 			return { success: 'Recognised kind rejected. Set the kind with Edit.' };
 		} catch (e) {
 			return formFailure(e);
+		}
+	},
+	/** A person writes or corrects what an image shows (#119). */
+	describe: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		const id = String(data.get('id'));
+		const description = String(data.get('description') ?? '');
+		try {
+			const a = describeImage(appDatabase(), uiActor(locals), params.e, id, description);
+			return { success: `Description of ${a.displayName} saved.` };
+		} catch (e) {
+			return formFailure(e, { id, description, action: 'describe' });
 		}
 	},
 	confirmAllKinds: async ({ locals, params }) => {

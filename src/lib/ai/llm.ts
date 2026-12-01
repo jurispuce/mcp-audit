@@ -15,8 +15,12 @@ export interface ToolCall {
 	function: { name: string; arguments: string };
 }
 
+/** A part of a user message: text, or an image as a data URL for models that can see (#119). */
+export type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
+
 export type ChatMessage =
-	| { role: 'system' | 'user'; content: string }
+	| { role: 'system'; content: string }
+	| { role: 'user'; content: string | ContentPart[] }
 	// Other fields the gateway returns (for example LiteLLM's thinking_blocks) are passed back as they came.
 	| { role: 'assistant'; content: string | null; tool_calls?: ToolCall[]; [extra: string]: unknown }
 	| { role: 'tool'; tool_call_id: string; content: string };

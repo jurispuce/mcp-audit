@@ -362,6 +362,27 @@ async function completion(body) {
 		const value = /value "([^"]+)"/.exec(messages.at(-1)?.content ?? '')?.[1] ?? '';
 		return { status: 200, json: reply(null, [toolCall('record_check', { value })]) };
 	}
+	// An image to describe (#119): fake-notools cannot see images, the others describe it.
+	const image = messages.some(
+		(m) => Array.isArray(m.content) && m.content.some((p) => p?.type === 'image_url')
+	);
+	if (image && model === 'fake-notools')
+		return {
+			status: 400,
+			json: {
+				error: {
+					message: 'This model does not support image input (image_url).',
+					type: 'invalid_request_error'
+				}
+			}
+		};
+	if (image)
+		return {
+			status: 200,
+			json: reply(
+				'A screenshot of a vulnerability scanner report.\nScanner: Nessus 10.7, scan of 2026-11-28.\nFindings: 2 high, 5 medium, 11 low.'
+			)
+		};
 	if (model === 'fake-notools') return { status: 200, json: reply('I cannot use tools.') };
 	if (model === 'fake-broken')
 		return { status: 500, json: { error: { message: 'Upstream model exploded' } } };
