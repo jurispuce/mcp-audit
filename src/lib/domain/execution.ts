@@ -3,7 +3,7 @@ import { addMentionedDocument, listArtifacts, type Artifact } from './artifacts'
 import { engagementGuard, getEngagement } from './engagements';
 import { NotFoundError, ValidationError } from './errors';
 import { requireHuman } from './guards';
-import { listInternal } from './internal';
+import { internalRefs, listInternal } from './internal';
 import { listPeople } from './people';
 import {
 	evidenceDefinition,
@@ -16,6 +16,7 @@ import {
 	type PlanEvent
 } from './planning';
 import { registerEntity } from './registry';
+import { idList } from './risks';
 import { listSelected } from './selection';
 import {
 	createEntity,
@@ -631,3 +632,49 @@ export function inbox(app: AppDatabase, engagementId: string): Artifact[] {
 		(a) => a.kind !== 'generated_report' && a.state === 'received' && !linked.has(a.id)
 	);
 }
+
+/** What a planned evidence item is linked to, for the item sheet's Links tab (#117). */
+export interface EvidenceLinksExtra {
+	kind: 'evidence_links';
+	requirements: { id: string; ref: string; title: string }[];
+	internal: { id: string; ref: string; title: string }[];
+	documents: {
+		artifactId: string;
+		name: string;
+		locator: string | null;
+		sufficiency: Sufficiency;
+		status: 'proposed' | 'confirmed';
+	}[];
+}
+
+export function evidenceLinks(app: AppDatabase, row: Row): EvidenceLinksExtra {
+	const engagementId = String(row.engagement_id);
+	const selected = new Map(listSelected(app, engagementId).map((s) => [s.requirementId, s]));
+	const internal = internalRefs(app, engagementId);
+	return {
+		kind: 'evidence_links',
+		requirements: idList(row.requirement_ids).map((id) => ({
+			id,
+			ref: selected.get(id)?.refCode ?? '(deselected)',
+			title: selected.get(id)?.pinned.title ?? ''
+		})),
+		internal: idList(row.internal_ids).map((id) => ({
+			id,
+			ref: internal.get(id)?.refCode ?? '(removed)',
+			title: internal.get(id)?.title ?? ''
+		})),
+		documents: listLinks(app, engagementId, { evidenceItemId: String(row.id) }).map((l) => ({
+			artifactId: l.artifactId,
+			name: l.artifactTitle,
+			locator: l.locator,
+			sufficiency: l.sufficiency,
+			status: l.status
+		}))
+	};
+}
+
+evidenceDefinition.extra = (app, row) => evidenceLinks(app, row);
+evidenceDefinition.linkCount = (app, row) => {
+	const x = evidenceLinks(app, row);
+	return x.requirements.length + x.internal.length + x.documents.length;
+};

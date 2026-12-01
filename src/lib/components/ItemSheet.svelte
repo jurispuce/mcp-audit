@@ -1,4 +1,6 @@
 <script lang="ts">
+	import EvidenceLinks from '#lib/components/plan/EvidenceLinks.svelte';
+	import type { EvidenceLinksExtra } from '#lib/domain/execution.ts';
 	import { tick } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -284,6 +286,8 @@
 							onchange={reload}
 							onopen={openLinked}
 						/>
+					{:else if data.item.type === 'evidence_item' && data.item.extra}
+						<EvidenceLinks extra={data.item.extra as EvidenceLinksExtra} onopen={openLinked} />
 					{:else}
 						<div class="au-empty">Nothing is linked to this item yet.</div>
 					{/if}

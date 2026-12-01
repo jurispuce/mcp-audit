@@ -155,7 +155,7 @@ export function taskText(
 		case 'check_soa':
 			return `Read the auditee's Statement of Applicability${ctx.artifact_id ? `, document ${ctx.artifact_id},` : ' (the document of kind statement_of_applicability)'} in full with get_artifact_text and record every Annex control it lists with record_soa: whether it is applicable, the justification and implementation status as written, and the row or page. Then call get_soa_check and summarise the conflicts with the audit scope. Do not change the audit scope: the auditor decides.`;
 		case 'draft_plan':
-			return `Draft the audit plan. Check coverage first, then propose events grouping the selected requirements (upsert_events) and the evidence to collect at each (upsert_evidence_items), so that every requirement is covered. Fit the events into the fieldwork time below, with dates and start times.${opts.planningBrief ? `\n\n${opts.planningBrief}` : ''}`;
+			return `Draft the audit plan. Check coverage first, then propose events grouping the selected requirements (upsert_events) and the evidence to collect at each (upsert_evidence_items, with internal_requirements for the internal requirements an item tests), so that every requirement is covered. Fit the events into the fieldwork time below, with dates and start times.${opts.planningBrief ? `\n\n${opts.planningBrief}` : ''}`;
 		case 'process_event':
 			return `Process the materials of event ${ctx.event_id}. Read its status, notes and the documents captured for it, then propose evidence links with locators (link_evidence) and record any promises or issues you find as notes (upsert_notes).`;
 		case 'propose_findings':

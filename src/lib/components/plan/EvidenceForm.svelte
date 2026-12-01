@@ -78,6 +78,14 @@
 		/>
 	</div>
 {/if}
+<Field
+	label="Internal requirements it tests (optional)"
+	name="internal"
+	id="{prefix}-internal"
+	value={s('internal')}
+	error={fields.internal_ids}
+	placeholder="INT-201, INT-204"
+/>
 <fieldset class="au-stack">
 	<legend>Requirements</legend>
 	{#each requirements as r (r.id)}

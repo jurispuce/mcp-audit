@@ -154,6 +154,50 @@ export function listInternal(app: AppDatabase, engagementId: string): InternalRe
 	return rows.map((r) => toInternal(app, r, e.id, cache));
 }
 
+/**
+ * The internal requirements an engagement works with, by id: just the code and title, for links and
+ * lookups (#117). The same rows as listInternal, without building each one.
+ */
+export function internalRefs(
+	app: AppDatabase,
+	engagementId: string
+): Map<string, { refCode: string; title: string }> {
+	const e = getEngagement(app, engagementId);
+	const rows = app.sqlite
+		.prepare(`${INT_SELECT} AND s.auditee_id = ? AND ${OWN_OR_CARRIED}`)
+		.all(e.auditeeId, e.id, e.carryOverInternal ? 1 : 0) as Row[];
+	return new Map(rows.map((r) => [String(r.id), { refCode: String(r.ref_code), title: String(r.title) }]));
+}
+
+/**
+ * Internal requirement ids from what a person or AI wrote: ids, INT codes ("INT-201"), and the INT
+ * codes named in a text. Unknown codes in a text are left alone; an unknown id or code asked for by
+ * name is refused.
+ */
+export function resolveInternal(
+	app: AppDatabase,
+	engagementId: string,
+	asked: string[] = [],
+	text?: string | null
+): string[] {
+	const refs = internalRefs(app, engagementId);
+	const byCode = new Map([...refs].map(([id, r]) => [r.refCode.toUpperCase(), id]));
+	const out = new Set<string>();
+	for (const a of asked.map((x) => String(x).trim()).filter(Boolean)) {
+		const id = refs.has(a) ? a : byCode.get(a.toUpperCase());
+		if (!id)
+			throw new ValidationError(`${a} is not an internal requirement of this engagement.`, {
+				internal_ids: 'Unknown'
+			});
+		out.add(id);
+	}
+	for (const m of (text ?? '').matchAll(/\bINT-\d+\b/gi)) {
+		const id = byCode.get(m[0].toUpperCase());
+		if (id) out.add(id);
+	}
+	return [...out];
+}
+
 /** Internal requirements from this auditee's other engagements: what carry-over would bring in. */
 export function carryOverCandidates(app: AppDatabase, engagementId: string): InternalRequirement[] {
 	const e = getEngagement(app, engagementId);

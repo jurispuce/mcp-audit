@@ -81,6 +81,7 @@ export function registerRunTools(
 						promised_by: x.promisedBy,
 						promised_due: x.promisedDue,
 						requirements: x.requirementRefs,
+						internal_requirements: x.internalRefs,
 						links: links
 							.filter((l) => l.evidenceItemId === x.id)
 							.map((l) => ({

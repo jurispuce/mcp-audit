@@ -539,6 +539,8 @@ export const evidenceItem = sqliteTable(
 		criticality: text('criticality', { enum: ['high', 'medium', 'low'] }).notNull(),
 		/** JSON array of selected requirement ids. */
 		requirementIds: text('requirement_ids', { mode: 'json' }).$type<string[]>().notNull().default([]),
+		/** Internal requirements of the auditee this item tests (#117), as a JSON array of ids. */
+		internalIds: text('internal_ids', { mode: 'json' }).$type<string[]>().notNull().default([]),
 		/** Empty means all scopes. */
 		scopeId: text('scope_id'),
 		status: text('status', { enum: ['planned', 'received', 'partial', 'promised', 'missing'] })

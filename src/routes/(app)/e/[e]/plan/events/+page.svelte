@@ -275,7 +275,8 @@
 													status: x.status,
 													promised_by: x.promisedBy,
 													promised_due: x.promisedDue,
-													requirement_ids: x.requirementIds
+													requirement_ids: x.requirementIds,
+													internal: x.internalRefs.join(', ')
 												}}
 												fields={failed('updateEvidence', x.id)?.fields}
 												requirements={reqsOf(ev.requirementIds.concat(x.requirementIds))}
@@ -298,8 +299,10 @@
 									{:else}
 										<ItemCard
 											state={x.proposed ? 'proposed' : 'default'}
-											ref="{kindLabel.get(x.kind)} · {x.requirementRefs.join(', ') ||
-												'no requirement'}{multiple ? ` · ${x.scopeName}` : ''}"
+											ref="{kindLabel.get(x.kind)} · {x.requirementRefs.join(', ') || 'no requirement'}{x
+												.internalRefs.length
+												? ` · tests ${x.internalRefs.join(', ')}`
+												: ''}{multiple ? ` · ${x.scopeName}` : ''}"
 											title={x.text}
 											href="?item=evidence_item:{x.id}"
 											badge={{ label: statusLabel.get(x.status) ?? x.status, tone: STATUS_TONE[x.status] }}
