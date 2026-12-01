@@ -411,7 +411,6 @@ test('Describe images: screenshots get a description to read and link; a person 
 		'Written by AI: check it against the image.'
 	);
 	await expect(image.getByTestId('image-description')).toContainText('Findings: 2 high, 5 medium, 11 low.');
-	await expect(page.getByTestId('ai-describe_images')).toHaveCount(0);
 
 	await image.getByText('Correct the description').click();
 	await image

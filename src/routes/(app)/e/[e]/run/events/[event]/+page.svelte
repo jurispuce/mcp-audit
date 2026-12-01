@@ -331,14 +331,14 @@
 			</label>
 			<button class="au-visually-hidden" type="submit">Upload</button>
 		</form>
-		{#if data.imagesToDescribe}
+		{#if data.images}
 			<AiAction
 				action="describe_images"
 				label="Describe images"
 				context={{ event_id: data.event.id }}
-				hint="{data.imagesToDescribe} {data.imagesToDescribe === 1
-					? 'image has'
-					: 'images have'} no text yet. A model that can see images writes what each shows, so it can be read and linked as evidence."
+				hint={data.imagesToDescribe
+					? `${data.imagesToDescribe} ${data.imagesToDescribe === 1 ? 'image has' : 'images have'} no text yet. A model that can see images writes what each shows, so it can be read and linked as evidence.`
+					: 'Every image has a description. Correct one on Set-up, Documents.'}
 			/>
 		{/if}
 		<ul class="au-list" aria-label="Event artifacts">

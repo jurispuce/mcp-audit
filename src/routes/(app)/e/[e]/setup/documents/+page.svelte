@@ -199,13 +199,13 @@
 		</div>
 		<FoundInDocuments found={data.found} engagementId={e.id} />
 	{/if}
-	{#if data.imagesToDescribe}
+	{#if data.images}
 		<AiAction
 			action="describe_images"
 			label="Describe images"
-			hint="{data.imagesToDescribe} {data.imagesToDescribe === 1
-				? 'image has'
-				: 'images have'} no text yet. A model that can see images writes what each shows, so it can be read and linked as evidence. You can also describe one yourself."
+			hint={data.imagesToDescribe
+				? `${data.imagesToDescribe} ${data.imagesToDescribe === 1 ? 'image has' : 'images have'} no text yet. A model that can see images writes what each shows, so it can be read and linked as evidence.`
+				: 'Every image has a description. Correct one below with Correct the description.'}
 		/>
 	{/if}
 

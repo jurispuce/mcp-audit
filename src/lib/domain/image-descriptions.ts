@@ -27,6 +27,17 @@ export function isDescribableImage(a: Pick<Artifact, 'mimeType' | 'fileHash'>): 
 	return !!a.fileHash && (DESCRIBABLE as readonly string[]).includes((a.mimeType ?? '').toLowerCase());
 }
 
+/** Received images of the engagement (or of one event) a model can describe, described or not. */
+export function describableImages(
+	app: AppDatabase,
+	engagementId: string,
+	options: { eventId?: string } = {}
+): Artifact[] {
+	return listArtifacts(app, engagementId, options).filter(
+		(a) => a.state === 'received' && !a.replacedBy && isDescribableImage(a)
+	);
+}
+
 /** Received images of the engagement (or of one event) that have no description yet. */
 export function imagesToDescribe(
 	app: AppDatabase,

@@ -1,4 +1,4 @@
-import { describeImage, imagesToDescribe } from '#lib/domain/image-descriptions.ts';
+import { describableImages, describeImage, imagesToDescribe } from '#lib/domain/image-descriptions.ts';
 import {
 	addMentionedDocument,
 	ARTIFACT_KINDS,
@@ -63,7 +63,8 @@ export const load: PageServerLoad = ({ params }) => {
 		// What the documents hold for later steps, and the kinds still to settle (#115).
 		found: documentFindings(app, params.e),
 		// Images with no text yet (#119).
-		imagesToDescribe: imagesToDescribe(app, params.e).length
+		imagesToDescribe: imagesToDescribe(app, params.e).length,
+		images: describableImages(app, params.e).length
 	};
 };
 
