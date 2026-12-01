@@ -591,7 +591,7 @@ export function fakeLlmFetch() {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
 	const port = Number(process.env.PORT ?? 4999);
-	http
+	const server = http
 		.createServer(async (req, res) => {
 			let raw = '';
 			for await (const chunk of req) raw += chunk;
@@ -606,5 +606,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 			res.writeHead(out.status, { 'content-type': 'application/json' });
 			res.end(JSON.stringify(out.json));
 		})
-		.listen(port, () => console.log(`fake LLM gateway on http://127.0.0.1:${port}`));
+		// Keep idle connections open longer than clients do (Node's fetch drops them after 4 s), so a
+		// client never reuses one the server is closing: Node's own 5 s made a request after a slow step
+		// fail with "other side closed" (UND_ERR_SOCKET) now and then.
+		.setTimeout(0)
+		.on('connection', (socket) => socket.setKeepAlive(true));
+	server.keepAliveTimeout = 65_000;
+	server.headersTimeout = 66_000;
+	server.listen(port, () => console.log(`fake LLM gateway on http://127.0.0.1:${port}`));
 }
