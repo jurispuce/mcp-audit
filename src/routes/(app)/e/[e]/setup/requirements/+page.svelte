@@ -42,7 +42,26 @@
 
 <FormMessage form={form as { message?: string; success?: string } | null} />
 
-<SoaPanel check={data.soa} />
+<SoaPanel check={data.soa} recognised={data.recognisedSoa} confirmAction={act('confirmSoa')} />
+
+{#if data.found.references.length}
+	<section class="au-found" aria-labelledby="refs-title" data-testid="document-references">
+		<h3 id="refs-title">Rules the auditee's documents refer to</h3>
+		<ul>
+			{#each data.found.references as r (r.title)}
+				<li>
+					<strong>{r.title}</strong>
+					{#if r.inLibrary}
+						is in the library as <span class="au-ref">{r.inLibrary}</span>; select its requirements below.
+					{:else}
+						is not in the library. <a href="/library/import">Import it</a> to audit against it.
+					{/if}
+					<span class="au-muted">From {r.documents.join(', ')}.</span>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
 
 <section class="au-section" aria-labelledby="selected-title">
 	<div class="au-row au-between">

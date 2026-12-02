@@ -28,8 +28,11 @@ export const ARTIFACT_KINDS = [
 	'procedure',
 	'instruction',
 	'risk_register',
+	'incident_register',
+	'nonconformity_register',
 	'statement_of_applicability',
 	'record',
+	'evidence',
 	'transcript',
 	'photo',
 	'generated_report',
@@ -40,8 +43,11 @@ export const KIND_LABELS: Record<string, string> = {
 	procedure: 'Procedure',
 	instruction: 'Instruction',
 	risk_register: 'Risk register',
+	incident_register: 'Incident register',
+	nonconformity_register: 'Non-conformity register',
 	statement_of_applicability: 'Statement of applicability',
 	record: 'Record',
+	evidence: 'Evidence: screenshot, export or similar',
 	transcript: 'Transcript',
 	photo: 'Photo',
 	generated_report: 'Generated report',
@@ -49,6 +55,70 @@ export const KIND_LABELS: Record<string, string> = {
 };
 
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
+
+/**
+ * What AI noted while recognising a document (#115). Suggestions for the auditor, never binding: the
+ * external rules (laws, regulations, standards) the document says the auditee follows, and the sites,
+ * locations or units it names, for deciding the scopes.
+ */
+export interface Recognition {
+	references: { title: string; source: string | null }[];
+	sites: string[];
+	/** One line on why the kind was chosen. */
+	reason: string | null;
+}
+
+/** A recognition from input or storage, cleaned: trimmed, deduplicated, bounded. Null when empty. */
+export function cleanRecognition(value: unknown): string | null {
+	const r = parseRecognition(value);
+	return r && (r.references.length || r.sites.length || r.reason) ? JSON.stringify(r) : null;
+}
+
+export function parseRecognition(value: unknown): Recognition | null {
+	if (value == null || value === '') return null;
+	let v: unknown = value;
+	if (typeof v === 'string') {
+		try {
+			v = JSON.parse(v);
+		} catch {
+			throw new ValidationError('Recognition is not valid JSON.', { recognition: 'Not JSON' });
+		}
+	}
+	if (typeof v !== 'object' || v === null) return null;
+	const o = v as { references?: unknown; sites?: unknown; reason?: unknown };
+	const clip = (x: unknown, n: number) =>
+		String(x ?? '')
+			.trim()
+			.slice(0, n);
+	const refs = new Map<string, { title: string; source: string | null }>();
+	for (const x of Array.isArray(o.references) ? o.references : []) {
+		const item = typeof x === 'string' ? { title: x } : ((x ?? {}) as { title?: unknown; source?: unknown });
+		const title = clip(item.title, 200);
+		if (title && !refs.has(title.toLowerCase()))
+			refs.set(title.toLowerCase(), { title, source: clip(item.source, 60) || null });
+	}
+	const sites = new Map<string, string>();
+	for (const x of Array.isArray(o.sites) ? o.sites : []) {
+		const site = clip(x, 120);
+		if (site && !sites.has(site.toLowerCase())) sites.set(site.toLowerCase(), site);
+	}
+	return {
+		references: [...refs.values()].slice(0, 30),
+		sites: [...sites.values()].slice(0, 30),
+		reason: clip(o.reason, 300) || null
+	};
+}
+
+function recognitionLine(r: Recognition | null): string {
+	if (!r) return '';
+	return [
+		r.references.length ? `Refers to: ${r.references.map((x) => x.title).join('; ')}` : '',
+		r.sites.length ? `Sites: ${r.sites.join(', ')}` : '',
+		r.reason ?? ''
+	]
+		.filter(Boolean)
+		.join(' · ');
+}
 const str = (v: unknown) => (v == null ? '' : String(v)).trim();
 const optional = (v: unknown) => str(v) || null;
 
@@ -72,7 +142,10 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 		'received_at',
 		'event_id',
 		'text_status',
-		'supersedes_id'
+		'supersedes_id',
+		'proposed_kind',
+		'recognition',
+		'description'
 	],
 	detailColumns: [
 		'title',
@@ -90,6 +163,8 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 		title: 'Title',
 		filename: 'File',
 		kind: 'Kind',
+		proposed_kind: 'Recognised kind',
+		description: 'What the image shows',
 		version_label: 'Version',
 		approval_date: 'Approved on',
 		state: 'State',
@@ -100,6 +175,8 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 	},
 	formatValue(column, value) {
 		if (column === 'kind') return value ? (KIND_LABELS[String(value)] ?? String(value)) : 'Not set';
+		if (column === 'proposed_kind') return value ? (KIND_LABELS[String(value)] ?? String(value)) : '';
+		if (column === 'recognition') return value ? recognitionLine(parseRecognition(value)) : '';
 		if (column === 'state') return value === 'mentioned' ? 'Mentioned, not received' : 'Received';
 		if (column === 'text_status')
 			return (
@@ -141,6 +218,20 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 			if (k && !(ARTIFACT_KINDS as readonly string[]).includes(k))
 				throw new ValidationError('Unknown kind.', { kind: 'Unknown' });
 			out.kind = k;
+			// Setting the kind settles a recognised one (#115).
+			if (existing && !('proposed_kind' in input)) out.proposed_kind = null;
+		}
+		if ('proposed_kind' in input) {
+			const k = optional(input.proposed_kind);
+			if (k && !(ARTIFACT_KINDS as readonly string[]).includes(k))
+				throw new ValidationError('Unknown kind.', { proposed_kind: 'Unknown' });
+			out.proposed_kind = k;
+		}
+		if ('recognition' in input) out.recognition = cleanRecognition(input.recognition);
+		if ('description' in input && existing) {
+			out.description = optional(input.description);
+			// A described image has text to read (#119).
+			out.text_status = out.description ? 'extracted' : 'unsupported';
 		}
 		if ('version_label' in input) out.version_label = optional(input.version_label);
 		if ('approval_date' in input) {
@@ -157,6 +248,21 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 		title: (row.title as string | null) ?? null,
 		filename: (row.filename as string | null) ?? null
 	}),
+	// An image's description is its text (#119): kept in step on every write, revert included.
+	afterWrite(app, _actor, row, existing) {
+		if ((row.description ?? null) === (existing?.description ?? null)) return;
+		if (row.description)
+			saveText(
+				app,
+				String(row.id),
+				{ status: 'extracted', text: String(row.description), pageStarts: [0] },
+				new Date()
+			);
+		else {
+			app.sqlite.prepare('DELETE FROM artifact_text WHERE artifact_id = ?').run(String(row.id));
+			removeFromIndex(app.sqlite, 'artifact', String(row.id));
+		}
+	},
 	label: (row) => String(row.title || row.filename || 'Untitled document'),
 	refLine: (row) =>
 		[
@@ -300,6 +406,12 @@ export interface Artifact {
 	supersedesId: string | null;
 	/** The newer version that replaces this document, if one was uploaded. */
 	replacedBy: { id: string; displayName: string } | null;
+	/** A kind AI recognised that nobody has confirmed yet (#115). */
+	proposedKind: string | null;
+	/** What AI noted in the document (#115): external rules it refers to, sites it names. */
+	recognition: Recognition | null;
+	/** What an image shows, with a header naming who described it (#119). */
+	description: string | null;
 	version: number;
 	createdAt: Date;
 }
@@ -328,6 +440,9 @@ function toArtifact(r: Row): Artifact {
 		replacedBy: r.replaced_by_id
 			? { id: String(r.replaced_by_id), displayName: String(r.replaced_by_name || 'Untitled document') }
 			: null,
+		proposedKind: (r.proposed_kind as string | null) ?? null,
+		recognition: parseRecognition(r.recognition),
+		description: (r.description as string | null) ?? null,
 		version: Number(r.current_version),
 		createdAt: new Date(Number(r.created_at))
 	};
@@ -388,7 +503,11 @@ export function getArtifactText(app: AppDatabase, id: string, offset = 0, maxCha
 	if (!row) {
 		const why =
 			a.state === 'mentioned' ? 'it was mentioned but not received yet' : `its text is ${a.textStatus}`;
-		throw new ValidationError(`No text for "${a.displayName}": ${why}.`);
+		// An image has no text until it is described (#119): say how.
+		const image = /^image\/(png|jpeg|webp|gif)$/i.test(a.mimeType ?? '')
+			? ' It is an image: look at it with get_artifact_image and record what it shows with describe_image.'
+			: '';
+		throw new ValidationError(`No text for "${a.displayName}": ${why}.${image}`);
 	}
 	return {
 		artifactId: id,

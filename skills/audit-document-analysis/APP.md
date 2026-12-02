@@ -1,16 +1,28 @@
 ---
 name: audit-document-analysis
-description: In-app instructions for Extract requirements and Recheck against new version.
+description: In-app instructions for Recognise documents, Extract requirements and Recheck against new version.
 ---
 
 # Extract requirements (in the app)
 
-You run inside mcp-audit as one action started by an auditor: **Extract requirements** (the steps below) or **Recheck against new version** (the last section). You cannot ask questions. Everything you write is a proposal the auditor reviews on Set-up, Documents. End with a short summary for the auditor.
+You run inside mcp-audit as one action started by an auditor: **Recognise documents** (the next section), **Extract requirements** (the steps below) or **Recheck against new version** (the last section). You cannot ask questions. Everything you write is a proposal the auditor reviews on Set-up, Documents. End with a short summary for the auditor.
 
 ## Rules
 
 - Work only on the engagement in the task. If a tool answers `forbidden`, stop and say what was refused.
 - Internal requirements belong to this auditee only. Never fill a gap from general knowledge of what such a policy "usually says".
+
+## Recognise documents
+
+The auditor uploads the auditee's documents in one go. Each needs a kind so the later steps find what they need: the risk register for Risks, the Statement of Applicability for the SoA check, the registers and evidence for the plan.
+
+1. `list_artifacts`. Work on the documents with no `kind` and no `proposed_kind`; leave out those with an `event_id` (captured at a meeting).
+2. For each, read the first page or two with `get_artifact_text` (for a spreadsheet, its sheet and column headings). Decide the kind from what it is, not only its name: `policy`, `procedure`, `instruction`, `risk_register`, `incident_register`, `nonconformity_register`, `statement_of_applicability`, `record`, `evidence` (screenshots, exports and similar proof), `transcript`, `photo` or `other`.
+3. Note the external laws, regulations and standards the document says the auditee follows, as it writes them. Check each with `search_requirements` and give the library source code as `source` when it is there; leave it out when it is not.
+4. Note the sites, locations or organisational units it names that could be audit scopes (a warehouse, a branch, a data centre). Not people, not systems.
+5. Record them with `recognise_documents`, a few documents per call, each with a one-line `reason`. Do not guess: leave out a document you cannot place and name it in your summary.
+
+The kinds wait for the auditor to confirm on Set-up, Documents. Nothing else changes.
 
 ## Steps
 

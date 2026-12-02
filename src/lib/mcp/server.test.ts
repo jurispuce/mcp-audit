@@ -67,6 +67,8 @@ describe('MCP endpoint (#30)', () => {
 			[
 				'add_comment',
 				'compare_with_new_version',
+				'describe_image',
+				'get_artifact_image',
 				'get_artifact_text',
 				'get_assessment_unit',
 				'get_coverage',
@@ -88,6 +90,7 @@ describe('MCP endpoint (#30)', () => {
 				'list_library_proposals',
 				'propose_finding',
 				'propose_recheck',
+				'recognise_documents',
 				'record_soa',
 				'register_artifact',
 				'render_audit_plan',

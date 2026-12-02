@@ -34,7 +34,7 @@ Open http://127.0.0.1:3000. On first start the app asks for a set-up code; it is
 docker compose logs app | grep "set-up code"
 ```
 
-Create the first admin, then add your colleagues in Settings, Users. Each gets a one-time password to change at first sign-in.
+Create the first admin, then add your colleagues in Settings, Users. With email set up each is invited by email; without it, each gets a one-time password to change at first sign-in.
 
 To skip the set-up page, put `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD` and `INITIAL_ADMIN_NAME` in `.env` before the first start.
 
@@ -179,13 +179,13 @@ The instance sends at most 10 emails an hour to one address and 300 an hour in t
 
 `SIGN_IN_METHOD` decides how people sign in on the instance. An unknown value stops the start.
 
-|              | `password` (the default)                                                        | `passkey`                                                               |
-| ------------ | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Sign in with | email and password; a passkey or an emailed code as further ways in             | a passkey; an emailed code where there is none on the device            |
-| New people   | **Invite user** by email, or **Add user** with a one-time password              | **Invite user** by email only                                           |
-| First admin  | set-up code from the log, or `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` | invited by email at start (`INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_NAME`) |
-| Lost access  | an admin resets the password                                                    | a code by email; an admin can end sessions and remove passkeys          |
-| Needs        | nothing more                                                                    | email settings, and `ORIGIN` as an https address with a host name       |
+|              | `password` (the default)                                                           | `passkey`                                                               |
+| ------------ | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Sign in with | email and password; a passkey or an emailed code as further ways in                | a passkey; an emailed code where there is none on the device            |
+| New people   | **Invite user** by email; **Add user** with a one-time password only without email | **Invite user** by email only                                           |
+| First admin  | set-up code from the log, or `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD`    | invited by email at start (`INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_NAME`) |
+| Lost access  | an admin resets the password                                                       | a code by email; an admin can end sessions and remove passkeys          |
+| Needs        | nothing more                                                                       | email settings, and `ORIGIN` as an https address with a host name       |
 
 **Choose `password`** for a private instance on your own network, above all one without email or without https. **Choose `passkey`** for an instance other people reach over the internet: there is no password to guess, reuse or phish, and nobody has to pass one on.
 
@@ -276,14 +276,14 @@ People can add a passkey on **Settings → Account** and then sign in with the d
 
 Where email is set up (above), an admin adds people on **Settings → Users → Invite user**: name, email and role. Nobody passes a password on.
 
-- The person gets an email that names the instance and who invited them, with a link that works **once, for 7 days**. Opening the link uses nothing up (mail scanners open links); joining does.
+- The person gets an email that names the instance and who invited them, with a link that works **once, for 24 hours** (#116). A new instance's first admin gets 7 days. Opening the link uses nothing up (mail scanners open links); joining does.
 - On the join page they **create a passkey** and are signed in, where the address can have passkeys (https with a host name). On an instance with passwords they can set a password of their own instead; this is the only choice at an address without passkeys.
 - Until they join they are listed as **Invited** and cannot sign in any other way: no sign-in code is sent to them and no password can be reset for them. **Send invitation again** makes the earlier link useless; **Withdraw invitation** kills the link and deactivates the person, and a new invitation brings them back.
 - A link that was used, has expired, was replaced or withdrawn says which, and whom to ask. Correcting an invited person's email kills the link that went to the wrong mailbox; send the invitation again.
 - Only the hash of a link is stored. The person's history shows who invited them and when they joined.
 - If the mail server refuses the invitation, the admin is told why at once; the person stays listed as invited, to be sent the invitation again.
 
-Without email settings, **Add user** with a one-time password shown on screen stays the way to add people. An instance with `SIGN_IN_METHOD=passkey` has only invitations.
+Where email is set up, every new person is invited by email (#116): **Add user** is not offered and the server refuses it. Without email settings, **Add user** with a one-time password shown on screen stays the way to add people. An instance with `SIGN_IN_METHOD=passkey` has only invitations.
 
 ## Sign-in codes by email
 

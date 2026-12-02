@@ -245,18 +245,77 @@ describe('coverage (#48)', () => {
 	});
 });
 
-describe('Home phases 6 and 7', () => {
-	it('plan events is done when the plan is agreed with evidence; run when no evidence is still planned', () => {
+describe('Home audit path, Plan and Run (#115)', () => {
+	it('draft is done with accepted events and evidence, agree with the plan agreed; hold when every event is held', () => {
 		const ev = addEvent(app, human, e.id, { title: 'Access interview', requirement_ids: [req('i')] });
 		const x = addEvidence(app, human, e.id, ev.id, { text: 'Leaver list' });
-		let o = engagementOverview(app, e.id);
-		expect(o.phases[5]).toMatchObject({ done: false, fact: '1 event, 1 evidence item · plan draft' });
+		const sub = (k: string) =>
+			engagementOverview(app, e.id)
+				.path.steps.flatMap((s) => s.subs)
+				.find((y) => y.key === k)!;
+		expect(sub('draft')).toMatchObject({ number: '3.2', done: true, fact: '1 event, 1 evidence item' });
+		expect(sub('agree')).toMatchObject({ number: '3.4', done: false, fact: 'Plan draft' });
 		const sent = setPlanStatus(app, human, e.id, e.version, 'sent');
 		setPlanStatus(app, human, e.id, sent.version, 'agreed');
-		o = engagementOverview(app, e.id);
-		expect(o.phases[5]!.done).toBe(true);
-		expect(o.phases[6]).toMatchObject({ done: false, fact: '0 of 1 event held · 1 evidence still planned' });
+		expect(sub('agree').done).toBe(true);
+		expect(sub('hold')).toMatchObject({ number: '4.1', done: false, fact: '0 of 1 event held' });
+		expect(sub('report').fact).toBe('0 post-event reports exported · 1 evidence still planned');
 		updateEvidence(app, human, e.id, x.id, x.version, { status: 'received' });
-		expect(engagementOverview(app, e.id).phases[6]!.done).toBe(true);
+		expect(sub('report').fact).toBe('0 post-event reports exported · 0 evidence still planned');
+	});
+});
+
+describe('planned evidence and internal requirements (#117)', () => {
+	it('links internal requirements by code, by id and from the text; refuses another auditee’s', async () => {
+		const { addInternal } = await import('./internal');
+		const { getItem } = await import('./items');
+		await import('./execution');
+		const leavers = addInternal(app, human, e.id, { title: 'Leavers disabled within a day' });
+		const reviews = addInternal(app, human, e.id, { title: 'Access reviewed every six months' });
+		const ev = addEvent(app, human, e.id, { title: 'Access interview', requirement_ids: [req('i')] });
+
+		// Named in the text: linked. Asked for by code: linked.
+		const x = addEvidence(app, human, e.id, ev.id, {
+			text: `Leaver list with disable dates (${leavers.refCode})`,
+			internal_ids: [reviews.refCode.toLowerCase()]
+		});
+		expect(x.internalIds.sort()).toEqual([leavers.id, reviews.id].sort());
+		expect(x.internalRefs.sort()).toEqual([leavers.refCode, reviews.refCode].sort());
+
+		// An edit that leaves the text alone keeps the links; one that asks for fewer removes them.
+		const y = updateEvidence(app, human, e.id, x.id, x.version, { criticality: 'high' });
+		expect(y.internalIds).toHaveLength(2);
+		const z = updateEvidence(app, human, e.id, x.id, y.version, {
+			text: 'Leaver list',
+			internal_ids: [leavers.id]
+		});
+		expect(z.internalRefs).toEqual([leavers.refCode]);
+
+		// The item sheet's Links tab: requirements, internal requirements, documents.
+		const item = getItem(app, 'evidence_item', x.id);
+		expect(item.counts.links).toBe(2);
+		expect(item.extra).toMatchObject({
+			kind: 'evidence_links',
+			requirements: [{ id: req('i'), ref: 'Art. 21(2)(i)' }],
+			internal: [{ id: leavers.id, ref: leavers.refCode }],
+			documents: []
+		});
+
+		// An unknown code is refused; so is another auditee's internal requirement.
+		expect(() => addEvidence(app, human, e.id, ev.id, { text: 'x', internal_ids: ['INT-999'] })).toThrow(
+			'INT-999 is not an internal requirement of this engagement.'
+		);
+		const other = createEngagement(app, human, {
+			name: 'Other',
+			auditeeName: 'Other SIA',
+			startDate: '2026-11-16'
+		});
+		const theirs = addInternal(app, human, other.id, { title: 'Their rule' });
+		expect(() => addEvidence(app, human, e.id, ev.id, { text: 'y', internal_ids: [theirs.id] })).toThrow(
+			ValidationError
+		);
+		// A code in the text that is no internal requirement here links nothing.
+		const w = addEvidence(app, human, e.id, ev.id, { text: 'See INT-998' });
+		expect(w.internalIds).toEqual([]);
 	});
 });

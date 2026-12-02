@@ -15,6 +15,13 @@ import {
 } from '#lib/domain/execution.ts';
 import { proposeFinding, unitCard, unitCards } from '#lib/domain/findings.ts';
 import { assertAiAllowed } from '#lib/domain/guards.ts';
+import { getEngagementArtifact } from '#lib/domain/artifacts.ts';
+import {
+	DESCRIBE_PROMPT,
+	describeImage,
+	imageDataUrl,
+	imageDescription
+} from '#lib/domain/image-descriptions.ts';
 import { getEvent, listEvidence } from '#lib/domain/planning.ts';
 import { criteriaOf } from '#lib/domain/library.ts';
 import { listRisks } from '#lib/domain/risks.ts';
@@ -47,6 +54,62 @@ export function registerRunTools(
 		assertAiAllowed(e, actor);
 		return e;
 	};
+
+	// Images as evidence (#119): the assistant looks at an image and records what it shows.
+	server.registerTool(
+		'get_artifact_image',
+		{
+			title: 'Look at an image',
+			description:
+				'An image the auditee gave (screenshot or photo: PNG, JPEG, WebP or GIF), to look at. Images have no text until described: record what it shows with describe_image.',
+			inputSchema: { engagement_id: engagementId, artifact_id: z.string().min(1) },
+			annotations: { readOnlyHint: true }
+		},
+		({ engagement_id, artifact_id }): CallToolResult => {
+			try {
+				const e = engagement(engagement_id);
+				const a = getEngagementArtifact(app, e.id, artifact_id);
+				const image = imageDataUrl(loadConfig().filesDir, a);
+				return {
+					content: [
+						{
+							type: 'text',
+							text: JSON.stringify({
+								id: a.id,
+								title: a.displayName,
+								described: !!a.description,
+								description: imageDescription(a)
+							})
+						},
+						{ type: 'image', data: image.base64, mimeType: image.mimeType }
+					]
+				};
+			} catch (err) {
+				return run(() => {
+					throw err;
+				});
+			}
+		}
+	);
+
+	server.registerTool(
+		'describe_image',
+		{
+			title: 'Describe an image',
+			description: `Record what an image shows, as its searchable text, so it can be read and linked as evidence. ${DESCRIBE_PROMPT.split('\n').slice(1).join(' ')} The description is marked as written by AI for the auditor to check.`,
+			inputSchema: {
+				engagement_id: engagementId,
+				artifact_id: z.string().min(1),
+				description: z.string().min(1).max(20000)
+			}
+		},
+		({ engagement_id, artifact_id, description }) =>
+			run(() => {
+				const e = engagement(engagement_id);
+				const a = describeImage(app, actor, e.id, artifact_id, description);
+				return { id: a.id, title: a.displayName, text: 'extracted' };
+			})
+	);
 
 	server.registerTool(
 		'get_event_status',
@@ -81,6 +144,7 @@ export function registerRunTools(
 						promised_by: x.promisedBy,
 						promised_due: x.promisedDue,
 						requirements: x.requirementRefs,
+						internal_requirements: x.internalRefs,
 						links: links
 							.filter((l) => l.evidenceItemId === x.id)
 							.map((l) => ({
@@ -107,7 +171,7 @@ export function registerRunTools(
 		{
 			title: 'Write notes',
 			description:
-				'Add auditor notes to an event, for example from a transcript: type note, promise or issue, with mentions ({type, id, label}; types requirement, internal_requirement, artifact, person, evidence_item). A promise mentioning planned evidence sets it to promised by the mentioned person. An artifact mention with an empty id records a document named but not received. Say in the text when you inferred a promise or issue.',
+				'Add auditor notes to an event, for example from a transcript: type note, promise or issue, with mentions ({type, id, label}; types requirement, internal_requirement, artifact, person, evidence_item). Give the id where you have it; otherwise a requirement by its reference ("nis2:Art. 21(2)(b)" or "A.8.23", with or without its title), an internal requirement by its INT code, a document by its title, a role by its name and planned evidence by its text are found within the engagement. A promise mentioning planned evidence sets it to promised by the mentioned person. An artifact mention with an empty id records a document named but not received. Say in the text when you inferred a promise or issue.',
 			inputSchema: {
 				engagement_id: engagementId,
 				event_id: z.string().min(1),

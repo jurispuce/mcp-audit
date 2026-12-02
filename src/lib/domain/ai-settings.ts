@@ -19,6 +19,16 @@ import type { Actor } from './write';
  */
 
 export const AI_ACTIONS = {
+	recognise_documents: {
+		label: 'Recognise documents',
+		skill: 'audit-document-analysis',
+		scope: 'engagement'
+	},
+	describe_images: {
+		label: 'Describe images',
+		skill: 'audit-event-debrief',
+		scope: 'engagement'
+	},
 	derive_roles: {
 		label: 'Derive roles from documents',
 		skill: 'audit-role-discovery',

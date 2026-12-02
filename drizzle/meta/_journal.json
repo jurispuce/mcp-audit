@@ -204,6 +204,27 @@
       "when": 1795620537089,
       "tag": "0028_library_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1796135591462,
+      "tag": "0029_document_recognition",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1796137840464,
+      "tag": "0030_evidence_internal",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1796138638061,
+      "tag": "0031_image_description",
+      "breakpoints": true
     }
   ]
 }

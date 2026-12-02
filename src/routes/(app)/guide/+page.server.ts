@@ -2,7 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import { setWelcomed } from '#lib/domain/users.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { formFailure, uiActor } from '#lib/server/http.ts';
-import { GUIDE_COOKIE } from '#lib/server/guide-bar.ts';
+import { setPathBarFolded } from '#lib/server/path-bar.ts';
 import type { Actions } from './$types';
 
 /** A path inside this app, or the engagements screen. */
@@ -28,10 +28,10 @@ export const actions: Actions = {
 			to === 'guide' ? `/guide${q}` : to === 'connect' ? `/guide/connect${q}` : localPath(data.get('back'))
 		);
 	},
-	/** The guide bar's Close (#106): the bar goes, and stays gone until Go in the guide turns it on again. */
-	closeBar: async ({ request, cookies }) => {
+	/** The path bar's Fold and Show more (#115): kept for this browser. */
+	foldBar: async ({ request, cookies, url }) => {
 		const data = await request.formData();
-		cookies.delete(GUIDE_COOKIE, { path: '/' });
+		setPathBarFolded(cookies, data.get('fold') === 'on', url.protocol === 'https:');
 		redirect(303, localPath(data.get('back')));
 	},
 	showWelcome: async ({ locals }) => {

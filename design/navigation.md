@@ -11,15 +11,19 @@ The app has five destinations inside an engagement, in the order the audit runs:
 | 2 | Tabs inside a destination | Tab row under the screen title |
 | Item | Any record, opened as an ItemSheet | Right-hand panel on desktop, full screen on a phone |
 
-## Destinations and the eight phases
+## Destinations and the audit path
 
-| Destination | Phases it covers | Tabs | Primary action |
+The audit path (#115) is five steps of numbered substeps; each substep is done on one screen. See `docs/workflow-and-screens.md`.
+
+| Destination | Substeps it holds | Tabs | Primary action |
 | --- | --- | --- | --- |
-| Home | 1 Define the engagement | none | Continue to the next open phase |
-| Set-up | 2 Select requirements, 3 Understand the auditee, 4 Set scope handling, 5 Extract internal requirements | Requirements, Scopes, Auditee, Risks, Documents | Depends on tab: Select, Add scope, Add person, Add risk, Upload |
-| Plan | 6 Plan events | Events, Coverage, Audit plan | Add event; Export plan |
-| Run | 7 Run events | Today, All events, Inbox | Add note or photo |
-| Findings | 8 Conclude | Matrix, To approve, Conclusions | Approve |
+| Home | 1.1 Engagement details, and the whole path | none | Continue to the next open substep |
+| Set-up | 1.2 to 1.6 (documents, requirements, scopes, roles, risks), 2.1 and 2.2 (internal requirements, on Documents) | Documents, Requirements, Scopes, Auditee, Risks: in path order, each with its state | Depends on tab: Upload, Select, Add scope, Add person, Add risk |
+| Plan | 3.1 to 3.4 | Events, Coverage, Audit plan | Add event; Export plan |
+| Run | 4.1 to 4.3 | Today, All events, Inbox | Add note or photo |
+| Findings | 5.1 to 5.3 | Matrix, To approve, Conclusions | Approve |
+
+Every engagement screen but Home shows the **path bar** above the screen: the substep it is for and the next one to do. It can be folded to one line per browser.
 
 Notes on the tabs:
 
@@ -40,15 +44,15 @@ Copy these as the route table. `:e` is the engagement id.
 /settings                      Account, Users and AI (admins), Access tokens
 /guide                         Audit steps: the video and the five steps; ?e=<engagement> shows its progress
 /guide/<step>                  One step (setup, rules, plan, run, conclude); ?e= gives each action Go to its screen
-/e/:e/<screen>?guide=<step>    A screen opened from the guide: turns on the guide bar for that step
 /guide/connect                 Connect your AI: Claude, ChatGPT, Claude Code, Claude Desktop
 /guide/download                The guide as one self-contained HTML file
-/e/:e                          Home (phase checklist)
+/e/:e                          Home (the audit path)
+/e/:e/setup                    Opens Set-up, Documents, its first tab
+/e/:e/setup/documents          Uploads, kinds, what the documents hold, internal requirements
 /e/:e/setup/requirements       Selection, scope handling per requirement
 /e/:e/setup/scopes
 /e/:e/setup/auditee            Description and people
-/e/:e/setup/risks
-/e/:e/setup/documents          Uploads and extraction
+/e/:e/setup/risks              The register from the documents first
 /e/:e/plan/events              Events, AI drafts, planned evidence per event
 /e/:e/plan/coverage            Requirements by the events that cover them
 /e/:e/plan/document            Audit plan preview and export
@@ -67,7 +71,7 @@ Copy these as the route table. `:e` is the engagement id.
 ## Rules
 
 1. **The five destinations never change.** They are visible on every engagement screen, in the same order, on both layouts.
-2. **Home always answers "what next".** It shows the eight phases and one button for the next open step.
+2. **Home always answers "what next".** It shows the audit path and one button for the next open substep; the path bar answers it on every other screen.
 3. **Lists open sheets, not pages.** Opening an item keeps the list in place. Closing the sheet returns to the same scroll position.
 4. **One back step.** On a phone, back closes the sheet, then leaves the tab. A linked item opened from a sheet replaces the sheet content and shows a back arrow.
 5. **Counts mean "needs you".** Run shows events today; Findings shows findings waiting for approval; the proposals badge in the top bar shows unreviewed AI proposals.

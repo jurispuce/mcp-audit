@@ -11,19 +11,39 @@ test.beforeEach(async ({ page }) => {
 const tab = (page: Page, name: string) =>
 	page.getByRole('navigation', { name: 'Set-up tabs' }).getByRole('link', { name }).click();
 
-test('create an engagement: Home shows eight phases and continues to the first open one (#36)', async ({
+test('create an engagement: Home shows the audit path and continues to the first open substep (#36, #115)', async ({
 	page
 }) => {
 	const { id, name, auditee } = await createEngagement(page);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
-	const phases = page.getByTestId('phases').getByRole('listitem');
-	await expect(phases).toHaveCount(8);
-	await expect(phases.nth(0)).toContainText('Define the engagement');
-	await expect(phases.nth(0)).toContainText(auditee);
-	await expect(phases.nth(1)).toContainText('None selected');
-	await expect(phases.nth(1).getByRole('link')).toHaveAttribute('aria-current', 'step');
+	const path = page.getByTestId('audit-path');
+	await expect(path.locator('details')).toHaveCount(5);
+	// The current step is open; Set up starts with the documents and ends with the risks.
+	const setup = page.getByTestId('path-step-setup');
+	await expect(setup).toHaveAttribute('open', '');
+	await expect(setup.locator('.au-sub__no')).toHaveText(['1.1', '1.2', '1.3', '1.4', '1.5', '1.6']);
+	await expect(page.getByTestId('substep-details')).toContainText(auditee);
+	await expect(page.getByTestId('substep-documents')).toHaveAttribute('aria-current', 'step');
+	await expect(page.getByTestId('substep-documents')).toContainText('None yet');
+	await expect(page.getByTestId('substep-risks')).toContainText('Record the risks');
+	await expect(page.getByTestId('path-step-plan')).not.toHaveAttribute('open', '');
+	await expect(page.getByTestId('path-count')).toHaveText('1 of 18 done');
 	await page.getByTestId('continue').click();
-	await expect(page).toHaveURL(`/e/${id}/setup/requirements`);
+	await expect(page).toHaveURL(`/e/${id}/setup/documents`);
+	// The path bar says where this screen sits and what comes next.
+	const bar = page.getByTestId('path-bar');
+	await expect(bar).toContainText('1. Set up · 1.2 of 6');
+	await expect(page.getByTestId('path-bar-title')).toContainText("Collect the auditee's documents");
+	await expect(page.getByTestId('path-bar-next')).toHaveText('Next: 1.3 Select requirements');
+	// The Set-up tabs follow the path, each with its state.
+	const tabs = page.getByRole('navigation', { name: 'Set-up tabs' }).getByRole('link');
+	await expect(tabs).toHaveText([
+		'Documents, next',
+		'Requirements, to do',
+		'Scopes, to do',
+		'Auditee, to do',
+		'Risks, to do'
+	]);
 });
 
 test('engagement details are editable, each save a version (#36)', async ({ page }) => {
@@ -49,7 +69,8 @@ test('the engagement switcher keeps the current destination (#36)', async ({ pag
 	await expect(page).toHaveURL('/?at=setup');
 	await expect(page.getByText('Choose an engagement to open its Set-up.')).toBeVisible();
 	await page.getByRole('link', { name: mine.name, exact: true }).click();
-	await expect(page).toHaveURL(`/e/${mine.id}/setup/requirements`);
+	// Set-up opens on its first tab, the documents (#115).
+	await expect(page).toHaveURL(`/e/${mine.id}/setup/documents`);
 });
 
 test('select requirements, pin them and see assessment units follow scopes (#37, #38)', async ({ page }) => {
@@ -213,7 +234,7 @@ test('internal requirements: add by hand with what it implements; carry-over off
 	await expect(int1).toContainText('Added by hand § 4.2');
 	await expect(int1).toContainText('Implements Art. 21(2)(i) (partial)');
 	await page.goto(`/e/${first.id}`);
-	await expect(page.getByTestId('phases').getByRole('listitem').nth(4)).toContainText('1 confirmed');
+	await expect(page.getByTestId('substep-review')).toContainText('1 confirmed');
 
 	const next = await createEngagement(page, unique('2026 audit'), auditee);
 	await page.goto(`/e/${next.id}/setup/documents`);

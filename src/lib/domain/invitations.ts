@@ -20,15 +20,22 @@ import { createEntity, updateEntity, type Actor } from './write';
 
 /**
  * Invitations by email (#90). An admin types a colleague's name and email; the colleague gets a
- * single-use link, good for 7 days, opens it, and joins: with a passkey, or where the instance has
+ * single-use link, good for 24 hours (#116; a tenant's first admin gets 7 days), opens it, and joins: with a passkey, or where the instance has
  * passwords, with a password of their own. Until then the person is listed as invited and cannot
  * sign in any other way. Only the SHA-256 of a link's token is stored.
  */
 
 type Env = Record<string, string | undefined>;
 
-export const INVITATION_DAYS = 7;
-const DAY = 24 * 60 * 60 * 1000;
+/** A colleague's link works this long (#116). */
+export const INVITATION_HOURS = 24;
+/** The first admin of a new instance gets longer: whoever set it up is not at hand to send another. */
+export const FIRST_ADMIN_INVITATION_DAYS = 7;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+/** How long a link works, in words: "24 hours", "7 days". */
+export const INVITATION_VALID = `${INVITATION_HOURS} hours`;
+export const FIRST_ADMIN_INVITATION_VALID = `${FIRST_ADMIN_INVITATION_DAYS} days`;
 /** Dead links are remembered this long, so they can say what happened to them. */
 const KEEP_DAYS = 60;
 
@@ -47,6 +54,7 @@ interface InvitationRow {
 // ---- Sending
 
 function issue(app: AppDatabase, user: User, invitedBy: string, now: Date): string {
+	const lifetime = invitedBy === user.id ? FIRST_ADMIN_INVITATION_DAYS * DAY : INVITATION_HOURS * HOUR;
 	const token = randomBytes(32).toString('base64url');
 	app.sqlite.transaction(() => {
 		// Sending again makes the earlier link useless.
@@ -59,14 +67,7 @@ function issue(app: AppDatabase, user: User, invitedBy: string, now: Date): stri
 				`INSERT INTO invitation (id, user_id, email, invited_by, state, created_at, expires_at)
 				 VALUES (?, ?, ?, ?, 'open', ?, ?)`
 			)
-			.run(
-				sha256(token),
-				user.id,
-				user.email,
-				invitedBy,
-				now.getTime(),
-				now.getTime() + INVITATION_DAYS * DAY
-			);
+			.run(sha256(token), user.id, user.email, invitedBy, now.getTime(), now.getTime() + lifetime);
 	})();
 	return token;
 }
@@ -114,14 +115,14 @@ async function send(
 					? firstAdminEmail(instance, {
 							name: user.name,
 							link,
-							days: INVITATION_DAYS,
+							days: FIRST_ADMIN_INVITATION_DAYS,
 							setUp: setUpOf(app, env)
 						})
 					: invitationEmail(instance, {
 							inviteeName: user.name,
 							inviterName,
 							link,
-							days: INVITATION_DAYS
+							valid: INVITATION_VALID
 						})),
 				to: user.email,
 				kind: 'invitation'

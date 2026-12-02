@@ -2,6 +2,7 @@ import { uploadArtifacts } from '#lib/domain/artifacts.ts';
 import { ValidationError } from '#lib/domain/errors.ts';
 import { removeFromScope } from '#lib/domain/scope-changes.ts';
 import { keepInScope, soaCheck } from '#lib/domain/soa.ts';
+import { confirmKind, documentFindings, setupDocuments } from '#lib/domain/recognition.ts';
 import { loadConfig } from '#lib/server/config.ts';
 import { listScopes } from '#lib/domain/engagements.ts';
 import { listInternal } from '#lib/domain/internal.ts';
@@ -58,11 +59,27 @@ export const load: PageServerLoad = ({ params, url }) => {
 		units: countUnits(app, params.e),
 		scopes: listScopes(app, params.e).length,
 		internal: listInternal(app, params.e).filter((r) => r.status === 'confirmed'),
-		soa: soaCheck(app, params.e)
+		soa: soaCheck(app, params.e),
+		// A document recognised as the SoA, not confirmed yet (#115), and the rules the documents refer to.
+		recognisedSoa:
+			setupDocuments(app, params.e)
+				.filter((a) => a.proposedKind === 'statement_of_applicability')
+				.map((a) => ({ id: a.id, name: a.displayName }))[0] ?? null,
+		found: documentFindings(app, params.e)
 	};
 };
 
 export const actions: Actions = {
+	/** Confirm the document recognised as the SoA (#115), so the check can use it. */
+	confirmSoa: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		try {
+			const a = confirmKind(appDatabase(), uiActor(locals), params.e, String(data.get('id')));
+			return { success: `${a.displayName} is the Statement of Applicability.` };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
 	uploadSoa: async ({ request, locals, params }) => {
 		const file = (await request.formData()).get('file');
 		if (!(file instanceof File) || file.size === 0)

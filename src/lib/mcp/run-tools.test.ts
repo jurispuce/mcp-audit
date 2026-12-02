@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AppDatabase } from '#lib/db/client.ts';
 import { createTestDatabase } from '#lib/db/test-db.ts';
 import { createPersonalToken, resolvePersonalToken } from '#lib/domain/auth.ts';
-import { listArtifacts } from '#lib/domain/artifacts.ts';
+import { listArtifacts, uploadArtifacts } from '#lib/domain/artifacts.ts';
 import type { Engagement } from '#lib/domain/engagements.ts';
 import { listLinks } from '#lib/domain/execution.ts';
 import { listFindings } from '#lib/domain/findings.ts';
@@ -169,5 +169,45 @@ describe('conclusion tools (#60)', () => {
 
 		const { tools } = await client.listTools();
 		expect(tools.map((t) => t.name).filter((n) => /approve|confirm|accept/.test(n))).toEqual([]);
+	});
+});
+
+describe('images as evidence (#119)', () => {
+	it('the assistant looks at an image and records what it shows, as its text', async () => {
+		const human = {
+			userId: (await import('#lib/domain/users.ts')).listUsers(app)[0]!.id,
+			channel: 'ui' as const
+		};
+		const [r] = await uploadArtifacts(app, human, path.join(dir, 'files'), e.id, [
+			{ name: 'SCR-1.png', type: 'image/png', bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2]) }
+		]);
+		const id = r!.artifact!.id;
+		expect((await call('get_artifact_text', { engagement_id: e.id, artifact_id: id })).text).toContain(
+			'get_artifact_image'
+		);
+		const seen = (await client.callTool({
+			name: 'get_artifact_image',
+			arguments: { engagement_id: e.id, artifact_id: id }
+		})) as { content: { type: string; text?: string; data?: string; mimeType?: string }[] };
+		expect(JSON.parse(seen.content[0]!.text!)).toMatchObject({ id, described: false });
+		expect(seen.content[1]).toMatchObject({ type: 'image', mimeType: 'image/png' });
+		expect(Buffer.from(seen.content[1]!.data!, 'base64')).toEqual(
+			Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2])
+		);
+
+		const d = await call('describe_image', {
+			engagement_id: e.id,
+			artifact_id: id,
+			description: 'Screenshot of BitLocker settings: encryption on, XTS-AES 256.'
+		});
+		expect(d.data).toMatchObject({ id, text: 'extracted' });
+		const page = (await call('get_artifact_text', { engagement_id: e.id, artifact_id: id })).data;
+		expect(page.text).toContain('Image described by Claude on behalf of');
+		expect(page.text).toContain('XTS-AES 256');
+		// Not an image: refused.
+		const doc = listArtifacts(app, e.id).find((a) => !a.mimeType?.startsWith('image/'))!;
+		expect(
+			(await call('describe_image', { engagement_id: e.id, artifact_id: doc.id, description: 'x' })).text
+		).toContain('is not an image');
 	});
 });

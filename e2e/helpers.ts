@@ -178,8 +178,9 @@ export async function invite(page: Page, origin: string, name: string, email: st
 }
 
 /**
- * A person of their own for a test, added by the admin and past the one-time password, so tests
- * that send email or change sign-in do not share a mailbox or lock-outs with the seeded users.
+ * A person of their own for a test, invited by the admin and joined with a password of their own
+ * (#116: where email is set up, every new user is invited), so tests that send email or change
+ * sign-in do not share a mailbox or lock-outs with the seeded users.
  */
 export async function addUser(
 	browser: Browser,
@@ -190,21 +191,20 @@ export async function addUser(
 	const context = await browser.newContext();
 	const page = await context.newPage();
 	await loginAs(page, ADMIN);
-	await page.goto('/settings/users');
-	await page.getByRole('button', { name: 'Add user' }).click();
-	await page.getByLabel('Name').fill(name);
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Add user' }).click();
-	const temp = (await page.getByTestId('one-time-password').locator('.au-secret').textContent())!.trim();
+	const link = joinLink(await invite(page, '', name, email));
 	await context.clearCookies();
-	await signIn(page, email, temp);
-	await page.getByLabel('Current password').fill(temp);
-	await page.getByLabel('New password', { exact: true }).fill(password);
-	await page.getByLabel('Repeat new password').fill(password);
-	await page.getByRole('button', { name: 'Change password' }).click();
-	await expect(page).toHaveURL('/');
+	await joinWithPassword(page, link, password);
 	await context.close();
 	return { name, email, password };
+}
+
+/** Join by an invitation link with a password of one's own, on an instance with passwords. */
+export async function joinWithPassword(page: Page, link: string, password: string) {
+	await page.goto(link);
+	await page.getByLabel('New password', { exact: true }).fill(password);
+	await page.getByLabel('Repeat new password').fill(password);
+	await page.getByRole('button', { name: 'Set password and join' }).click();
+	await expect(page).toHaveURL('/');
 }
 
 /** A person who joined by invitation, in a browser of their own. */

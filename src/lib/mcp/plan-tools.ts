@@ -37,7 +37,9 @@ const engagementId = z.string().min(1).describe('Engagement id from list_engagem
 const reqRef = z
 	.string()
 	.min(1)
-	.describe('Requirement id, or "<source code>:<reference>" such as "nis2:Art. 21(2)(b)".');
+	.describe(
+		'Requirement id, "<source code>:<reference>" such as "nis2:Art. 21(2)(b)", or within an engagement the bare reference such as "A.8.23" when it names one selected requirement.'
+	);
 const defined = <T extends object>(o: T) =>
 	Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
 
@@ -58,7 +60,7 @@ export function registerPlanTools(
 		return e;
 	};
 	const requirement = (e: Engagement, ref: string) => {
-		const id = resolveRequirementRef(app, ref);
+		const id = resolveRequirementRef(app, ref, { engagementId: e.id });
 		assertCanReadRequirement(app, id, { auditeeId: e.auditeeId });
 		return id;
 	};
@@ -109,6 +111,7 @@ export function registerPlanTools(
 								criticality: v.criticality,
 								status: v.status,
 								requirements: v.requirementRefs,
+								internal_requirements: v.internalRefs,
 								proposed: v.proposed
 							}))
 					}))
@@ -258,7 +261,7 @@ export function registerPlanTools(
 		{
 			title: 'Plan evidence',
 			description:
-				'Add or update planned evidence on events, matched by id, else by event and text. Phrase each item as something concrete to receive. Criticality left out takes the highest linked risk level of its requirements. Scope is a scope name or id; leave it out for all scopes.',
+				'Add or update planned evidence on events, matched by id, else by event and text. Phrase each item as something concrete to receive. Criticality left out takes the highest linked risk level of its requirements. Scope is a scope name or id; leave it out for all scopes. internal_requirements: the internal requirements (INT codes such as INT-201, or ids) the item tests; INT codes named in the text are linked too. Link them rather than only naming them.',
 			inputSchema: {
 				engagement_id: engagementId,
 				items: z
@@ -270,6 +273,7 @@ export function registerPlanTools(
 							kind: z.enum(EVIDENCE_KINDS).optional(),
 							criticality: z.enum(CRITICALITY).optional(),
 							requirements: z.array(reqRef).optional(),
+							internal_requirements: z.array(z.string().min(1)).max(30).optional(),
 							scope: z.string().nullable().optional(),
 							status: z.enum(EVIDENCE_STATUSES).optional(),
 							promised_by: z.string().nullable().optional(),
@@ -310,6 +314,7 @@ export function registerPlanTools(
 								kind: it.kind,
 								criticality: it.criticality,
 								requirement_ids: it.requirements?.map((r) => requirement(e, r)),
+								internal_ids: it.internal_requirements,
 								scope_id,
 								status: it.status,
 								promised_by: it.promised_by,
@@ -322,6 +327,7 @@ export function registerPlanTools(
 								id: saved.id,
 								event_id: saved.eventId,
 								criticality: saved.criticality,
+								internal_requirements: saved.internalRefs,
 								proposed: saved.proposed,
 								created: !existing
 							};

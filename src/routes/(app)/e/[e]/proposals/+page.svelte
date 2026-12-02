@@ -11,6 +11,7 @@
 	const base = $derived(`/e/${e.id}`);
 	const FILTERS = [
 		{ key: null, label: 'All' },
+		{ key: 'kind', label: 'Document kinds' },
 		{ key: 'role', label: 'Roles' },
 		{ key: 'risk', label: 'Risks' },
 		{ key: 'internal', label: 'Internal requirements' },
@@ -21,6 +22,7 @@
 		{ key: 'finding', label: 'Findings' }
 	] as const;
 	const TYPE_LABEL: Record<string, string> = {
+		kind: 'Document kind',
 		role: 'Role',
 		risk: 'Risk',
 		internal: 'Internal requirement',

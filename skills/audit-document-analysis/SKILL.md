@@ -13,7 +13,9 @@ Read `references/audit-rules.md` first. This skill works through the mcp-audit c
 
 ### 1. Index the documents
 
-Find the engagement (`list_engagements`, `get_engagement_overview` for the selected requirements and their `ref`, for example `nis2:Art. 21(2)(i)`). List the documents with `list_artifacts`. A document whose `text` is `failed` or `unsupported` cannot be read: say so and skip it. Titles, kinds, versions and approval dates are edited by the auditor on Set-up, Documents: tell them what you read from each document (a missing version or approval is evidence about document control).
+Find the engagement (`list_engagements`, `get_engagement_overview` for the selected requirements and their `ref`, for example `nis2:Art. 21(2)(i)`). List the documents with `list_artifacts`. A document whose `text` is `failed` or `unsupported` cannot be read: say so and skip it. Titles, versions and approval dates are edited by the auditor on Set-up, Documents: tell them what you read from each document (a missing version or approval is evidence about document control).
+
+Every document needs a kind, so later steps find what they need among them. For documents with no `kind` and no `proposed_kind` (leave out those with an `event_id`), read the first pages and record with `recognise_documents` the kind (`policy`, `procedure`, `instruction`, `risk_register`, `incident_register`, `nonconformity_register`, `statement_of_applicability`, `record`, `evidence` for screenshots and exports, `transcript`, `photo`, `other`), a one-line reason, the external laws and standards it says the auditee follows (with the library `source` code when `search_requirements` finds it) and the sites or units it names. The auditor confirms each kind in the app. Tell the auditor which rules the library lacks: they can import them before selecting requirements.
 
 ### 2. Extract internal requirements
 

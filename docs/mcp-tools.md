@@ -2,18 +2,18 @@
 
 ## Tools
 
-About 47 tools, grouped by phase. Write tools accept several items per call.
+About 48 tools, grouped by what they work on. Write tools accept several items per call.
 
 | Group | Tools | Purpose |
 | --- | --- | --- |
-| Orientation | list_engagements, get_engagement_overview | Overview returns phase progress, counts and what is missing next. |
+| Orientation | list_engagements, get_engagement_overview | Overview returns the audit path (five steps of numbered substeps, each with its state and fact), what the documents hold for later steps (`documents_found`), counts and what is next. |
 | Library | search_requirements, get_requirement, upsert_sources, upsert_requirements, link_requirements, set_guidance, set_criteria | get_requirement returns text with links, guidance and criteria, the source text and whom it applies to. upsert_sources takes `roles`; upsert_requirements takes `roles` (keys of the source's roles) and `source_text` (#108). Sources, requirements and links written by AI are proposed until reviewed. |
 | Library import | list_library_documents, get_library_document_text, list_library_proposals | Read the laws and standards uploaded on Library, Import, and see what waits on Library, Review and Mapping. |
 | Set-up | select_requirements, upsert_scopes, set_scope_handling, upsert_people, upsert_risks, record_soa, get_soa_check | select_requirements takes `select_source: { source, role? }` to select a whole source, or everything for one of its roles; search_requirements takes `role` with `source` (#110). set_scope_handling regenerates assessment units. upsert_people takes roles; name and email are optional. Risks written by AI are proposed and set no criticality until the auditor accepts them (#78). record_soa stores the lines of an ISO/IEC 27001 or 27701 Statement of Applicability; get_soa_check reports conflicts with the audit scope (excluded or not listed); keeping or removing a conflicting requirement is the auditor's, in the app (#81). |
-| Artifacts | list_artifacts, get_artifact_text, register_artifact | Text is returned in pages with locators. register_artifact stores text or a transcript, including one fetched from a third-party MCP server, or records a mentioned document. With `replaces`, the text is a new version of that document: the internal requirements taken from the old version move to it, and each quote is checked against the new text (found: unchanged; not found: needs review, with the closest passage). Written through MCP, each of those changes is a proposal. `replaces` may also name a document of an earlier engagement whose internal requirements are carried over: they are copied into this engagement under the same INT codes and checked the same way, and carry-over then takes the newest version. |
+| Artifacts | list_artifacts, get_artifact_text, register_artifact, recognise_documents, get_artifact_image, describe_image | get_artifact_image (#119) returns a screenshot or photo (PNG, JPEG, WebP, GIF) for the assistant to look at; describe_image records what it shows as its text, marked as written by AI. The in-app action Describe images does both through the gateway, and Process event materials and Recognise documents describe images first. recognise_documents (#115) proposes each document's kind (stored as proposed until the auditor confirms it on Set-up, Documents) and notes the external rules it refers to and the sites it names; the in-app action Recognise documents runs it. Text is returned in pages with locators. register_artifact stores text or a transcript, including one fetched from a third-party MCP server, or records a mentioned document. With `replaces`, the text is a new version of that document: the internal requirements taken from the old version move to it, and each quote is checked against the new text (found: unchanged; not found: needs review, with the closest passage). Written through MCP, each of those changes is a proposal. `replaces` may also name a document of an earlier engagement whose internal requirements are carried over: they are copied into this engagement under the same INT codes and checked the same way, and carry-over then takes the newest version. |
 | Internal requirements | list_internal_requirements, upsert_internal_requirements | Per auditee document, with quote, section and implements links. Always proposed. Never readable from another auditee's engagement. |
 | Recheck after a new version | compare_with_new_version, propose_recheck | For requirements that need review: the old quote in the context of the previous version next to the closest passage of the new one; then an update (with a quote that must be found in the new version) or a removal, each with a reason, stored as a proposal on the requirement for the auditor to accept or reject. |
-| Planning | set_planning_inputs, link_received_documents, list_events, upsert_events, upsert_evidence_items, get_coverage, render_audit_plan | set_planning_inputs records the fieldwork days, hours, target number of meetings and exceptions the auditor gave (ask first) and returns how many meetings fit and the schedule rules (opening and closing meetings, daily summary, 10 minutes after each meeting, lunch). link_received_documents proposes links from documents already received to rule evidence, by the sections of their internal requirements or as the whole document, without AI; it also runs after Draft plan (#83). Events and evidence written by AI are drafts until accepted. get_coverage returns, per requirement, the events that include it. render_audit_plan returns Markdown, or saves DOCX or PDF as a generated report. |
+| Planning | set_planning_inputs, link_received_documents, list_events, upsert_events, upsert_evidence_items, get_coverage, render_audit_plan | set_planning_inputs records the fieldwork days, hours, target number of meetings and exceptions the auditor gave (ask first) and returns how many meetings fit and the schedule rules (opening and closing meetings, daily summary, 10 minutes after each meeting, lunch). link_received_documents proposes links from documents already received to rule evidence, by the sections of their internal requirements or as the whole document, without AI; it also runs after Draft plan (#83). Events and evidence written by AI are drafts until accepted. upsert_evidence_items takes `internal_requirements` (INT codes or ids) for the internal requirements an item tests (#117); INT codes in the text are linked too. get_coverage returns, per requirement, the events that include it. render_audit_plan returns Markdown, or saves DOCX or PDF as a generated report. |
 | Execution | get_event_status, upsert_notes, link_evidence, render_post_event_report | upsert_notes writes typed notes with mentions; a promise on planned evidence sets it to promised. link_evidence proposes links. |
 | Conclusion | get_assessment_unit, list_assessment_units, propose_finding, render_findings_report | get_assessment_unit returns requirement, criteria, risks, evidence links with excerpts, and suspected issues. |
 | Cross-cutting | add_comment, get_history, revert | Work on any entity type. |
@@ -36,15 +36,17 @@ Each of the seven skills in `skills/<name>/` comes in two sets (#80):
 
 Admins edit either set on Settings, Skills. An edit is stored in `skill_override` (versioned through `write()`), applies to the whole instance, and records which default it was based on, so the screen can say when a release brought a newer default. Reset deletes the override and the default applies again. Files mode (YAML folders without the app) was retired.
 
-| Skill | Phase | Main tools |
+| Skill | Substeps of the audit path | Main tools |
 | --- | --- | --- |
-| audit-engagement-setup | 1 to 4 | upsert and select tools |
-| audit-role-discovery | 3 | get_artifact_text, upsert_people |
-| audit-document-analysis | 5 | get_artifact_text, upsert_internal_requirements, set_criteria |
-| audit-plan-builder | 6 | list_events, upsert_events, upsert_evidence_items, get_coverage, render_audit_plan |
-| audit-event-debrief | 7 | get_event_status, upsert_notes, link_evidence, render_post_event_report |
-| audit-assurance-review | 8 | list_assessment_units, get_assessment_unit, propose_finding, render_findings_report |
+| audit-engagement-setup | 1.1, 1.3, 1.4, 1.6 | upsert and select tools |
+| audit-role-discovery | 1.5 | get_artifact_text, upsert_people |
+| audit-document-analysis | 1.2, 2.1, 2.2 | get_artifact_text, recognise_documents, upsert_internal_requirements, set_criteria |
+| audit-plan-builder | 3.1 to 3.4 | list_events, upsert_events, upsert_evidence_items, get_coverage, render_audit_plan |
+| audit-event-debrief | 4.1 to 4.3 | get_event_status, upsert_notes, link_evidence, render_post_event_report |
+| audit-assurance-review | 5.1 to 5.3 | list_assessment_units, get_assessment_unit, propose_finding, render_findings_report |
 | audit-library-curator | after | set_guidance, set_criteria, link_requirements |
+
+Requirements can be named by id, by `"<source code>:<reference>"`, or within an engagement by the bare reference (`"A.8.23"`), with or without its title, when it names exactly one requirement of the selection; otherwise the error lists the choices (#118). Note mentions are found the same way, and an INT code, a document title, a role name or a planned evidence text works for those.
 
 Report templates live in the skills' `assets/` folders and are used by the render tools.
 

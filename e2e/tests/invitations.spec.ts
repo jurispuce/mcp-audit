@@ -30,7 +30,7 @@ test('an admin invites by email; the invitee joins with a passkey and lands on t
 	expect((await page.request.post(`${base}/api/test/login`, { data: { email: ADMIN } })).ok()).toBeTruthy();
 	const mail = await invite(page, base, 'Ina Novak', email);
 	expect(mail.subject).toContain('Ada Admin invited you');
-	expect(mail.text).toContain('The link works once and for 7 days');
+	expect(mail.text).toContain('The link works once and for 24 hours');
 	const link = joinLink(mail);
 	expect(new URL(link).origin).toBe(base);
 
@@ -111,7 +111,7 @@ test('sending again makes the earlier link useless; expired and withdrawn links 
 	await invitee.goto(second);
 	await expect(invitee.getByTestId('invitation')).toContainText('invited you as Rob Resent');
 
-	// Seven days later.
+	// A day later (#116).
 	expect((await page.request.post('/api/test/expire-invitation', { data: { email } })).ok()).toBeTruthy();
 	await invitee.goto(second);
 	await expect(invitee.getByTestId('invitation-problem')).toHaveText(

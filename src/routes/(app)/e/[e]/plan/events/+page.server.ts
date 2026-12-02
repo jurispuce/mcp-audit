@@ -85,13 +85,19 @@ function evidenceInput(data: FormData): { values: Record<string, string>; input:
 		'scope_id',
 		'status',
 		'promised_by',
-		'promised_due'
+		'promised_due',
+		'internal'
 	]);
 	const input: EvidenceInput = {
 		text: values.text,
 		kind: values.kind,
 		criticality: values.criticality || null,
 		requirement_ids: data.getAll('requirement').map(String),
+		// INT codes, by hand (#117): "INT-201, INT-204".
+		internal_ids: (values.internal ?? '')
+			.split(/[\s,;]+/)
+			.map((x) => x.trim())
+			.filter(Boolean),
 		scope_id: values.scope_id || null
 	};
 	if (values.status) {

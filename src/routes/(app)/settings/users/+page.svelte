@@ -104,8 +104,8 @@
 		<form method="POST" action="?/{action}" class="au-form au-item" use:enhance={after}>
 			<p class="au-muted">
 				{adding === 'invite'
-					? 'They get an email with a link that works once, for 7 days, and join with it.'
-					: 'They get a one-time password, shown here once, that you pass on yourself.'}
+					? `They get an email with a link that works once, for ${data.invitationValid}, and join with it.`
+					: 'They get a one-time password, shown here once, that you pass on yourself. With email set up (Settings, Email), new people are invited by email instead.'}
 			</p>
 			<Field label="Name" name="name" required value={v.name ?? ''} error={f.name} />
 			<Field label="Email" name="email" type="email" required value={v.email ?? ''} error={f.email} />
@@ -232,7 +232,7 @@
 									</form>
 								{/if}
 							{:else}
-								{#if data.canAdd}
+								{#if data.canReset}
 									<form method="POST" action="?/reset" use:enhance>
 										<input type="hidden" name="id" value={user.id} />
 										<input type="hidden" name="email" value={user.email} />

@@ -8,6 +8,7 @@ import {
 } from './engagements';
 import { NotFoundError, ValidationError } from './errors';
 import { requireHuman } from './guards';
+import { internalRefs, resolveInternal } from './internal';
 import { listPeople, type Person } from './people';
 import { registerEntity } from './registry';
 import { criticalityOf, idList } from './risks';
@@ -236,6 +237,7 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 		'kind',
 		'criticality',
 		'requirement_ids',
+		'internal_ids',
 		'scope_id',
 		'status',
 		'promised_by',
@@ -249,6 +251,7 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 		kind: 'Kind',
 		criticality: 'Criticality',
 		requirement_ids: 'Requirements',
+		internal_ids: 'Internal requirements',
 		scope_id: 'Scope',
 		status: 'Status',
 		promised_by: 'Promised by',
@@ -263,7 +266,7 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 		if (column === 'status') return STATUS_LABELS[value as EvidenceStatus] ?? String(value ?? '');
 		if (column === 'proposed') return flagLabel(value);
 		if (column === 'scope_id') return value ? String(value) : 'All scopes';
-		if (column === 'requirement_ids') return `${idList(value).length}`;
+		if (column === 'requirement_ids' || column === 'internal_ids') return `${idList(value).length}`;
 		if (column === 'deleted') return Number(value) === 1 ? 'Yes' : 'No';
 		return value == null ? '' : String(value);
 	},
@@ -296,6 +299,7 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 			);
 		if ('requirement_ids' in input || !existing)
 			out.requirement_ids = JSON.stringify(idList(input.requirement_ids));
+		if ('internal_ids' in input || !existing) out.internal_ids = JSON.stringify(idList(input.internal_ids));
 		if ('scope_id' in input) out.scope_id = optional(input.scope_id);
 		if ('status' in input || !existing)
 			out.status = oneOf(
@@ -323,6 +327,15 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 		if (!ev || Number(ev.deleted) === 1 || ev.engagement_id !== engagementId)
 			throw new ValidationError('Choose an event of this engagement.');
 		assertSelected(app, engagementId, idList(row.requirement_ids), 'Planned evidence');
+		// Internal requirements of this engagement's auditee only (#117): never another auditee's.
+		const own = internalRefs(app, engagementId);
+		if (idList(row.internal_ids).some((id) => !own.has(id)))
+			throw new ValidationError(
+				'Planned evidence can only point at internal requirements of this engagement.',
+				{
+					internal_ids: 'Unknown'
+				}
+			);
 		if (row.scope_id && !listScopes(app, engagementId).some((s) => s.id === row.scope_id))
 			throw new ValidationError('Unknown scope.', { scope_id: 'Unknown' });
 	},
@@ -432,6 +445,9 @@ export interface EvidenceItem {
 	criticality: Criticality;
 	requirementIds: string[];
 	requirementRefs: string[];
+	/** Internal requirements this item tests (#117), and their INT codes. */
+	internalIds: string[];
+	internalRefs: string[];
 	scopeId: string | null;
 	scopeName: string;
 	status: EvidenceStatus;
@@ -451,6 +467,7 @@ export function listEvidence(
 	options: { eventId?: string } = {}
 ): EvidenceItem[] {
 	const refs = new Map(listSelected(app, engagementId).map((s) => [s.requirementId, s.refCode]));
+	const internal = internalRefs(app, engagementId);
 	const scopes = new Map(listScopes(app, engagementId).map((s) => [s.id, s.name]));
 	const rows = app.sqlite
 		.prepare(
@@ -469,6 +486,8 @@ export function listEvidence(
 				criticality: r.criticality as Criticality,
 				requirementIds,
 				requirementRefs: requirementIds.map((id) => refs.get(id) ?? '(deselected)'),
+				internalIds: idList(r.internal_ids),
+				internalRefs: idList(r.internal_ids).map((id) => internal.get(id)?.refCode ?? '(removed)'),
 				scopeId,
 				scopeName: scopeId ? (scopes.get(scopeId) ?? '') : 'All scopes',
 				status: r.status as EvidenceStatus,
@@ -599,6 +618,8 @@ export interface EvidenceInput {
 	kind?: string;
 	criticality?: string | null;
 	requirement_ids?: string[];
+	/** Internal requirements by id or INT code (#117). INT codes named in the text are added. */
+	internal_ids?: string[];
 	scope_id?: string | null;
 	status?: string;
 	promised_by?: string | null;
@@ -627,6 +648,7 @@ export function addEvidence(
 	const requirementIds = input.requirement_ids ?? (ev.requirementIds.length === 1 ? ev.requirementIds : []);
 	const row = createEntity(app, actor, evidenceDefinition, {
 		...input,
+		internal_ids: resolveInternal(app, engagementId, input.internal_ids ?? [], input.text),
 		requirement_ids: requirementIds,
 		criticality: input.criticality || defaultCriticality(app, engagementId, requirementIds),
 		engagement_id: engagementId,
@@ -651,8 +673,17 @@ export function updateEvidence(
 	baseVersion: number,
 	input: EvidenceInput
 ): EvidenceItem {
-	evidenceRow(app, engagementId, id);
-	updateEntity(app, actor, evidenceDefinition, id, baseVersion, { ...input });
+	const row = evidenceRow(app, engagementId, id);
+	const data: Record<string, unknown> = { ...input };
+	// Asked for, or a new text naming INT codes: the links follow (#117). Otherwise they stay as they are.
+	if (input.internal_ids !== undefined || input.text !== undefined)
+		data.internal_ids = resolveInternal(
+			app,
+			engagementId,
+			input.internal_ids ?? idList(row.internal_ids),
+			input.text
+		);
+	updateEntity(app, actor, evidenceDefinition, id, baseVersion, data);
 	return listEvidence(app, engagementId).find((x) => x.id === id)!;
 }
 

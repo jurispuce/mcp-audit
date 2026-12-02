@@ -25,15 +25,8 @@ export const load: LayoutServerLoad = ({ url }) => {
 	return {
 		engagement,
 		proposals: engagement ? proposalSummary(app, engagement.id) : null,
-		// Progress per step comes from the same phase checklist as Home.
-		phases: engagement
-			? engagementOverview(app, engagement.id).phases.map((p) => ({
-					number: p.number,
-					title: p.title,
-					fact: p.fact,
-					done: p.done
-				}))
-			: null,
+		// Progress per step and substep comes from the same audit path as Home (#115).
+		path: engagement ? engagementOverview(app, engagement.id).path : null,
 		engagements: engagement
 			? []
 			: listEngagements(app).map((e) => ({ id: e.id, name: e.name, auditeeName: e.auditeeName })),

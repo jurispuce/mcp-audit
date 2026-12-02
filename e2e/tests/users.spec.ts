@@ -1,48 +1,48 @@
-import { ADMIN, AUDITOR, expect, loginAs, seed, signIn, test, unique } from '../helpers';
+import {
+	ADMIN,
+	AUDITOR,
+	addUser,
+	expect,
+	invite,
+	joinLink,
+	joinWithPassword,
+	loginAs,
+	postForm,
+	seed,
+	test,
+	unique
+} from '../helpers';
 
 test.beforeEach(async ({ request }) => {
 	await seed(request);
 });
 
-test('an admin adds a user, who signs in with the one-time password and must choose their own', async ({
+test('where email is set up, a new user is always invited by email: no one-time password is offered (#116)', async ({
 	page,
 	browser
 }) => {
 	const email = `${unique('new')}@example.test`;
 	await loginAs(page, ADMIN);
 	await page.goto('/settings/users');
-	await page.getByRole('button', { name: 'Add user' }).click();
-	await page.getByLabel('Name').fill('Nora New');
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Add user' }).click();
-	const oneTime = page.getByTestId('one-time-password');
-	await expect(oneTime).toContainText(email);
-	const temp = (await oneTime.locator('.au-secret').textContent())!.trim();
-	await expect(page.getByTestId(`user-${email}`)).toContainText('Auditor');
+	await expect(page.getByRole('button', { name: 'Add user' })).toHaveCount(0);
+	// Asked for anyway, the server refuses and says how.
+	const refused = await postForm(page, '/settings/users?/create', { name: 'Nora New', email });
+	expect(await refused.text()).toContain('invite them by email instead');
 
+	const link = joinLink(await invite(page, '', 'Nora New', email));
+	await expect(page.getByTestId('one-time-password')).toHaveCount(0);
+	await expect(page.getByTestId(`user-${email}`)).toContainText('Invited');
 	const other = await browser.newPage();
-	await signIn(other, email, temp);
-	await expect(other).toHaveURL('/settings?password=required');
-	await expect(other.getByText('Choose your own password')).toBeVisible();
-	await other.goto('/');
-	await expect(other).toHaveURL('/settings?password=required');
-	await other.getByLabel('Current password').fill(temp);
-	await other.getByLabel('New password', { exact: true }).fill('nora-own-password');
-	await other.getByLabel('Repeat new password').fill('nora-own-password');
-	await other.getByRole('button', { name: 'Change password' }).click();
-	await expect(other).toHaveURL('/');
+	await joinWithPassword(other, link, 'nora-own-password');
 	await other.close();
+	await page.reload();
+	await expect(page.getByTestId(`user-${email}`)).not.toContainText('Invited');
 });
 
 test('deactivating a user ends their session; only admins see the Users tab', async ({ page, browser }) => {
-	const email = `${unique('temp')}@example.test`;
+	const { email } = await addUser(browser, 'Tim Temp');
 	await loginAs(page, ADMIN);
 	await page.goto('/settings/users');
-	await page.getByRole('button', { name: 'Add user' }).click();
-	await page.getByLabel('Name').fill('Tim Temp');
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Add user' }).click();
-	await expect(page.getByTestId('one-time-password')).toBeVisible();
 
 	const auditor = await browser.newPage();
 	await loginAs(auditor, AUDITOR);

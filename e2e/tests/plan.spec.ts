@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { ADMIN, createEngagement, expect, loginAs, seed, test, unique } from '../helpers';
+import { ADMIN, createEngagement, expect, loginAs, sampleCopy, seed, test, unique } from '../helpers';
 import { call, createToken, mcpClient } from '../mcp-helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -270,4 +270,48 @@ test('audit plan: preview matches the export, DOCX and PDF are kept as generated
 	await expect(page.getByRole('list', { name: 'Earlier exports' }).getByRole('listitem')).toHaveCount(2);
 	await page.goto(`/e/${id}/setup/documents`);
 	await expect(page.getByRole('list', { name: 'Documents' })).toContainText('Generated report');
+});
+
+/** The open edit form of a planned evidence item. */
+const editForm = (page: Page) => page.locator('form[action*="updateEvidence"]');
+
+test('planned evidence links the internal requirement it tests; its Links tab shows what it is linked to (#117)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	// An internal requirement of this engagement, added by hand.
+	await page.goto(`/e/${e.id}/setup/documents`);
+	await page.getByRole('button', { name: 'Add internal requirement' }).click();
+	await page.getByLabel('Requirement', { exact: true }).fill('Leaver accounts disabled within one day');
+	await page.getByRole('button', { name: 'Add internal requirement' }).click();
+	const int = page.getByRole('list', { name: 'Internal requirements' }).getByRole('article').first();
+	const code = (await int.locator('.au-ref').first().textContent())!.trim().split(' ')[0]!;
+	expect(code).toMatch(/^INT-\d+$/);
+
+	await page.goto(`/e/${e.id}/plan/events`);
+	await page.getByRole('link', { name: 'Plan evidence for Access and identity interview' }).click();
+	const item = page.getByTestId('evidence-Leaver list for 2026 with account disable dates');
+	await item.getByRole('button', { name: /^Edit evidence/ }).click();
+	await editForm(page).getByLabel('Internal requirements it tests (optional)').fill(code);
+	await editForm(page).getByRole('button', { name: 'Save evidence' }).click();
+	await expect(item).toContainText(`tests ${code}`);
+
+	// The item sheet's Links tab: its requirement, the internal requirement, and opening one.
+	await item.getByRole('link', { name: 'Leaver list for 2026 with account disable dates' }).click();
+	const sheet = page.getByTestId('item-sheet');
+	await sheet.getByRole('tab', { name: /Links/ }).click();
+	await expect(sheet.getByTestId('links-requirements')).toContainText('Art. 21(2)(i)');
+	await expect(sheet.getByTestId('links-internal')).toContainText(
+		`${code} Leaver accounts disabled within one day`
+	);
+	await sheet.getByTestId('links-internal').getByRole('button').click();
+	await expect(sheet.getByRole('heading', { name: 'Leaver accounts disabled within one day' })).toBeVisible();
+
+	// An unknown code is refused, in words.
+	await page.goto(`/e/${e.id}/plan/events`);
+	await page.getByRole('link', { name: 'Plan evidence for Access and identity interview' }).click();
+	await item.getByRole('button', { name: /^Edit evidence/ }).click();
+	await editForm(page).getByLabel('Internal requirements it tests (optional)').fill('INT-999');
+	await editForm(page).getByRole('button', { name: 'Save evidence' }).click();
+	await expect(page.getByText('INT-999 is not an internal requirement of this engagement.')).toBeVisible();
 });

@@ -18,11 +18,12 @@ export const DESTINATIONS: Destination[] = [
 		icon: 'setup',
 		path: '/setup',
 		tabs: [
+			// In the order of the audit path (#115): documents first, risks last.
+			{ label: 'Documents', path: '/setup/documents' },
 			{ label: 'Requirements', path: '/setup/requirements' },
 			{ label: 'Scopes', path: '/setup/scopes' },
 			{ label: 'Auditee', path: '/setup/auditee' },
-			{ label: 'Risks', path: '/setup/risks' },
-			{ label: 'Documents', path: '/setup/documents' }
+			{ label: 'Risks', path: '/setup/risks' }
 		]
 	},
 	{

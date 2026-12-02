@@ -466,7 +466,16 @@ export const artifact = sqliteTable(
 		eventId: text('event_id'),
 		textStatus: text('text_status', { enum: ['none', 'extracted', 'failed', 'unsupported'] }).notNull(),
 		/** The earlier version of the same document that this one replaces (#76). */
-		supersedesId: text('supersedes_id')
+		supersedesId: text('supersedes_id'),
+		/** A kind AI recognised and nobody has confirmed yet (#115); kind stays as it was until then. */
+		proposedKind: text('proposed_kind'),
+		/** What AI noted in the document (#115), as JSON: external rules it refers to and sites it names. */
+		recognition: text('recognition'),
+		/**
+		 * What an image shows, written by AI or a person (#119), with a header naming who. Versioned; it is
+		 * also the image's searchable text.
+		 */
+		description: text('description')
 	},
 	(t) => [
 		index('artifact_engagement').on(t.engagementId),
@@ -535,6 +544,8 @@ export const evidenceItem = sqliteTable(
 		criticality: text('criticality', { enum: ['high', 'medium', 'low'] }).notNull(),
 		/** JSON array of selected requirement ids. */
 		requirementIds: text('requirement_ids', { mode: 'json' }).$type<string[]>().notNull().default([]),
+		/** Internal requirements of the auditee this item tests (#117), as a JSON array of ids. */
+		internalIds: text('internal_ids', { mode: 'json' }).$type<string[]>().notNull().default([]),
 		/** Empty means all scopes. */
 		scopeId: text('scope_id'),
 		status: text('status', { enum: ['planned', 'received', 'partial', 'promised', 'missing'] })

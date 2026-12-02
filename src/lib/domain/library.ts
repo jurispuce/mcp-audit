@@ -1038,8 +1038,17 @@ requirementDefinition.linkCount = (app, row) => linksOf(app, String(row.id)).len
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Accepts a requirement id or "<source code>:<reference>", and returns the id. */
-export function resolveRequirementRef(app: AppDatabase, ref: string): string {
+/**
+ * Accepts a requirement id, "<source code>:<reference>", or, as a model often writes it, the bare
+ * reference ("A.8.23") or the reference followed by its title ("A.8.23 Web filtering") (#118). A bare
+ * reference is looked up among the engagement's selected and internal requirements when an engagement
+ * is given, else across the library; it must match exactly one, or the error lists the choices.
+ */
+export function resolveRequirementRef(
+	app: AppDatabase,
+	ref: string,
+	options: { engagementId?: string | null } = {}
+): string {
 	const value = String(ref ?? '').trim();
 	if (UUID.test(value)) {
 		getRequirement(app, value);
@@ -1047,13 +1056,72 @@ export function resolveRequirementRef(app: AppDatabase, ref: string): string {
 	}
 	const at = value.indexOf(':');
 	if (at > 0) {
-		const src = app.sqlite
-			.prepare('SELECT id FROM source WHERE code = ? AND deleted = 0')
-			.get(value.slice(0, at).trim().toLowerCase()) as { id: string } | undefined;
-		const found = src ? findRequirement(app, src.id, value.slice(at + 1).trim()) : null;
+		const code = value.slice(0, at).trim().toLowerCase();
+		const src = app.sqlite.prepare('SELECT id FROM source WHERE code = ? AND deleted = 0').get(code) as
+			{ id: string } | undefined;
+		const rest = value.slice(at + 1).trim();
+		const found = src ? findRequirement(app, src.id, rest) : null;
 		if (found) return found.id;
+		// "nis2:Art. 21(2)(b) Incident handling": the reference with its title after it.
+		if (src) {
+			const hit = bareMatches(
+				(
+					app.sqlite
+						.prepare('SELECT id, ref_code FROM requirement WHERE source_id = ? AND deleted = 0')
+						.all(src.id) as { id: string; ref_code: string }[]
+				).map((r) => ({ ...r, code })),
+				rest
+			);
+			if (hit.length === 1) return hit[0]!.id;
+		}
 	}
-	throw new NotFoundError(`No requirement "${value}". Use an id or "<source code>:<reference>".`);
+	if (value) {
+		const pool = options.engagementId
+			? (app.sqlite
+					.prepare(
+						`SELECT r.id, r.ref_code, s.code FROM engagement_requirement er
+						   JOIN requirement r ON r.id = er.requirement_id JOIN source s ON s.id = r.source_id
+						  WHERE er.engagement_id = ? AND er.deleted = 0 AND r.deleted = 0
+						 UNION
+						 SELECT r.id, r.ref_code, s.code FROM requirement r JOIN source s ON s.id = r.source_id
+						  WHERE r.deleted = 0 AND s.deleted = 0 AND r.origin = 'internal'
+						    AND s.auditee_id = (SELECT auditee_id FROM engagement WHERE id = ?)`
+					)
+					.all(options.engagementId, options.engagementId) as {
+					id: string;
+					ref_code: string;
+					code: string;
+				}[])
+			: (app.sqlite
+					.prepare(
+						`SELECT r.id, r.ref_code, s.code FROM requirement r JOIN source s ON s.id = r.source_id
+						  WHERE r.deleted = 0 AND s.deleted = 0 AND s.auditee_id IS NULL`
+					)
+					.all() as { id: string; ref_code: string; code: string }[]);
+		const hit = bareMatches(pool, value);
+		if (hit.length === 1) return hit[0]!.id;
+		if (hit.length > 1)
+			throw new NotFoundError(
+				`"${value}" matches several requirements: ${hit
+					.slice(0, 8)
+					.map((r) => `"${r.code}:${r.ref_code}"`)
+					.join(', ')}. Use one of them.`
+			);
+	}
+	throw new NotFoundError(
+		`No requirement "${value}". Use an id, "<source code>:<reference>" or a reference of the engagement's selection.`
+	);
+}
+
+/** Requirements whose reference is the text, or starts it ("A.8.23 Web filtering"); the longest wins. */
+function bareMatches<T extends { ref_code: string }>(pool: T[], text: string): T[] {
+	const t = text.trim().toLowerCase();
+	const hits = pool.filter((r) => {
+		const c = r.ref_code.toLowerCase();
+		return t === c || t.startsWith(`${c} `) || t.startsWith(`${c}:`) || t.startsWith(`${c} -`);
+	});
+	const longest = Math.max(0, ...hits.map((r) => r.ref_code.length));
+	return hits.filter((r) => r.ref_code.length === longest);
 }
 
 /** The roles a source has, then those of `added` it does not have yet: existing ones stay as they are. */

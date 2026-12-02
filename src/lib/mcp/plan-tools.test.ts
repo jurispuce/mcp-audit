@@ -8,6 +8,7 @@ import type { AppDatabase } from '#lib/db/client.ts';
 import { createTestDatabase } from '#lib/db/test-db.ts';
 import { createPersonalToken, resolvePersonalToken } from '#lib/domain/auth.ts';
 import { createEngagement, updateEngagement, type Engagement } from '#lib/domain/engagements.ts';
+import { addInternal } from '#lib/domain/internal.ts';
 import { getItemHistory } from '#lib/domain/items.ts';
 import { findRequirement, getSourceByCode } from '#lib/domain/library.ts';
 import { importBuiltInSource } from '#lib/domain/library-import.ts';
@@ -149,6 +150,28 @@ describe('planning tools (#51)', () => {
 		expect(evd.data.items.map((x: { criticality: string }) => x.criticality)).toEqual(['high', 'medium']);
 		expect(listEvidence(app, e.id).every((x) => x.proposed)).toBe(true);
 		expect(getItemHistory(app, 'event', ev.data.events[0].id)[0]).toMatchObject({ authorAgent: 'Claude' });
+
+		// An item links the internal requirement it tests (#117); an unknown code is refused.
+		const rule = addInternal(app, human, e.id, { title: 'Leavers disabled within a day' });
+		const tested = await call('upsert_evidence_items', {
+			engagement_id: e.id,
+			items: [
+				{
+					event_id: ev.data.events[0].id,
+					text: 'Leaver list for 2026',
+					internal_requirements: [rule.refCode]
+				}
+			]
+		});
+		expect(tested.data.items[0]).toMatchObject({ created: false, internal_requirements: [rule.refCode] });
+		expect(
+			(
+				await call('upsert_evidence_items', {
+					engagement_id: e.id,
+					items: [{ event_id: ev.data.events[0].id, text: 'x', internal_requirements: ['INT-999'] }]
+				})
+			).text
+		).toContain('INT-999 is not an internal requirement of this engagement.');
 
 		const cov = (await call('get_coverage', { engagement_id: e.id })).data;
 		expect(cov).toMatchObject({ covered: 3, total: 3, uncovered: [] });

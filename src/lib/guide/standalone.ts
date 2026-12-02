@@ -158,7 +158,7 @@ function stepPanel(s: (typeof STEPS)[number]): string {
 	return `<article class="panel" id="step-${s.key}" data-step="${s.key}" role="tabpanel" aria-labelledby="tab-${s.key}">
 <header><span class="num">${s.number}</span><h3>${esc(s.title)}</h3><p>${esc(s.summary)}</p></header>
 <div class="cols">
-<div><h4>You do</h4><ol>${s.you.map((a) => `<li>${text(a.text)}</li>`).join('')}</ol></div>
+<div><h4>You do</h4><ol>${s.subs.map((a, i) => `<li><strong>${s.number}.${i + 1} ${esc(a.title)}.</strong> ${text(a.text)}</li>`).join('')}</ol></div>
 <div class="ai"><h4>AI can</h4><ul>${s.ai.map((l) => `<li>${text(l)}</li>`).join('')}</ul></div>
 </div>
 <dl class="facts"><dt class="label">You decide</dt><dd>${esc(s.decide)}</dd><dt class="label">Done when</dt><dd>${esc(s.done)}</dd></dl>

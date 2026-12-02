@@ -3,12 +3,12 @@
 	import { enhance } from '$app/forms';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import ExplainerVideo from '#lib/components/guide/ExplainerVideo.svelte';
-	import { GUIDE_INTRO, PREPARE, RULES, STEPS, stepByKey, stepProgress } from '#lib/guide/content.ts';
+	import { GUIDE_INTRO, PREPARE, RULES, STEPS, stepByKey } from '#lib/guide/content.ts';
 
 	let { data, form } = $props();
 	const e = $derived(data.engagement);
 	const q = $derived(e ? `?e=${e.id}` : '');
-	const progress = $derived(data.phases ? stepProgress(data.phases) : null);
+	const progress = $derived(data.path ? new Map(data.path.steps.map((x) => [x.key, x])) : null);
 	const doneCount = $derived(progress ? [...progress.values()].filter((p) => p.state === 'done').length : 0);
 	const next = $derived(
 		progress ? (STEPS.find((s) => progress.get(s.key)!.state === 'current') ?? null) : null

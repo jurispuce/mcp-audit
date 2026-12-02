@@ -1,4 +1,16 @@
-import { ADMIN, AUDITOR, expect, loginAs, sampleCopy, seed, signIn, test, unique } from '../helpers';
+import {
+	ADMIN,
+	AUDITOR,
+	expect,
+	loginAs,
+	sampleCopy,
+	seed,
+	test,
+	unique,
+	invite,
+	joinLink,
+	joinWithPassword
+} from '../helpers';
 
 /** #84: the guide, connecting an assistant, the first-time welcome and the standalone copy. */
 test.beforeEach(async ({ request }) => {
@@ -14,20 +26,10 @@ test('a new person is welcomed once: any choice dismisses it, and the guide can 
 	// Seeded people are not first-timers.
 	await page.goto('/');
 	await expect(page.getByTestId('welcome')).toHaveCount(0);
-	await page.goto('/settings/users');
-	await page.getByRole('button', { name: 'Add user' }).click();
-	await page.getByLabel('Name').fill('Gita Guide');
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Add user' }).click();
-	const temp = (await page.getByTestId('one-time-password').locator('.au-secret').textContent())!.trim();
+	const link = joinLink(await invite(page, '', 'Gita Guide', email));
 
 	const other = await browser.newPage();
-	await signIn(other, email, temp);
-	await other.getByLabel('Current password').fill(temp);
-	await other.getByLabel('New password', { exact: true }).fill('gita-own-password');
-	await other.getByLabel('Repeat new password').fill('gita-own-password');
-	await other.getByRole('button', { name: 'Change password' }).click();
-	await expect(other).toHaveURL('/');
+	await joinWithPassword(other, link, 'gita-own-password');
 
 	const welcome = other.getByTestId('welcome');
 	await expect(welcome).toContainText('Welcome to mcp-audit');
@@ -95,7 +97,10 @@ test('the guide is an overview, a video and a page per step, with the engagement
 	await expect(plan.getByRole('heading', { name: 'Plan' })).toBeVisible();
 	await expect(plan).toContainText('Step 3 of 5');
 	await expect(plan).toContainText('No AI can change the plan status.');
-	await expect(plan.getByRole('list', { name: /^Progress in / })).toBeVisible();
+	// Each substep with its number, its state in this engagement and its fact.
+	await expect(plan.getByTestId('guide-action').first()).toContainText('3.1');
+	await expect(plan.getByTestId('guide-action').first()).toContainText('Enter the planning inputs');
+	await expect(plan.getByTestId('guide-action').first()).toHaveAttribute('data-state', /done|current|todo/);
 	const stepper = page.getByTestId('guide-stepper');
 	await expect(stepper.getByRole('link')).toHaveCount(5);
 	await expect(stepper.getByRole('link', { name: /Plan/ })).toHaveAttribute('aria-current', 'step');
@@ -137,7 +142,7 @@ test('the guide is an overview, a video and a page per step, with the engagement
 	await expect(page.getByTestId('guide-prepare').getByRole('link', { name: 'Library' })).toBeVisible();
 });
 
-test('Go from a step opens its screen with the guide bar, which stays until it is closed', async ({
+test('Go from a step opens its screen; the path bar on every screen shows the substep and the next one, folded or not (#115)', async ({
 	page
 }) => {
 	await loginAs(page, ADMIN);
@@ -146,45 +151,43 @@ test('Go from a step opens its screen with the guide bar, which stays until it i
 	const actions = page.getByTestId('guide-action');
 	await expect(actions).toHaveCount(4);
 	await actions.nth(2).getByRole('link', { name: 'Go: Plan, Coverage' }).click();
-	await expect(page).toHaveURL(`/e/${e.id}/plan/coverage?guide=plan`);
+	await expect(page).toHaveURL(`/e/${e.id}/plan/coverage`);
 
-	const bar = page.getByTestId('guide-bar');
-	await expect(bar).toHaveAttribute('data-step', 'plan');
-	await expect(bar).toContainText('Guide · Step 3 of 5');
-	await expect(bar.getByTestId('guide-bar-hint')).toContainText('make sure every requirement is in an event');
-	// The next action is on another screen.
-	await bar.getByTestId('guide-bar-next').click();
-	await expect(page).toHaveURL(`/e/${e.id}/plan/document`);
-	await expect(page.getByTestId('guide-bar').getByTestId('guide-bar-hint')).toContainText(
-		'Export the audit plan'
-	);
+	const bar = page.getByTestId('path-bar');
+	await expect(bar).toHaveAttribute('data-substep', 'coverage');
+	await expect(bar).toContainText('3. Plan · 3.3 of 4');
+	await expect(page.getByTestId('path-bar-title')).toContainText('Check coverage');
+	// Next goes to the first open substep on another screen.
+	const next = page.getByTestId('path-bar-next');
+	await expect(next).toHaveText(/^Next: \d\.\d /);
+	const href = (await next.getAttribute('href'))!;
+	await next.click();
+	await expect(page).toHaveURL(href);
 
-	// It stays on the engagement's other screens, and after a reload, with what belongs there.
+	// Every screen of the engagement has it, Home excepted; a screen of several substeps shows the open one.
 	await page.goto(`/e/${e.id}/plan/events`);
-	await expect(page.getByTestId('guide-bar-hint')).toContainText('Enter the planning inputs first');
-	await page.goto(`/e/${e.id}/findings/matrix`);
-	await expect(page.getByTestId('guide-bar-hint')).toContainText("This step's work is on Plan, Events");
-	await page.reload();
-	await expect(page.getByTestId('guide-bar')).toBeVisible();
+	await expect(page.getByTestId('path-bar')).toHaveAttribute('data-substep', /inputs|draft/);
+	await page.goto(`/e/${e.id}/proposals`);
+	await expect(page.getByTestId('path-bar-title')).toContainText('Next in the path:');
+	await page.goto(`/e/${e.id}`);
+	await expect(page.getByTestId('path-bar')).toHaveCount(0);
 
-	// Back to the guide, at the step.
-	await page.getByTestId('guide-bar').getByRole('link', { name: 'Back to the guide' }).click();
+	// The bar's Guide link opens the step.
+	await page.goto(`/e/${e.id}/plan/coverage`);
+	await page.getByTestId('path-bar').getByRole('link', { name: 'Guide' }).click();
 	await expect(page).toHaveURL(`/guide/plan?e=${e.id}`);
 
-	// Another engagement has no bar: it belongs to the one it was started in.
-	const other = await sampleCopy(page.request);
-	await page.goto(`/e/${other.id}/plan/coverage`);
-	await expect(page.getByTestId('guide-bar')).toHaveCount(0);
-
-	// Another step's Go switches it; Close removes it, and it stays away.
-	await page.goto(`/guide/run?e=${e.id}`);
-	await page.getByRole('link', { name: 'Go: Run, Today' }).click();
-	await expect(page.getByTestId('guide-bar')).toHaveAttribute('data-step', 'run');
-	await page.getByTestId('guide-bar').getByRole('button', { name: 'Close the guide bar' }).click();
-	await expect(page.getByTestId('guide-bar')).toHaveCount(0);
+	// Fold keeps one slim line, here and on other screens, until Show more.
+	await page.goto(`/e/${e.id}/run/today`);
+	await page.getByTestId('path-bar-fold').click();
 	await expect(page).toHaveURL(`/e/${e.id}/run/today`);
+	await expect(page.getByTestId('path-bar-fold')).toHaveText('Show more');
+	await expect(page.getByTestId('path-bar')).toHaveClass(/au-pathbar--folded/);
 	await page.goto(`/e/${e.id}/run/inbox`);
-	await expect(page.getByTestId('guide-bar')).toHaveCount(0);
+	await expect(page.getByTestId('path-bar')).toHaveClass(/au-pathbar--folded/);
+	await expect(page.getByTestId('path-bar').getByRole('link', { name: 'Guide' })).toHaveCount(0);
+	await page.getByTestId('path-bar-fold').click();
+	await expect(page.getByTestId('path-bar')).not.toHaveClass(/au-pathbar--folded/);
 });
 
 test('the explainer video and its captions are served by the instance, to anyone', async ({

@@ -2,7 +2,12 @@ import type { FetchLike } from '#lib/ai/llm.ts';
 import type { AppDatabase } from '#lib/db/client.ts';
 import { countPasswords, removeAllPasswords } from './auth';
 import { checkMailServer, emailSettings, type EmailDeps } from './email';
-import { inviteFirstAdmin, resendFirstAdminInvitation, sendFirstAdminInvitation } from './invitations';
+import {
+	FIRST_ADMIN_INVITATION_VALID,
+	inviteFirstAdmin,
+	resendFirstAdminInvitation,
+	sendFirstAdminInvitation
+} from './invitations';
 import { operatorTokenProblem } from './operator';
 import { passkeysPossible } from './passkeys';
 import { signInMethod, signInMethodProblem } from './sign-in-method';
@@ -142,7 +147,7 @@ export async function prepareInstance(app: AppDatabase, options: StartupOptions 
 		log(
 			problem
 				? `The first admin's invitation to ${email} could not be sent: ${problem} Restart to send it again.`
-				: `Sent the first admin's invitation to ${email}. The link works once, for 7 days; a restart sends a new one until they have joined.`
+				: `Sent the first admin's invitation to ${email}. The link works once, for ${FIRST_ADMIN_INVITATION_VALID}; a restart sends a new one until they have joined.`
 		);
 	if (profile) {
 		let applied: ReturnType<typeof applyProfile>;

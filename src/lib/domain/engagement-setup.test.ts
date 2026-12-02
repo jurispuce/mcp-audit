@@ -13,6 +13,7 @@ import {
 	listScopes,
 	updateEngagement
 } from './engagements';
+import { registerTextArtifact, updateArtifact } from './artifacts';
 import { ForbiddenError, StaleWriteError, ValidationError } from './errors';
 import { getItem, getItemHistory } from './items';
 import { findRequirement, getSourceByCode, requirementDefinition } from './library';
@@ -271,34 +272,64 @@ describe('risks and criticality (#40)', () => {
 	});
 });
 
-describe('Home checklist (#36)', () => {
-	it('computes one fact per phase and the first open phase', () => {
+describe('Home audit path (#36, #115)', () => {
+	it('computes one fact per substep, documents first and risks last in Set up, and the first open substep', () => {
 		const e = newEngagement();
 		let o = engagementOverview(app, e.id);
-		expect(o.phases.map((p) => p.state)).toEqual([
-			'done',
-			'current',
-			'todo',
-			'done',
-			'todo',
-			'todo',
-			'todo',
-			'todo'
+		const sub = (k: string) => o.path.steps.flatMap((s) => s.subs).find((x) => x.key === k)!;
+		expect(o.path.steps.map((s) => s.key)).toEqual(['setup', 'rules', 'plan', 'run', 'conclude']);
+		expect(o.path.steps[0]!.subs.map((x) => `${x.number} ${x.key}`)).toEqual([
+			'1.1 details',
+			'1.2 documents',
+			'1.3 requirements',
+			'1.4 scopes',
+			'1.5 roles',
+			'1.6 risks'
 		]);
-		expect(o.phases).toHaveLength(8);
-		expect(o.current).toMatchObject({ number: 2, next: 'select requirements', href: '/setup/requirements' });
-		expect(o.phases[1]!.fact).toBe('None selected');
+		expect(sub('details')).toMatchObject({ done: true, state: 'done' });
+		expect(o.current).toMatchObject({ number: '1.2', key: 'documents', screen: '/setup/documents' });
+		expect(o.path.steps[0]!.state).toBe('current');
+		expect(o.path.steps[1]!.state).toBe('todo');
+		expect(sub('documents').fact).toBe('None yet');
+		expect(sub('requirements')).toMatchObject({ state: 'todo', fact: 'None selected' });
+
+		// A document without a kind keeps 1.2 open; setting the kind settles it.
+		const doc = registerTextArtifact(app, human, dir, e.id, { title: 'Access control policy', text: 'x' });
+		o = engagementOverview(app, e.id);
+		expect(sub('documents')).toMatchObject({ done: false, fact: '1 document · 1 without a kind' });
+		updateArtifact(app, human, doc.id, doc.version, { kind: 'policy' });
+		o = engagementOverview(app, e.id);
+		expect(sub('documents').done).toBe(true);
+		expect(o.current?.key).toBe('requirements');
 
 		selectRequirements(app, human, e.id, [nis2('b').id]);
 		addPerson(app, human, e.auditeeId, { role: 'Head of IT' });
 		o = engagementOverview(app, e.id);
-		expect(o.phases[1]).toMatchObject({ done: true, fact: '1 requirement selected' });
-		expect(o.current).toMatchObject({ number: 3, href: '/setup/risks' });
-		expect(o.phases[2]!.fact).toBe('1 role, 0 risks');
+		expect(sub('requirements')).toMatchObject({ done: true, fact: '1 requirement selected' });
+		// Single scope counts as done once requirements are selected.
+		expect(sub('scopes')).toMatchObject({ done: true, fact: 'Single scope · 1 assessment unit' });
+		expect(sub('roles')).toMatchObject({ done: true, fact: '1 role' });
+		expect(o.current).toMatchObject({ number: '1.6', key: 'risks', screen: '/setup/risks' });
 		addRisk(app, human, e.id, { title: 'x', requirement_ids: [nis2('b').id] });
 		o = engagementOverview(app, e.id);
-		// Single scope counts as done, so the next open phase is internal requirements.
-		expect(o.phases[3]).toMatchObject({ done: true, fact: 'Single scope · 1 assessment unit' });
-		expect(o.current?.number).toBe(5);
+		expect(o.path.steps[0]!.state).toBe('done');
+		expect(o.current).toMatchObject({ number: '2.1', key: 'extract' });
+		expect(o.path.doneCount).toBe(6);
+		expect(o.path.total).toBe(18);
+	});
+
+	it('names a risk register found among the documents on 1.6 before any risk is recorded', () => {
+		const e = newEngagement();
+		registerTextArtifact(app, human, dir, e.id, {
+			title: 'Riska reģistrs 2026',
+			text: 'Risk;Level',
+			kind: 'risk_register'
+		});
+		const o = engagementOverview(app, e.id);
+		const risks = o.path.steps[0]!.subs.find((x) => x.key === 'risks')!;
+		expect(risks.fact).toBe('None yet · risk register found: Riska reģistrs 2026');
+		expect(o.path.steps[0]!.subs.find((x) => x.key === 'documents')!.fact).toBe(
+			'1 document · risk register found'
+		);
 	});
 });

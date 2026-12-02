@@ -13,11 +13,13 @@ Read `references/audit-rules.md` first. This skill works through the mcp-audit c
 
 ### 1. Basics
 
-The auditor creates the engagement in the app (Engagements, Create engagement: name, auditee, dates, languages). Find it with `list_engagements`, then read `get_engagement_overview`: it shows the phases, what is done and what is next. Ask only for what is missing, in one message.
+The auditor creates the engagement in the app (Engagements, Create engagement: name, auditee, dates, languages). Find it with `list_engagements`, then read `get_engagement_overview`: it shows the audit path (five steps, each with numbered substeps), what is done, what is next, and what the documents hold (`documents_found`). Ask only for what is missing, in one message.
+
+Set-up follows the path: the auditee's documents first (1.2), then requirements (1.3), scopes (1.4), roles (1.5) and risks last (1.6). Ask the auditor to upload all the auditee's documents at the start, and have each one's kind recognised (the document analysis skill): roles, internal requirements, the SoA check and the risk register all come from them, so nothing is asked for twice.
 
 ### 2. Sources
 
-Check with `search_requirements` that the sources the auditor wants are in the library. If one is missing, import it (see the library curator skill) or ask the auditor for its text. For public law write the reference, a short title and the text; for licensed standards, codes and titles only (see the rules).
+`documents_found.references` lists the external rules the auditee's documents refer to; those with `inLibrary` null are not in the library. Check with `search_requirements` that the sources the auditor wants are in the library. If one is missing, import it (see the library curator skill) or ask the auditor for its text. For public law write the reference, a short title and the text; for licensed standards, codes and titles only (see the rules).
 
 ### 3. Select requirements
 
@@ -27,7 +29,7 @@ Propose a selection and let the auditor cut it. Selecting everything is a valid 
 
 ### 4. Scopes
 
-Ask whether the organisation works the same way everywhere.
+Ask whether the organisation works the same way everywhere. `documents_found.sites` lists the sites the documents name that are not a scope yet: offer them.
 
 - If yes: one scope named after the auditee.
 - If parts may work differently (sites, business units, subsidiaries, IT environments): several scopes. Then set each requirement to `common` (one answer for the whole organisation: governance, policy approval) or `per_scope` (practice can differ: access control at each site, physical security).
@@ -42,7 +44,7 @@ Record the roles the auditor expects to engage with, with `upsert_people`: a rol
 
 Push for this; it is what makes the audit risk-driven. In order of preference:
 
-1. the auditee's own risk register (ask the auditor to upload it on Set-up, Risks),
+1. the auditee's own risk register: look first in `documents_found.reused` for one among the documents already uploaded (kind `risk_register`, confirmed or recognised); only if there is none, ask the auditor to upload it on Set-up, Risks,
 2. a list built with the auditor from what is known about the auditee,
 3. at minimum, the auditor's own view of the three to five things most likely to be wrong.
 
@@ -82,7 +84,7 @@ An exclusion is itself audit evidence: an excluded control with a weak justifica
 
 ### 8. Hand over
 
-Read `get_engagement_overview` again and summarise its phases and the open points: documents not received, roles unknown, no risk register. Suggest the next step: document analysis if documents have arrived, otherwise the plan builder.
+Read `get_engagement_overview` again and summarise its path and the open points: documents not received or without a kind, roles unknown, no risk register. Suggest the next step: document analysis if documents have arrived, otherwise the plan builder.
 
 ## Judgement notes
 

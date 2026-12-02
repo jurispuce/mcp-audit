@@ -82,43 +82,18 @@
 		{/if}
 	</div>
 
-	<form
-		method="POST"
-		action="?/uploadRegister"
-		enctype="multipart/form-data"
-		class="au-form au-item"
-		use:enhance={() => {
-			uploading = true;
-			return after();
-		}}
-	>
-		<div class="au-field">
-			<label for="register-file">Upload the auditee’s risk register</label>
-			<input
-				id="register-file"
-				name="file"
-				type="file"
-				required
-				accept=".pdf,.xlsx,.xlsm,.csv,.tsv,.docx,.md,.markdown,.txt"
-			/>
-			<span class="au-muted"
-				>PDF, Excel (.xlsx), Word (.docx), CSV or Markdown. It is kept with the engagement’s documents; AI can
-				then propose its risks for you to accept.</span
-			>
-		</div>
-		<div class="au-row">
-			<button class="au-btn" type="submit" disabled={uploading}
-				>{uploading ? 'Uploading…' : 'Upload register'}</button
-			>
-		</div>
-	</form>
-
 	{#if data.registers.length}
+		<h3 class="au-section__title" data-testid="register-from-documents">
+			Use the risk register from the documents
+		</h3>
 		<ul class="au-list" aria-label="Risk registers">
 			{#each data.registers as d (d.id)}
 				<li>
 					<ItemCard
-						ref="Risk register{d.filename && d.filename !== d.name ? ` · ${d.filename}` : ''}"
+						ref="{d.recognised ? 'Recognised as a risk register' : 'Risk register'}{d.filename &&
+						d.filename !== d.name
+							? ` · ${d.filename}`
+							: ''}"
 						title={d.name}
 						href="?item=artifact:{d.id}"
 						badge={d.textStatus === 'extracted'
@@ -127,6 +102,13 @@
 						testid="register-{d.filename ?? d.name}"
 					>
 						{#snippet details()}
+							{#if d.recognised}
+								<p class="au-muted">
+									Its kind is not confirmed yet. <a href="/e/{data.engagement.id}/setup/documents"
+										>Confirm it on Set-up, Documents</a
+									>, or extract its risks now.
+								</p>
+							{/if}
 							{#if d.textStatus === 'extracted'}
 								<AiAction
 									action="extract_risks"
@@ -140,6 +122,73 @@
 				</li>
 			{/each}
 		</ul>
+	{/if}
+
+	{#if data.registers.length}
+		<details class="au-item" data-testid="other-register">
+			<summary>Upload a different register</summary>
+			<form
+				method="POST"
+				action="?/uploadRegister"
+				enctype="multipart/form-data"
+				class="au-form"
+				use:enhance={() => {
+					uploading = true;
+					return after();
+				}}
+			>
+				<div class="au-field">
+					<label for="register-file">Upload the auditee’s risk register</label>
+					<input
+						id="register-file"
+						name="file"
+						type="file"
+						required
+						accept=".pdf,.xlsx,.xlsm,.csv,.tsv,.docx,.md,.markdown,.txt"
+					/>
+					<span class="au-muted"
+						>PDF, Excel (.xlsx), Word (.docx), CSV or Markdown. It is kept with the engagement’s documents; AI
+						can then propose its risks for you to accept.</span
+					>
+				</div>
+				<div class="au-row">
+					<button class="au-btn" type="submit" disabled={uploading}
+						>{uploading ? 'Uploading…' : 'Upload register'}</button
+					>
+				</div>
+			</form>
+		</details>
+	{:else}
+		<form
+			method="POST"
+			action="?/uploadRegister"
+			enctype="multipart/form-data"
+			class="au-form au-item"
+			use:enhance={() => {
+				uploading = true;
+				return after();
+			}}
+		>
+			<div class="au-field">
+				<label for="register-file">Upload the auditee’s risk register</label>
+				<input
+					id="register-file"
+					name="file"
+					type="file"
+					required
+					accept=".pdf,.xlsx,.xlsm,.csv,.tsv,.docx,.md,.markdown,.txt"
+				/>
+				<span class="au-muted"
+					>PDF, Excel (.xlsx), Word (.docx), CSV or Markdown. It is kept with the engagement’s documents; AI
+					can then propose its risks for you to accept.</span
+				>
+			</div>
+			<div class="au-row">
+				<button class="au-btn" type="submit" disabled={uploading}
+					>{uploading ? 'Uploading…' : 'Upload register'}</button
+				>
+			</div>
+		</form>
 	{/if}
 
 	{#if data.risks.length === 0 && !adding && !failed('add')}

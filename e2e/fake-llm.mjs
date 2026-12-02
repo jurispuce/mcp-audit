@@ -52,6 +52,41 @@ function contextOf(messages) {
 }
 
 const SCRIPTS = {
+	// Recognise documents (#115): a kind from the file name, the rules and sites a policy names.
+	recognise_documents: [
+		({ ctx }) => [toolCall('list_artifacts', { engagement_id: ctx.engagement_id })],
+		({ ctx, results }) => {
+			const docs = (results[0]?.artifacts ?? []).filter((a) => !a.kind && !a.proposed_kind && !a.event_id);
+			const kindOf = (name) =>
+				/risk|riska|riski/i.test(name)
+					? 'risk_register'
+					: /incident/i.test(name)
+						? 'incident_register'
+						: /soa|applicability/i.test(name)
+							? 'statement_of_applicability'
+							: /screenshot|\.png$/i.test(name)
+								? 'evidence'
+								: 'policy';
+			return docs.length
+				? [
+						toolCall('recognise_documents', {
+							engagement_id: ctx.engagement_id,
+							documents: docs.map((a) => {
+								const kind = kindOf(`${a.title} ${a.filename ?? ''}`);
+								return {
+									artifact_id: a.id,
+									kind,
+									reason: 'Recognised from its name and headings.',
+									...(kind === 'policy'
+										? { references: [{ title: 'ISO/IEC 27001' }], sites: ['Riga data centre'] }
+										: {})
+								};
+							})
+						})
+					]
+				: null;
+		}
+	],
 	derive_roles: [
 		({ ctx }) => [toolCall('list_artifacts', { engagement_id: ctx.engagement_id })],
 		({ ctx, results }) => [
@@ -327,6 +362,27 @@ async function completion(body) {
 		const value = /value "([^"]+)"/.exec(messages.at(-1)?.content ?? '')?.[1] ?? '';
 		return { status: 200, json: reply(null, [toolCall('record_check', { value })]) };
 	}
+	// An image to describe (#119): fake-notools cannot see images, the others describe it.
+	const image = messages.some(
+		(m) => Array.isArray(m.content) && m.content.some((p) => p?.type === 'image_url')
+	);
+	if (image && model === 'fake-notools')
+		return {
+			status: 400,
+			json: {
+				error: {
+					message: 'This model does not support image input (image_url).',
+					type: 'invalid_request_error'
+				}
+			}
+		};
+	if (image)
+		return {
+			status: 200,
+			json: reply(
+				'A screenshot of a vulnerability scanner report.\nScanner: Nessus 10.7, scan of 2026-11-28.\nFindings: 2 high, 5 medium, 11 low.'
+			)
+		};
 	if (model === 'fake-notools') return { status: 200, json: reply('I cannot use tools.') };
 	if (model === 'fake-broken')
 		return { status: 500, json: { error: { message: 'Upstream model exploded' } } };
@@ -535,7 +591,7 @@ export function fakeLlmFetch() {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
 	const port = Number(process.env.PORT ?? 4999);
-	http
+	const server = http
 		.createServer(async (req, res) => {
 			let raw = '';
 			for await (const chunk of req) raw += chunk;
@@ -550,5 +606,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 			res.writeHead(out.status, { 'content-type': 'application/json' });
 			res.end(JSON.stringify(out.json));
 		})
-		.listen(port, () => console.log(`fake LLM gateway on http://127.0.0.1:${port}`));
+		// Keep idle connections open longer than clients do (Node's fetch drops them after 4 s), so a
+		// client never reuses one the server is closing: Node's own 5 s made a request after a slow step
+		// fail with "other side closed" (UND_ERR_SOCKET) now and then.
+		.setTimeout(0)
+		.on('connection', (socket) => socket.setKeepAlive(true));
+	server.keepAliveTimeout = 65_000;
+	server.headersTimeout = 66_000;
+	server.listen(port, () => console.log(`fake LLM gateway on http://127.0.0.1:${port}`));
 }

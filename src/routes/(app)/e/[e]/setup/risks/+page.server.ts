@@ -1,4 +1,5 @@
-import { listArtifacts, uploadArtifacts } from '#lib/domain/artifacts.ts';
+import { uploadArtifacts } from '#lib/domain/artifacts.ts';
+import { setupDocuments } from '#lib/domain/recognition.ts';
 import { listScopes } from '#lib/domain/engagements.ts';
 import { ValidationError } from '#lib/domain/errors.ts';
 import { bulkMessage, reviewProposalItems } from '#lib/domain/proposals.ts';
@@ -23,13 +24,15 @@ export const load: PageServerLoad = ({ params }) => {
 	const app = appDatabase();
 	return {
 		risks: listRisks(app, params.e),
-		registers: listArtifacts(app, params.e)
-			.filter((a) => a.kind === 'risk_register' && a.state === 'received' && !a.replacedBy)
+		// The risk register among the documents, confirmed or only recognised (#115), so it is not asked for twice.
+		registers: setupDocuments(app, params.e)
+			.filter((a) => (a.kind ?? a.proposedKind) === 'risk_register' || a.proposedKind === 'risk_register')
 			.map((a) => ({
 				id: a.id,
 				name: a.displayName,
 				filename: a.filename,
-				textStatus: a.textStatus
+				textStatus: a.textStatus,
+				recognised: a.kind !== 'risk_register'
 			})),
 		requirements: listSelected(app, params.e).map((s) => ({
 			id: s.requirementId,

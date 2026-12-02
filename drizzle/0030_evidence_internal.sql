@@ -1,0 +1,1 @@
+ALTER TABLE `evidence_item` ADD `internal_ids` text DEFAULT '[]' NOT NULL;

@@ -107,13 +107,13 @@ export function testEmail(instance: Instance, input: { name: string }): EmailCon
 
 export function invitationEmail(
 	instance: Instance,
-	input: { inviteeName: string; inviterName: string; link: string; days: number }
+	input: { inviteeName: string; inviterName: string; link: string; valid: string }
 ): EmailContent {
 	return compose(instance, tagged(instance, `${input.inviterName} invited you`), `Join ${instance.name}`, [
 		`Hello ${input.inviteeName}, ${input.inviterName} invited you to ${instance.name}, where audits are planned and run. Press Join to set up how you sign in.`,
 		{ action: { href: input.link, label: 'Join' } },
 		{
-			small: `The link works once and for ${input.days} ${input.days === 1 ? 'day' : 'days'}. If it has expired, ask ${input.inviterName} to send the invitation again.`
+			small: `The link works once and for ${input.valid}. If it has expired, ask ${input.inviterName} to send the invitation again.`
 		}
 	]);
 }

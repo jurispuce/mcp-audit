@@ -68,6 +68,32 @@
 	</p>
 </section>
 
+{#if data.sites.length}
+	<section class="au-found" aria-labelledby="sites-title" data-testid="document-sites">
+		<h3 id="sites-title">Sites the auditee's documents name</h3>
+		<ul>
+			{#each data.sites as site (site.name)}
+				<li class="au-row">
+					<span
+						><strong>{site.name}</strong> <span class="au-muted">in {site.documents.join(', ')}</span></span
+					>
+					{#if multiple}
+						<form method="POST" action="?/add" use:enhance={keep}>
+							<input type="hidden" name="name" value={site.name} />
+							<button class="au-btn au-btn--small" type="submit" aria-label="Add {site.name} as a scope"
+								>Add as a scope</button
+							>
+						</form>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+		{#if !multiple}
+			<p class="au-muted">To audit them separately, choose Multiple scopes above, then add them.</p>
+		{/if}
+	</section>
+{/if}
+
 <section class="au-section" aria-labelledby="scopes-title">
 	<h2 class="au-section__title" id="scopes-title">{multiple ? 'Scopes' : 'Scope'}</h2>
 	{#if result?.confirmRemove}

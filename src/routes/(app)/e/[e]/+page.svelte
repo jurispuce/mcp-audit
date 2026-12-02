@@ -5,6 +5,7 @@
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import LanguageSelect from '#lib/components/LanguageSelect.svelte';
 	import StaleNotice from '#lib/components/StaleNotice.svelte';
+	import AuditPath from '#lib/components/guide/AuditPath.svelte';
 	import WelcomeCard from '#lib/components/guide/WelcomeCard.svelte';
 
 	let { data, form } = $props();
@@ -50,7 +51,6 @@
 	);
 	const f = $derived(result?.fields ?? {});
 	const s = (k: string) => String(shown[k] ?? '');
-	const doneCount = $derived(o.phases.filter((p) => p.done).length);
 </script>
 
 <svelte:head><title>Home · {e.name} · {page.data.instance}</title></svelte:head>
@@ -63,37 +63,18 @@
 
 	<WelcomeCard />
 
-	<section class="au-section" aria-labelledby="phases-title">
+	<section class="au-section" aria-labelledby="path-title">
 		<div class="au-row au-between">
-			<h2 class="au-section__title" id="phases-title">Phases</h2>
-			<span class="au-muted">{doneCount} of 8 done</span>
+			<h2 class="au-section__title" id="path-title">Audit path</h2>
+			<span class="au-muted" data-testid="path-count">{o.path.doneCount} of {o.path.total} done</span>
 		</div>
-		<ol class="au-phases" data-testid="phases">
-			{#each o.phases as p (p.number)}
-				<li>
-					<a
-						class="au-phase"
-						class:au-phase--done={p.state === 'done'}
-						class:au-phase--current={p.state === 'current'}
-						href="{base}{p.href}"
-						data-state={p.state}
-						aria-current={p.state === 'current' ? 'step' : undefined}
-					>
-						<span class="au-phase__dot" aria-hidden="true">{p.state === 'done' ? '✓' : p.number}</span>
-						<span class="au-phase__name"
-							>{p.title}<span class="au-visually-hidden"
-								>, {p.state === 'done' ? 'done' : p.state === 'current' ? 'next' : 'to do'}</span
-							></span
-						>
-						<span class="au-muted au-phase__fact">{p.fact}</span>
-					</a>
-				</li>
-			{/each}
-		</ol>
+		<AuditPath path={o.path} {base} />
 		<div class="au-row">
 			{#if o.current}
-				<a class="au-btn au-btn--primary au-grow" href="{base}{o.current.href}" data-testid="continue"
-					>Continue: {o.current.next}</a
+				<a
+					class="au-btn au-btn--primary au-path__continue"
+					href="{base}{o.current.screen}"
+					data-testid="continue">Continue: {o.current.number} {o.current.title}</a
 				>
 			{/if}
 			<a class="au-btn au-btn--ghost" href="/guide?e={e.id}" data-testid="guide-link"
