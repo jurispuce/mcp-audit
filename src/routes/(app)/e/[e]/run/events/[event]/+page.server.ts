@@ -4,6 +4,11 @@ import { listArtifacts } from '#lib/domain/artifacts.ts';
 import { NotFoundError } from '#lib/domain/errors.ts';
 import {
 	addNote,
+	closeNote,
+	editNote,
+	reopenNote,
+	RESOLUTION_LABELS,
+	type NoteResolution,
 	listLinks,
 	listNotes,
 	mentionOptions,
@@ -189,6 +194,57 @@ export const actions: Actions = {
 				format
 			);
 			return { success: `${a.filename} is ready.`, exported: { id: a.id, filename: a.filename } };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	editNote: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		const values = formValues(data, ['text', 'type', 'promised_by', 'due']);
+		try {
+			editNote(
+				appDatabase(),
+				uiActor(locals),
+				params.e,
+				String(data.get('id')),
+				Number(data.get('base_version')),
+				{
+					text: values.text ?? '',
+					type: (values.type || 'note') as NoteType,
+					...(values.type === 'promise'
+						? { promisedBy: values.promised_by || null, due: values.due || null }
+						: {})
+				}
+			);
+			return { success: 'Note saved.' };
+		} catch (e) {
+			return formFailure(e, { ...values, action: 'editNote' });
+		}
+	},
+	closeNote: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		const resolution = String(data.get('resolution')) as NoteResolution;
+		try {
+			const n = closeNote(
+				appDatabase(),
+				uiActor(locals),
+				params.e,
+				String(data.get('id')),
+				resolution,
+				String(data.get('reason') ?? '')
+			);
+			return {
+				success: `${n.type === 'issue' ? 'Suspected issue' : 'Promise'} marked ${RESOLUTION_LABELS[resolution].toLowerCase()}.`
+			};
+		} catch (e) {
+			return formFailure(e, { action: 'closeNote' });
+		}
+	},
+	reopenNote: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		try {
+			reopenNote(appDatabase(), uiActor(locals), params.e, String(data.get('id')));
+			return { success: 'Note reopened.' };
 		} catch (e) {
 			return formFailure(e);
 		}

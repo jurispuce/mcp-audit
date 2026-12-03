@@ -113,6 +113,7 @@ Any record opens as an item sheet (right panel on desktop, full screen on a phon
   - `/promise` with an evidence mention sets that evidence to promised, by the mentioned role.
   - `/issue` records a suspected issue: shown on the Findings card for the mentioned requirement, never in anything shared with the auditee.
   - `/document` with an unknown name creates a document in state "mentioned".
+  - Each note has **Edit** (text, type, and for a promise who and by when; mentions follow the text) and **Remove** (#127). A suspected issue has **False positive** with a required reason, a promise **Fulfilled** and **Withdraw**; closed notes stay, marked, with **Reopen**. Notes written by AI are marked AI.
 - Files and transcripts: add an artifact; link it to an evidence item with sufficiency (supports, partial, contradicts).
 - "Process event materials" proposes links for unlinked artifacts, and (#128) the status of planned evidence the notes show was received, partly received or is missing with no document to link, citing the note. Proposed statuses show on their rows and are accepted with the links: **Accept all**, or selected together.
 - Post-event report: received, partly received, promised, missing, promises made. Suspected issues are for the auditor only.

@@ -533,3 +533,12 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 .au-reuse { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--accent); border-radius: var(--radius-lg); background: var(--surface); }
 .au-path__continue { flex: 1 1 18rem; }
 .au-clamp { display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+
+/* Event notes closed by the auditor (#127): kept, read as closed. */
+.au-note__actions { flex: none; align-items: flex-start; gap: var(--space-1); }
+.au-note__text--closed { color: var(--ink-muted); text-decoration: line-through; }
+.au-note__meta { font-size: 13px; color: var(--ink-muted); font-style: italic; }
+@media (max-width: 640px) {
+  .au-note { grid-template-columns: auto 1fr; }
+  .au-note__actions { grid-column: 2; }
+}

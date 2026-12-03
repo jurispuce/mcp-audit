@@ -48,6 +48,17 @@
 		async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) =>
 			update({ reset: false });
 	let promising = $state<string | null>(null);
+	// Notes (#127): the one being edited, its type while editing, and the one being closed.
+	let editingNote = $state<string | null>(null);
+	let editType = $state<string>('note');
+	let closingNote = $state<{ id: string; resolution: 'false_positive' | 'fulfilled' | 'withdrawn' } | null>(
+		null
+	);
+	const RESOLUTION: Record<string, string> = {
+		false_positive: 'False positive',
+		fulfilled: 'Fulfilled',
+		withdrawn: 'Withdrawn'
+	};
 	// Not needed (#121): the item whose confirmation is open, and whether it keeps a note.
 	let discarding = $state<string | null>(null);
 	let withNote = $state(false);
@@ -427,26 +438,185 @@
 			{#if data.notes.length}
 				<ol class="au-list" aria-label="Notes">
 					{#each data.notes as n (n.id)}
-						<li class="au-note" data-testid="note">
+						<li class="au-note" data-testid="note" data-closed={n.resolution ?? undefined}>
 							<span class="au-note__time">{offset(n.at)}</span>
-							<span class="au-note__body">
-								{#if n.type !== 'note'}<span
-										class="au-badge {n.type === 'issue' ? 'au-badge--danger' : 'au-badge--warn'}"
-										>{n.type === 'issue' ? 'Suspected issue' : 'Promise'}</span
-									>{/if}
-								<span>{n.text}</span>
-								{#if n.mentions.length}<span class="au-muted"
-										>{n.mentions.map((m) => m.label).join(' · ')}</span
-									>{/if}
-							</span>
-							<form method="POST" action="?/removeNote" use:enhance={keep}>
-								<input type="hidden" name="id" value={n.id} />
-								<button
-									class="au-btn au-btn--small au-btn--ghost"
-									type="submit"
-									aria-label="Remove note {n.text}">Remove</button
+							{#if editingNote === n.id}
+								<form
+									method="POST"
+									action="?/editNote"
+									class="au-stack au-note__body"
+									data-testid="edit-note"
+									use:enhance={() =>
+										async ({ update, result: r }) => {
+											await update({ reset: false });
+											if (r.type === 'success') editingNote = null;
+										}}
 								>
-							</form>
+									<input type="hidden" name="id" value={n.id} />
+									<input type="hidden" name="base_version" value={n.version} />
+									<span class="au-field"
+										><label for="en-text-{n.id}">Note text</label><textarea
+											id="en-text-{n.id}"
+											name="text"
+											rows="3"
+											required>{n.text}</textarea
+										></span
+									>
+									<span class="au-field"
+										><label for="en-type-{n.id}">Type</label><select
+											id="en-type-{n.id}"
+											name="type"
+											bind:value={editType}
+											><option value="note">Note</option><option value="promise">Promise</option><option
+												value="issue">Suspected issue</option
+											></select
+										></span
+									>
+									{#if editType === 'promise'}
+										<span class="au-row au-wrap">
+											<span class="au-field"
+												><label for="en-by-{n.id}">Promised by</label><input
+													id="en-by-{n.id}"
+													name="promised_by"
+												/></span
+											>
+											<span class="au-field"
+												><label for="en-due-{n.id}">Due</label><input
+													id="en-due-{n.id}"
+													name="due"
+													type="date"
+												/></span
+											>
+										</span>
+									{/if}
+									<span class="au-row au-wrap">
+										<button class="au-btn au-btn--small au-btn--primary" type="submit">Save note</button>
+										<button
+											class="au-btn au-btn--small au-btn--ghost"
+											type="button"
+											onclick={() => (editingNote = null)}>Cancel</button
+										>
+									</span>
+								</form>
+							{:else}
+								<span class="au-note__body">
+									<span class="au-row au-wrap">
+										{#if n.type !== 'note'}<span
+												class="au-badge {n.type === 'issue' ? 'au-badge--danger' : 'au-badge--warn'}"
+												>{n.type === 'issue' ? 'Suspected issue' : 'Promise'}</span
+											>{/if}
+										{#if n.resolution}<span class="au-badge au-badge--ok" data-testid="note-closed"
+												>{RESOLUTION[n.resolution]}</span
+											>{/if}
+										<!-- Written by AI (#127): its lines read apart from the auditor's own. -->
+										{#if n.writtenBy}<span class="au-badge au-badge--ai" title="Written by {n.writtenBy}"
+												>AI</span
+											>{/if}
+									</span>
+									<span class:au-note__text--closed={!!n.resolution}>{n.text}</span>
+									{#if n.mentions.length}<span class="au-muted"
+											>{n.mentions.map((m) => m.label).join(' · ')}</span
+										>{/if}
+									{#if n.resolution}<span class="au-note__meta"
+											>{RESOLUTION[n.resolution]}{n.resolutionReason
+												? `: ${n.resolutionReason}`
+												: ''}{n.resolvedBy ? ` · ${n.resolvedBy}` : ''}</span
+										>{/if}
+									{#if closingNote?.id === n.id}
+										{@const c = closingNote}
+										<form
+											method="POST"
+											action="?/closeNote"
+											class="au-row au-wrap"
+											data-testid="close-note"
+											use:enhance={() =>
+												async ({ update, result: r }) => {
+													await update({ reset: false });
+													if (r.type === 'success') closingNote = null;
+												}}
+										>
+											<input type="hidden" name="id" value={n.id} />
+											<input type="hidden" name="resolution" value={c.resolution} />
+											<span class="au-field"
+												><label for="cn-reason-{n.id}"
+													>{c.resolution === 'false_positive'
+														? 'Why it is a false positive'
+														: 'Reason (optional)'}</label
+												><input
+													id="cn-reason-{n.id}"
+													name="reason"
+													required={c.resolution === 'false_positive'}
+												/></span
+											>
+											<button class="au-btn au-btn--small au-btn--primary" type="submit"
+												>{c.resolution === 'false_positive'
+													? 'Mark false positive'
+													: c.resolution === 'fulfilled'
+														? 'Mark fulfilled'
+														: 'Withdraw promise'}</button
+											>
+											<button
+												class="au-btn au-btn--small au-btn--ghost"
+												type="button"
+												onclick={() => (closingNote = null)}>Cancel</button
+											>
+										</form>
+									{/if}
+								</span>
+							{/if}
+							<span class="au-row au-wrap au-note__actions">
+								{#if editingNote !== n.id}
+									<button
+										class="au-btn au-btn--small au-btn--ghost"
+										type="button"
+										aria-label="Edit note {n.text}"
+										onclick={() => {
+											editingNote = n.id;
+											editType = n.type;
+											closingNote = null;
+										}}>Edit</button
+									>
+								{/if}
+								{#if n.resolution}
+									<form method="POST" action="?/reopenNote" use:enhance={keep}>
+										<input type="hidden" name="id" value={n.id} />
+										<button
+											class="au-btn au-btn--small au-btn--ghost"
+											type="submit"
+											aria-label="Reopen note {n.text}">Reopen</button
+										>
+									</form>
+								{:else if n.type === 'issue'}
+									<button
+										class="au-btn au-btn--small au-btn--ghost"
+										type="button"
+										aria-label="Mark false positive: {n.text}"
+										onclick={() => (closingNote = { id: n.id, resolution: 'false_positive' })}
+										>False positive</button
+									>
+								{:else if n.type === 'promise'}
+									<button
+										class="au-btn au-btn--small au-btn--ghost"
+										type="button"
+										aria-label="Mark fulfilled: {n.text}"
+										onclick={() => (closingNote = { id: n.id, resolution: 'fulfilled' })}>Fulfilled</button
+									>
+									<button
+										class="au-btn au-btn--small au-btn--ghost"
+										type="button"
+										aria-label="Withdraw promise: {n.text}"
+										onclick={() => (closingNote = { id: n.id, resolution: 'withdrawn' })}>Withdraw</button
+									>
+								{/if}
+								<form method="POST" action="?/removeNote" use:enhance={keep}>
+									<input type="hidden" name="id" value={n.id} />
+									<button
+										class="au-btn au-btn--small au-btn--ghost"
+										type="submit"
+										aria-label="Remove note {n.text}">Remove</button
+									>
+								</form>
+							</span>
 						</li>
 					{/each}
 				</ol>
