@@ -170,6 +170,13 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 			ctx.event_id = getEvent(app, ctx.engagement_id!, ev).id;
 			break;
 		}
+		// The event screen describes its own images and then links them (#124); else all of them.
+		case 'describe_images': {
+			const ev = str(input.event_id);
+			if (ev) ctx.event_id = getEvent(app, ctx.engagement_id!, ev).id;
+			if (str(input.artifact_id)) ctx.artifact_id = str(input.artifact_id);
+			break;
+		}
 		case 'clarify_evidence': {
 			const id = str(input.evidence_item_id);
 			const item = id ? listEvidence(app, ctx.engagement_id!).find((x) => x.id === id) : null;

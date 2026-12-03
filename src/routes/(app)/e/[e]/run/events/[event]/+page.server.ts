@@ -3,7 +3,6 @@ import { error } from '@sveltejs/kit';
 import { listArtifacts } from '#lib/domain/artifacts.ts';
 import { NotFoundError } from '#lib/domain/errors.ts';
 import {
-	addNote,
 	closeNote,
 	editNote,
 	reopenNote,
@@ -25,6 +24,7 @@ import {
 	updateEvidence
 } from '#lib/domain/planning.ts';
 import { bulkMessage, reviewProposalItems } from '#lib/domain/proposals.ts';
+import { addNoteWithImages } from '#lib/domain/note-images.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { formFailure, formValues, uiActor } from '#lib/server/http.ts';
 import { captureAction, linkActions, pickerData } from '#lib/server/run.ts';
@@ -169,12 +169,24 @@ export const actions: Actions = {
 		let mentions = parseMentionField(data.get('mentions'));
 		// Keep only mentions whose label is still in the text.
 		mentions = mentions.filter((m) => text.includes(`@${m.label}`));
+		// Images pasted into the note (#124) are stored as evidence captured at this event.
+		const images = data.getAll('images').filter((f): f is File => f instanceof File && f.size > 0);
 		try {
-			const { effects } = addNote(appDatabase(), uiActor(locals), params.e, params.event, {
-				type: String(data.get('type') || 'note') as NoteType,
-				text,
-				mentions
-			});
+			const { effects } = await addNoteWithImages(
+				appDatabase(),
+				uiActor(locals),
+				loadConfig().filesDir,
+				params.e,
+				params.event,
+				{ type: String(data.get('type') || 'note') as NoteType, text, mentions },
+				await Promise.all(
+					images.map(async (f) => ({
+						name: f.name,
+						type: f.type,
+						bytes: new Uint8Array(await f.arrayBuffer())
+					}))
+				)
+			);
 			return {
 				success: effects.length ? `Note saved. ${effects.join('. ')}.` : 'Note saved.',
 				noteSaved: true

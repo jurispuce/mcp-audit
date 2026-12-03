@@ -4,7 +4,7 @@ import { markdownToDocx, markdownToPdf } from '#lib/reports/render.ts';
 import { fillTemplate, readTemplate } from '#lib/reports/template.ts';
 import { listArtifacts, registerGeneratedArtifact, type Artifact } from './artifacts';
 import { getEngagement, listMembers, listScopes } from './engagements';
-import { listNotes } from './execution';
+import { listLinks, listNotes } from './execution';
 import { unitCards } from './findings';
 import { evidenceLabel, getEvent, listEvents, listEvidence, testsLine } from './planning';
 import { listSelected } from './selection';
@@ -78,6 +78,10 @@ export function buildPostEventReport(
 	const ev = getEvent(app, engagementId, eventId);
 	const { words, lines, translated } = eventWords(e.reportLanguage);
 	const evidence = listEvidence(app, engagementId, { eventId }).filter((x) => !x.proposed);
+	// What was shown, by name: the documents and screenshots (#124) confirmed for each item.
+	const shown = new Map<string, string[]>();
+	for (const l of listLinks(app, engagementId, { eventId }).filter((l) => l.status === 'confirmed'))
+		shown.set(l.evidenceItemId, [...(shown.get(l.evidenceItemId) ?? []), l.artifactTitle]);
 	const who = auditors(app, engagementId);
 	const providers = ev.participants.map((p) => p.label).join(', ') || ev.participantsNote || '';
 	const next = listEvents(app, engagementId).find(
@@ -120,7 +124,8 @@ export function buildPostEventReport(
 				.map((x) => ({
 					'evidence item': evidenceLabel(x),
 					role: providers,
-					'document / record / screen shown / explanation': words.form[x.kind] ?? x.kind
+					'document / record / screen shown / explanation':
+						shown.get(x.id)?.join(', ') || (words.form[x.kind] ?? x.kind)
 				})),
 			'Still outstanding': evidence
 				.filter((x) => ['planned', 'missing', 'partial'].includes(x.status))

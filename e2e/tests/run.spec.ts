@@ -266,3 +266,29 @@ test('link a file to several planned evidence items at once, found by search, or
 		'received'
 	);
 });
+
+test('paste a screenshot into a note: shown before saving, stored as evidence of the event, shown in the note (#124)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/run/events/${e.events[0]!.id}`);
+	const note = page.getByLabel('Note', { exact: true });
+	await note.click();
+	await note.evaluate((el) => {
+		const dt = new DataTransfer();
+		const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]);
+		dt.items.add(new File([bytes], 'image.png', { type: 'image/png' }));
+		el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+	});
+	const pasted = page.getByTestId('pasted-images');
+	await expect(pasted.getByRole('img')).toHaveCount(1);
+	await expect(pasted).toContainText(/Screenshot \d{4}-\d{2}-\d{2} \d{2}\.\d{2}\.png/);
+	await note.pressSequentially('MFA settings shown on screen');
+	await note.press('Enter');
+	await expect(page.getByRole('status')).toContainText('Note saved.');
+	await expect(pasted).toHaveCount(0);
+	const saved = page.getByTestId('note').first();
+	await expect(saved).toContainText('MFA settings shown on screen');
+	await expect(saved.locator('.au-note__images img')).toHaveCount(1);
+	await expect(page.getByTestId(/^artifact-Screenshot /)).toHaveCount(1);
+});

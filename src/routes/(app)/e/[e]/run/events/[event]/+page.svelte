@@ -25,6 +25,9 @@
 		planned: ''
 	};
 	const statusLabel = $derived(new Map(data.statuses));
+	const imageIds = $derived(
+		new Set(data.artifacts.filter((a) => (a.mimeType ?? '').startsWith('image/')).map((a) => a.id))
+	);
 	const proposed = $derived(data.links.filter((l) => l.status === 'proposed'));
 	// Statuses AI proposed from the notes (#128) are reviewed with the proposed links.
 	const statusProposals = $derived(data.evidence.filter((x) => x.rewrite?.action === 'status'));
@@ -517,6 +520,16 @@
 									{#if n.mentions.length}<span class="au-muted"
 											>{n.mentions.map((m) => m.label).join(' · ')}</span
 										>{/if}
+									<!-- Images pasted into the note (#124), opening in the item sheet. -->
+									{#if n.mentions.some((m) => m.type === 'artifact' && imageIds.has(m.id))}
+										<span class="au-row au-wrap au-note__images">
+											{#each n.mentions.filter((m) => m.type === 'artifact' && imageIds.has(m.id)) as m (m.id)}
+												<a href="?item=artifact:{m.id}" data-sveltekit-reset="false" title={m.label}
+													><img src="{base}/documents/{m.id}/file" alt={m.label} loading="lazy" /></a
+												>
+											{/each}
+										</span>
+									{/if}
 									{#if n.resolution}<span class="au-note__meta"
 											>{RESOLUTION[n.resolution]}{n.resolutionReason
 												? `: ${n.resolutionReason}`

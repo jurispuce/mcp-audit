@@ -214,6 +214,28 @@ const SCRIPTS = {
 			})
 		]
 	],
+	// Describe images on an event (#124): link the first image described to the first open item.
+	describe_images: [
+		({ ctx }) => [toolCall('get_event_status', { engagement_id: ctx.engagement_id, event_id: ctx.event_id })],
+		({ ctx, results }) => {
+			const item = results[0]?.evidence?.find((x) => !x.links?.length);
+			const image = ctx.described?.[0];
+			if (!item || !image) return null;
+			return [
+				toolCall('link_evidence', {
+					engagement_id: ctx.engagement_id,
+					links: [
+						{
+							artifact_id: image,
+							evidence_item_id: item.id,
+							locator: 'whole screenshot',
+							sufficiency: 'supports'
+						}
+					]
+				})
+			];
+		}
+	],
 	process_event: [
 		({ ctx }) => [
 			toolCall('get_event_status', { engagement_id: ctx.engagement_id, event_id: ctx.event_id }),
