@@ -11,6 +11,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from './errors';
 import {
 	acceptEventProposals,
 	addEvidenceAndLink,
+	evidenceRegister,
 	acceptRewrite,
 	linkToMany,
 	markNotNeeded,
@@ -418,5 +419,47 @@ describe('linking a file to planned evidence (#126)', () => {
 		});
 		expect(listLinks(app, e.id, { artifactId: doc.id })).toHaveLength(1);
 		expect(() => addEvidenceAndLink(app, human, e.id, ev.id, doc.id, { text: ' ' })).toThrow(ValidationError);
+	});
+});
+
+describe('Run, Evidence (#132)', () => {
+	it('lists planned evidence of every event, filtered and counted, open first', async () => {
+		const later = addEvent(app, human, e.id, {
+			title: 'Walkthrough',
+			date: '2026-11-20',
+			requirement_ids: [req('b')]
+		});
+		const a = gapList();
+		const b = addEvidence(app, human, e.id, later.id, {
+			text: 'Incident log',
+			requirement_ids: [req('b')],
+			criticality: 'high'
+		});
+		const c = addEvidence(app, human, e.id, later.id, { text: 'Backup report', kind: 'technical' });
+		const doc = await upload('log.txt');
+		linkToMany(app, human, e.id, doc.id, [c.id]);
+		addEvidenceLink(app, ai, e.id, { artifactId: doc.id, evidenceItemId: a.id });
+
+		const all = evidenceRegister(app, e.id);
+		expect(all.total).toBe(3);
+		expect(all.rows.map((r) => r.item.id)).toEqual([b.id, a.id, c.id]);
+		expect(all.counts).toMatchObject({ received: 1, planned: 2 });
+		expect(all.rows.find((r) => r.item.id === c.id)!.links).toMatchObject([
+			{ title: 'log.txt', status: 'confirmed' }
+		]);
+
+		const ids = (f: Parameters<typeof evidenceRegister>[2]) =>
+			evidenceRegister(app, e.id, f).rows.map((r) => r.item.id);
+		expect(ids({ status: 'open' }).sort()).toEqual([a.id, b.id].sort());
+		expect(ids({ status: 'received' })).toEqual([c.id]);
+		expect(ids({ event: later.id }).sort()).toEqual([b.id, c.id].sort());
+		expect(ids({ requirement: req('i') })).toEqual([a.id]);
+		expect(ids({ criticality: 'high' })).toEqual([b.id]);
+		expect(ids({ kind: 'technical' })).toEqual([c.id]);
+		expect(ids({ proposals: true })).toEqual([a.id]);
+		expect(ids({ q: b.refCode.toLowerCase() })).toEqual([b.id]);
+		expect(ids({ q: 'incident' })).toEqual([b.id]);
+		expect(ids({ sort: 'ref' })).toEqual([a.id, b.id, c.id]);
+		expect(evidenceRegister(app, e.id, { status: 'open' }).counts).toMatchObject({ received: 0, planned: 2 });
 	});
 });

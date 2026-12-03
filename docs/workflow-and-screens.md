@@ -120,6 +120,11 @@ Any record opens as an item sheet (right panel on desktop, full screen on a phon
 - Post-event report: received, partly received, promised, missing, promises made. Suspected issues are for the auditor only.
 - *Prototype only:* artifacts are title and text; mentions are single words while typing; processing is simulated.
 
+### Run, Evidence
+- All planned evidence of the engagement from every event (#132), one row each: EV code, text, event, requirements, internal requirements it tests with their document and section, criticality, status (promised by and due), and the documents linked.
+- Filters (status or open, event, requirement, criticality, kind, proposal waiting, and a search by EV code, text, requirement or INT code) are kept in the address; counts by status for the filter; order open first (then criticality, event date), by event, or by EV code. On a phone the filters fold into one Filter button.
+- Status changes from the row; proposed links and proposals waiting on an item are accepted or rejected there.
+
 ### Run, Inbox
 - Artifacts not yet linked to any planned evidence, each with the same picker; the event the file was captured at comes first, and without one the new item's event is chosen.
 

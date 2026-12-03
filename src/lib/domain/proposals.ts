@@ -207,6 +207,9 @@ export function listProposals(app: AppDatabase, engagementId: string, type?: Pro
 				version: r.version
 			});
 	const events = want('event') || want('evidence') ? listEvents(app, e.id) : [];
+	// Planned evidence feeds three types and the links: read it once (this runs on every request).
+	let evidenceRows: ReturnType<typeof listEvidence> | null = null;
+	const allEvidence = () => (evidenceRows ??= listEvidence(app, e.id));
 	const eventTitle = new Map(events.map((ev) => [ev.id, ev.title]));
 	const draftedEvents = new Set(events.filter((ev) => ev.proposed).map((ev) => ev.id));
 	if (want('event'))
@@ -223,7 +226,7 @@ export function listProposals(app: AppDatabase, engagementId: string, type?: Pro
 			});
 	if (want('evidence'))
 		// Evidence drafted with a drafted event is reviewed with that event.
-		for (const x of listEvidence(app, e.id).filter((x) => x.proposed && !draftedEvents.has(x.eventId)))
+		for (const x of allEvidence().filter((x) => x.proposed && !draftedEvents.has(x.eventId)))
 			out.push({
 				type: 'evidence',
 				id: x.id,
@@ -234,7 +237,7 @@ export function listProposals(app: AppDatabase, engagementId: string, type?: Pro
 			});
 	// A proposal waiting on planned evidence (#121, #128): a rewrite, not needed, or a status from the notes.
 	if (want('evidence_change'))
-		for (const x of listEvidence(app, e.id).filter((x) => x.rewrite)) {
+		for (const x of allEvidence().filter((x) => x.rewrite)) {
 			const p = x.rewrite!;
 			out.push({
 				type: 'evidence_change',
@@ -252,8 +255,10 @@ export function listProposals(app: AppDatabase, engagementId: string, type?: Pro
 			});
 		}
 	if (want('link')) {
-		const evidence = new Map(listEvidence(app, e.id).map((x) => [x.id, x]));
-		for (const l of listLinks(app, e.id).filter((l) => l.status === 'proposed')) {
+		const evidence = new Map(allEvidence().map((x) => [x.id, x]));
+		for (const l of listLinks(app, e.id, { evidence: allEvidence() }).filter(
+			(l) => l.status === 'proposed'
+		)) {
 			const eventId = evidence.get(l.evidenceItemId)?.eventId;
 			out.push({
 				type: 'link',

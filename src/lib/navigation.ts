@@ -45,6 +45,7 @@ export const DESTINATIONS: Destination[] = [
 		tabs: [
 			{ label: 'Today', path: '/run/today' },
 			{ label: 'All events', path: '/run/events' },
+			{ label: 'Evidence', path: '/run/evidence' },
 			{ label: 'Inbox', path: '/run/inbox' }
 		]
 	},
