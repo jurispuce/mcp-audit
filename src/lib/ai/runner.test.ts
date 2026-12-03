@@ -481,4 +481,26 @@ describe('Describe images (#119)', () => {
 		expect(j.error).toContain('The model fake-tools cannot read images.');
 		expect(getArtifact(app, shot.id).description).toBeNull();
 	});
+
+	it('run for an event, it goes on to propose links from the images to its planned evidence (#124)', async () => {
+		const ev = listEvents(app, e.id).find((x) => x.evidence.total > 0)!;
+		const [r] = await uploadArtifacts(
+			app,
+			human,
+			path.join(dir, 'files'),
+			e.id,
+			[{ name: 'Screenshot 2026-12-03 10.42.png', type: 'image/png', bytes: png }],
+			{ eventId: ev.id }
+		);
+		const job = await run('describe_images', { event_id: ev.id });
+		expect(job.status).toBe('succeeded');
+		expect(getArtifact(app, r!.artifact!.id).textStatus).toBe('extracted');
+		expect(listLinks(app, e.id, { artifactId: r!.artifact!.id })).toMatchObject([
+			{ status: 'proposed', locator: 'whole screenshot' }
+		]);
+		// Run for the engagement, it only describes.
+		expect(taskText('describe_images', { engagement_id: e.id })).toBe(
+			'Describe the images of the engagement that have no description yet.'
+		);
+	});
 });

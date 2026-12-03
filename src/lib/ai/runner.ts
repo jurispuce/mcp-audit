@@ -43,8 +43,9 @@ const MAX_TOOL_RESULT = 30_000;
 
 /** The tools each action may use: reads it needs plus the proposal writes of its skill. */
 export const ACTION_TOOLS: Record<AiAction, string[]> = {
-	// Describing images is not an agent loop: each image goes to the model with the prompt (#119).
-	describe_images: [],
+	// Describing images is not an agent loop: each image goes to the model with the prompt (#119). Run for
+	// an event, the images just described are then linked to its planned evidence (#124), with these tools.
+	describe_images: ['get_event_status', 'get_artifact_text', 'link_evidence'],
 	recognise_documents: [
 		'get_engagement_overview',
 		'list_artifacts',
@@ -146,11 +147,13 @@ export const ACTION_TOOLS: Record<AiAction, string[]> = {
 export function taskText(
 	action: AiAction,
 	ctx: JobContext,
-	opts: { webSearch?: boolean; planningBrief?: string } = {}
+	opts: { webSearch?: boolean; planningBrief?: string; described?: string[] } = {}
 ): string {
 	switch (action) {
 		case 'describe_images':
-			return 'Describe the images of the engagement that have no description yet.';
+			return ctx.event_id && opts.described?.length
+				? `The images ${opts.described.join(', ')} captured at event ${ctx.event_id} were just described; their descriptions are their text. Read the event's planned evidence with get_event_status and each image's description with get_artifact_text. For each image, propose links with link_evidence to the planned evidence of this event it shows (one image can show several), with sufficiency and, as the locator, what part of the image shows it. Propose nothing for an image that shows none of them, and say so in your summary.`
+				: 'Describe the images of the engagement that have no description yet.';
 		case 'recognise_documents':
 			return ctx.artifact_id
 				? `Recognise document ${ctx.artifact_id}: read its first pages with get_artifact_text (for a spreadsheet, its sheet and column headings), then record with recognise_documents its kind, the external laws, regulations and standards it says the auditee follows (check each with search_requirements and give the library source code when it is there), and the sites or units it names.`
@@ -291,6 +294,8 @@ async function runJob(app: AppDatabase, jobId: string, signal: AbortSignal, deps
 		finishJob(app, jobId, 'cancelled', { summary: null });
 	};
 
+	// The images Describe images described for an event, which it then links (#124).
+	let described: string[] = [];
 	try {
 		// Images first (#119): described images have text the action can read.
 		if (
@@ -301,7 +306,9 @@ async function runJob(app: AppDatabase, jobId: string, signal: AbortSignal, deps
 		) {
 			const r = await describeImages(app, jobId, job, gateway, actor, deps, signal);
 			if (r === 'cancelled') return stopCancelled();
-			if (job.action === 'describe_images') {
+			// Run for an event, Describe images goes on to link what it described (#124).
+			if (job.action === 'describe_images' && job.context.event_id && r.ids.length) described = r.ids;
+			else if (job.action === 'describe_images') {
 				addJobStep(app, jobId, { kind: 'info', text: 'Finished.' });
 				finishJob(app, jobId, r.failed && !r.described ? 'failed' : 'succeeded', {
 					...(r.failed && !r.described ? { error: r.problem ?? 'No image could be described.' } : {}),
@@ -336,7 +343,7 @@ async function runJob(app: AppDatabase, jobId: string, signal: AbortSignal, deps
 			{ role: 'system', content: systemPrompt(app, job) },
 			{
 				role: 'user',
-				content: `Action: ${job.action}\nContext: ${JSON.stringify(job.context)}\n\n${taskText(job.action, job.context, { webSearch, planningBrief })}`
+				content: `Action: ${job.action}\nContext: ${JSON.stringify(described.length ? { ...job.context, described } : job.context)}\n\n${taskText(job.action, job.context, { webSearch, planningBrief, described })}`
 			}
 		];
 
@@ -455,7 +462,9 @@ async function describeImages(
 	actor: Actor,
 	deps: RunDeps,
 	signal: AbortSignal
-): Promise<'cancelled' | { described: number; failed: number; problem: string | null; summary: string }> {
+): Promise<
+	'cancelled' | { described: number; ids: string[]; failed: number; problem: string | null; summary: string }
+> {
 	const engagementId = job.engagementId!;
 	const images = imagesToDescribe(
 		app,
@@ -464,6 +473,7 @@ async function describeImages(
 	);
 	const only = job.context.artifact_id ? images.filter((a) => a.id === job.context.artifact_id) : images;
 	let described = 0;
+	const ids: string[] = [];
 	let failed = 0;
 	let problem: string | null = null;
 	const filesDir = deps.filesDir ?? loadConfig().filesDir;
@@ -493,6 +503,7 @@ async function describeImages(
 			if (!text) throw new LlmError('The model returned no description.');
 			describeImage(app, actor, engagementId, a.id, text);
 			described += 1;
+			ids.push(a.id);
 			addJobStep(app, jobId, { kind: 'tool', text: `Described ${a.displayName}`, ok: true });
 		} catch (e) {
 			if (signal.aborted || isCancelRequested(app, jobId)) return 'cancelled';
@@ -510,5 +521,5 @@ async function describeImages(
 		? `${described} of ${only.length} ${only.length === 1 ? 'image' : 'images'} described${failed ? `; ${failed} not: ${problem}` : ''}. Each description says it was written by AI; check it against the image.`
 		: 'No image without a description.';
 	if (only.length) addJobStep(app, jobId, { kind: 'info', text: summary, ok: !failed });
-	return { described, failed, problem, summary };
+	return { described, ids, failed, problem, summary };
 }

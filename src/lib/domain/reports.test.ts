@@ -73,7 +73,7 @@ describe('post-event report (#56)', () => {
 		expect(m).toContain('# Post-event report');
 		expect(m).toContain('**Event:** Access and identity interview (Interview)');
 		expect(m).toMatch(
-			/\| EV-\d+ Leaver list for 2026 with account disable dates \| Head of IT \(Ilze Kalniņa\) \| record \|/
+			/\| EV-\d+ Leaver list for 2026 with account disable dates \| Head of IT \(Ilze Kalniņa\) \| review\.csv \|/
 		);
 		expect(m).toMatch(
 			/\| EV-\d+ Access review records for the last two cycles \| Head of IT \| 2026-11-20 \|/

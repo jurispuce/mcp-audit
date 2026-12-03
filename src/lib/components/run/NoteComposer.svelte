@@ -46,6 +46,34 @@
 	};
 
 	let text = $state('');
+	// Images pasted into the note (#124), sent with it and stored as evidence captured at the event.
+	let pasted = $state<{ file: File; name: string; url: string }[]>([]);
+	const PASTE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+	function onpaste(e: ClipboardEvent) {
+		const files = [...(e.clipboardData?.files ?? [])].filter((f) => PASTE_TYPES.includes(f.type));
+		if (!files.length) return;
+		// Text pasted with an image still goes into the note as usual.
+		if (!e.clipboardData?.getData('text/plain')) e.preventDefault();
+		const now = new Date();
+		const pad = (n: number) => String(n).padStart(2, '0');
+		const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}.${pad(now.getMinutes())}`;
+		pasted = [
+			...pasted,
+			...files.map((file, i) => {
+				const n = pasted.length + i + 1;
+				const ext = file.type.split('/')[1] === 'jpeg' ? 'jpg' : file.type.split('/')[1];
+				return {
+					file,
+					name: `Screenshot ${stamp}${n > 1 ? ` (${n})` : ''}.${ext}`,
+					url: URL.createObjectURL(file)
+				};
+			})
+		];
+	}
+	function unpaste(i: number) {
+		URL.revokeObjectURL(pasted[i]!.url);
+		pasted = pasted.filter((_, j) => j !== i);
+	}
 	let type = $state<'note' | 'promise' | 'issue'>('note');
 	let mentions = $state<{ type: MentionType; id: string; label: string }[]>([]);
 	let menu = $state<
@@ -185,7 +213,7 @@
 		}
 		if (e.key === 'Enter' && !e.shiftKey && !menu) {
 			e.preventDefault();
-			if (text.trim()) form?.requestSubmit();
+			if (text.trim() || pasted.length) form?.requestSubmit();
 		}
 	}
 
@@ -197,19 +225,24 @@
 <form
 	method="POST"
 	action="?/note"
+	enctype="multipart/form-data"
 	class="au-composer"
 	bind:this={form}
-	use:enhance={() =>
-		async ({ result, update }) => {
+	use:enhance={({ formData }) => {
+		for (const p of pasted) formData.append('images', p.file, p.name);
+		return async ({ result, update }) => {
 			await update({ reset: false });
 			if (result.type === 'success') {
+				for (const p of pasted) URL.revokeObjectURL(p.url);
+				pasted = [];
 				text = '';
 				type = 'note';
 				mentions = [];
 				menu = null;
 				field?.focus();
 			}
-		}}
+		};
+	}}
 >
 	<input type="hidden" name="type" value={type} />
 	<input type="hidden" name="mentions" value={JSON.stringify(mentions)} />
@@ -237,11 +270,12 @@
 			bind:value={text}
 			{oninput}
 			{onkeydown}
+			{onpaste}
 			onclick={sync}
 			onkeyup={(e) => {
 				if (!['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(e.key)) sync();
 			}}
-			placeholder="Type / for commands, @ to mention"
+			placeholder="Type / for commands, @ to mention, or paste a screenshot"
 			role="combobox"
 			aria-expanded={!!menu && items.length > 0}
 			aria-controls={listId}
@@ -250,6 +284,22 @@
 			aria-invalid={error ? 'true' : undefined}></textarea>
 		{#if error}<span class="au-field__error">{error}</span>{/if}
 	</div>
+	{#if pasted.length}
+		<ul class="au-pasted" aria-label="Pasted images" data-testid="pasted-images">
+			{#each pasted as p, i (p.url)}
+				<li>
+					<img src={p.url} alt={p.name} />
+					<span class="au-muted">{p.name}</span>
+					<button
+						class="au-btn au-btn--small au-btn--ghost"
+						type="button"
+						aria-label="Remove {p.name}"
+						onclick={() => unpaste(i)}>Remove</button
+					>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 	{#if menu && items.length}
 		<ul
 			class="au-picker au-menu"
