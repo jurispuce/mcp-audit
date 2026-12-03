@@ -34,6 +34,7 @@
 	const statusProposals = $derived(data.evidence.filter((x) => x.rewrite?.action === 'status'));
 	const selectable = $derived([...proposed.map((l) => l.id), ...statusProposals.map((x) => `item:${x.id}`)]);
 	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+	const byId = $derived(new Map(data.evidence.map((x) => [x.id, x])));
 	const first = $derived(data.notes.length ? Date.parse(data.notes[0]!.at) : 0);
 	const offset = (at: string) => {
 		const s = Math.max(0, Math.round((Date.parse(at) - first) / 1000));
@@ -125,6 +126,67 @@
 				<button class="au-btn au-btn--small au-btn--primary" type="submit">Accept all</button>
 			</form>
 		</div>
+		<!-- What is proposed, in one place before Accept all (#140); each line jumps to its row below. -->
+		<details class="au-proposal-list" data-testid="proposal-list" open={selectable.length <= 5}>
+			<summary>Show the proposals</summary>
+			<ul class="au-list">
+				{#each proposed as l (l.id)}
+					{@const item = byId.get(l.evidenceItemId)}
+					<li class="au-row au-wrap au-between">
+						<a href="#ev-{l.evidenceItemId}">{item ? `${item.refCode} ${item.text}` : l.evidenceText}</a>
+						<span class="au-muted"
+							>{l.artifactTitle}, {where(l.locator)} · {l.sufficiency === 'supports'
+								? 'supports'
+								: l.sufficiency === 'partial'
+									? 'partly supports'
+									: 'contradicts'}</span
+						>
+						<span class="au-row">
+							<form method="POST" action="?/confirmLink" use:enhance={keep}>
+								<input type="hidden" name="id" value={l.id} /><button
+									class="au-btn au-btn--small au-btn--primary"
+									type="submit"
+									aria-label="Accept link {l.artifactTitle} to {l.evidenceText}">Accept</button
+								>
+							</form>
+							<form method="POST" action="?/removeLink" use:enhance={keep}>
+								<input type="hidden" name="id" value={l.id} />
+								<input type="hidden" name="proposed" value="true" />
+								<button
+									class="au-btn au-btn--small au-btn--ghost"
+									type="submit"
+									aria-label="Reject link {l.artifactTitle} to {l.evidenceText}">Reject</button
+								>
+							</form>
+						</span>
+					</li>
+				{/each}
+				{#each statusProposals as x (x.id)}
+					<li class="au-row au-wrap au-between">
+						<a href="#ev-{x.id}">{x.refCode} {x.text}</a>
+						<span class="au-muted">proposed {statusLabel.get(x.rewrite?.status ?? '')?.toLowerCase()}</span>
+						<span class="au-row">
+							<form method="POST" action="?/acceptRewrite" use:enhance={keep}>
+								<input type="hidden" name="id" value={x.id} />
+								<button
+									class="au-btn au-btn--small au-btn--primary"
+									type="submit"
+									aria-label="Accept the proposed status of {x.text}">Accept</button
+								>
+							</form>
+							<form method="POST" action="?/rejectRewrite" use:enhance={keep}>
+								<input type="hidden" name="id" value={x.id} />
+								<button
+									class="au-btn au-btn--small au-btn--ghost"
+									type="submit"
+									aria-label="Reject the proposed status of {x.text}">Reject</button
+								>
+							</form>
+						</span>
+					</li>
+				{/each}
+			</ul>
+		</details>
 		<SelectionBar
 			id="select-links"
 			all={selectable}
@@ -158,7 +220,7 @@
 			{/if}
 			{#snippet evidenceRow(x: (typeof data.evidence)[number])}
 				{@const links = linksOf(x.id)}
-				<li class="au-evidence" data-testid="evidence-{x.text}" data-status={x.status}>
+				<li class="au-evidence" id="ev-{x.id}" data-testid="evidence-{x.text}" data-status={x.status}>
 					<span
 						class="au-check"
 						class:au-check--on={x.status === 'received'}
