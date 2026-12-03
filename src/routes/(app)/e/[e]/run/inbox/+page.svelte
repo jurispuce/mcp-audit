@@ -29,7 +29,11 @@
 					>
 				</div>
 				<div class="au-row au-wrap">
-					{#if data.evidence.length}<ArtifactLinker artifactId={a.id} evidence={data.evidence} />{/if}
+					{#if data.picker.events.length}<ArtifactLinker
+							artifactId={a.id}
+							picker={data.picker}
+							eventId={a.eventId}
+						/>{/if}
 					{#if a.eventId}<a class="au-btn au-btn--small au-btn--ghost" href="{base}/run/events/{a.eventId}"
 							>Open event</a
 						>{/if}

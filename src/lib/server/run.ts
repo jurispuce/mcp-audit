@@ -1,14 +1,16 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { uploadArtifacts } from '#lib/domain/artifacts.ts';
 import { ValidationError } from '#lib/domain/errors.ts';
+import { addEvidenceAndLink, linkToMany } from '#lib/domain/evidence-review.ts';
 import {
 	acceptAllLinks,
-	addEvidenceLink,
 	confirmLink,
+	listLinks,
 	removeLink,
 	type Sufficiency
 } from '#lib/domain/execution.ts';
 import { bulkMessage, reviewProposalItems } from '#lib/domain/proposals.ts';
+import { listEvents, listEvidence } from '#lib/domain/planning.ts';
 import { appDatabase } from './db';
 import { loadConfig } from './config';
 import { formFailure, formValues, uiActor } from './http';
@@ -31,22 +33,48 @@ async function selectedLinks(
 
 /** Form actions for linking artifacts to planned evidence, shared by the event screen and the Inbox. */
 export const linkActions = {
+	// One artifact to several planned evidence items at once (#126).
 	link: async ({ request, locals, params }: RequestEvent) => {
 		const data = await request.formData();
-		const values = formValues(data, ['artifact', 'evidence', 'locator', 'excerpt', 'sufficiency']);
+		const values = formValues(data, ['artifact', 'locator', 'excerpt', 'sufficiency']);
+		const ids = data.getAll('evidence').map(String).filter(Boolean);
 		try {
-			if (!values.evidence)
-				throw new ValidationError('Choose the planned evidence it shows.', { evidence: 'Required' });
-			addEvidenceLink(appDatabase(), uiActor(locals), String(params.e), {
-				artifactId: values.artifact!,
-				evidenceItemId: values.evidence,
+			const r = linkToMany(appDatabase(), uiActor(locals), String(params.e), values.artifact!, ids, {
 				locator: values.locator || null,
 				excerpt: values.excerpt || null,
 				sufficiency: (values.sufficiency || 'supports') as Sufficiency
 			});
-			return { success: 'Linked. The evidence is marked received.' };
+			return {
+				success:
+					r.linked === 1
+						? 'Linked. The evidence is marked received.'
+						: `Linked to ${r.linked} planned evidence items; they are marked received.`
+			};
 		} catch (e) {
 			return formFailure(e, { ...values, action: 'link' });
+		}
+	},
+	// Nothing fits (#126): add planned evidence to the event and link the artifact to it.
+	linkNew: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		const values = formValues(data, ['artifact', 'event', 'text', 'locator', 'excerpt', 'sufficiency']);
+		try {
+			const x = addEvidenceAndLink(
+				appDatabase(),
+				uiActor(locals),
+				String(params.e),
+				values.event || String(params.event ?? ''),
+				values.artifact!,
+				{ text: values.text ?? '', requirement_ids: data.getAll('requirement').map(String) },
+				{
+					locator: values.locator || null,
+					excerpt: values.excerpt || null,
+					sufficiency: (values.sufficiency || 'supports') as Sufficiency
+				}
+			);
+			return { success: `${x.refCode} added and linked.` };
+		} catch (e) {
+			return formFailure(e, { ...values, action: 'linkNew' });
 		}
 	},
 	confirmLink: async ({ request, locals, params }: RequestEvent) => {
@@ -117,4 +145,36 @@ export async function captureAction({ request, locals, params }: RequestEvent) {
 	} catch (e) {
 		return formFailure(e);
 	}
+}
+
+/**
+ * What the evidence picker (#126) offers: every accepted planned evidence item with its event, the
+ * events with their requirements (for adding an item), and which items each artifact is linked to.
+ */
+export function pickerData(engagementId: string) {
+	const app = appDatabase();
+	const events = listEvents(app, engagementId).filter((ev) => !ev.proposed);
+	const byId = new Map(events.map((ev) => [ev.id, ev]));
+	const linked: Record<string, string[]> = {};
+	for (const l of listLinks(app, engagementId)) (linked[l.artifactId] ??= []).push(l.evidenceItemId);
+	return {
+		items: listEvidence(app, engagementId)
+			.filter((x) => !x.proposed && byId.has(x.eventId))
+			.map((x) => ({
+				id: x.id,
+				ref: x.refCode,
+				text: x.text,
+				eventId: x.eventId,
+				status: x.status,
+				requirements: x.requirementRefs,
+				internal: x.internalRefs
+			})),
+		events: events.map((ev) => ({
+			id: ev.id,
+			title: ev.title,
+			date: ev.date,
+			requirements: ev.requirements.map((r) => ({ id: r.id, ref: r.refCode }))
+		})),
+		linked
+	};
 }

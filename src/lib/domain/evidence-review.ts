@@ -1,11 +1,20 @@
 import type { AppDatabase } from '#lib/db/client.ts';
 import { NotFoundError, ValidationError } from './errors';
-import { acceptAllLinks, addNote, listLinks, type Note } from './execution';
+import {
+	acceptAllLinks,
+	addEvidenceLink,
+	addNote,
+	listLinks,
+	type Note,
+	type Sufficiency
+} from './execution';
 import { requireHuman } from './guards';
 import { resolveInternal } from './internal';
 import { resolveRequirementRef } from './library';
 import {
+	addEvidence,
 	EVIDENCE_KINDS,
+	getEvent,
 	evidenceDefinition,
 	listEvidence,
 	removeEvidence,
@@ -269,5 +278,68 @@ export function acceptEventProposals(
 		);
 		for (const x of waiting) acceptRewrite(app, actor, engagementId, x.id);
 		return { links, statuses: waiting.length };
+	})();
+}
+
+export interface LinkDetails {
+	locator?: string | null;
+	excerpt?: string | null;
+	sufficiency?: Sufficiency;
+}
+
+/**
+ * Link one artifact to several planned evidence items at once (#126): one evidence link each, with the
+ * same where, excerpt and sufficiency. Items it is already linked to are left as they are.
+ */
+export function linkToMany(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	artifactId: string,
+	evidenceItemIds: string[],
+	details: LinkDetails = {}
+): { linked: number; already: number } {
+	const ids = [...new Set(evidenceItemIds.filter(Boolean))];
+	if (!ids.length)
+		throw new ValidationError('Choose the planned evidence it shows.', { evidence: 'Required' });
+	return app.sqlite.transaction(() => {
+		const existing = new Set(listLinks(app, engagementId, { artifactId }).map((l) => l.evidenceItemId));
+		let linked = 0;
+		for (const id of ids) {
+			if (existing.has(id)) continue;
+			addEvidenceLink(app, actor, engagementId, {
+				artifactId,
+				evidenceItemId: id,
+				locator: details.locator ?? null,
+				excerpt: details.excerpt ?? null,
+				sufficiency: details.sufficiency ?? 'supports'
+			});
+			linked++;
+		}
+		return { linked, already: ids.length - linked };
+	})();
+}
+
+/**
+ * Nothing fits (#126): add planned evidence to an event and link the artifact to it, in one step. A
+ * person's link is confirmed, so the new item is received (or partly) at once.
+ */
+export function addEvidenceAndLink(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	eventId: string,
+	artifactId: string,
+	input: { text: string; requirement_ids?: string[] },
+	details: LinkDetails = {}
+): EvidenceItem {
+	getEvent(app, engagementId, eventId);
+	return app.sqlite.transaction(() => {
+		const x = addEvidence(app, actor, engagementId, eventId, {
+			text: input.text,
+			requirement_ids: input.requirement_ids ?? []
+		});
+		linkToMany(app, actor, engagementId, artifactId, [x.id], details);
+		return itemOf(app, engagementId, x.id);
 	})();
 }
