@@ -104,10 +104,10 @@ describe('engagement (#35)', () => {
 
 	it('the migration gives an existing scale an observation and an opportunity for improvement, with revisions (#145)', () => {
 		const e = newEngagement();
-		// The scale as engagements created before #145 have it.
+		// The scale as engagements created before #145 have it (revisions are append-only, so the
+		// removed values' revisions stay; the migration adds values under new ids).
 		app.sqlite.exec(
-			`DELETE FROM revision WHERE entity_type = 'finding_value' AND entity_id IN (SELECT id FROM finding_value WHERE code IN ('ofi', 'obs'));
-			 DELETE FROM finding_value WHERE code IN ('ofi', 'obs');
+			`DELETE FROM finding_value WHERE code IN ('ofi', 'obs');
 			 UPDATE finding_value SET position = position - 2 WHERE code IN ('minor', 'major');`
 		);
 		const minor = findingScaleOf(app, e.id).find((v) => v.code === 'minor')!;
