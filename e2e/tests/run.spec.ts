@@ -197,3 +197,38 @@ test('planned evidence has an EV code to mention in notes; on a wide screen the 
 	await expect(page.getByTestId('note').first()).toContainText(code);
 	await expect(page.getByTestId('note').first().locator('.au-muted')).toHaveText(code);
 });
+
+test('notes: edit text and type, mark a suspected issue false positive with a reason, reopen it (#127)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/run/events/${e.events[0]!.id}`);
+	const note = page.getByLabel('Note', { exact: true });
+	await note.click();
+	await note.pressSequentially('/issue');
+	await page.keyboard.press('Enter');
+	await note.pressSequentially('No review of admin accounts');
+	await note.press('Enter');
+	const row = page.getByTestId('note').first();
+	await expect(row).toContainText('Suspected issue');
+
+	await row.getByRole('button', { name: 'Mark false positive: No review of admin accounts' }).click();
+	await page.getByTestId('close-note').getByRole('button', { name: 'Mark false positive' }).click();
+	// The reason is required.
+	await expect(page.getByTestId('close-note')).toBeVisible();
+	await page.getByLabel('Why it is a false positive').fill('Admins reviewed quarterly, record seen');
+	await page.getByTestId('close-note').getByRole('button', { name: 'Mark false positive' }).click();
+	await expect(row.getByTestId('note-closed')).toHaveText('False positive');
+	await expect(row).toContainText('Admins reviewed quarterly, record seen');
+
+	await row.getByRole('button', { name: 'Reopen note No review of admin accounts' }).click();
+	await expect(row.getByTestId('note-closed')).toHaveCount(0);
+
+	await row.getByRole('button', { name: 'Edit note No review of admin accounts' }).click();
+	const edit = page.getByTestId('edit-note');
+	await edit.getByLabel('Note text').fill('Admin accounts reviewed quarterly');
+	await edit.getByLabel('Type').selectOption('note');
+	await edit.getByRole('button', { name: 'Save note' }).click();
+	await expect(row).toContainText('Admin accounts reviewed quarterly');
+	await expect(row).not.toContainText('Suspected issue');
+});

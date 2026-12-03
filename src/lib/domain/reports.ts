@@ -88,8 +88,9 @@ export function buildPostEventReport(
 			(!ev.date || x.date > ev.date) &&
 			x.participantIds.some((p) => ev.participantIds.includes(p))
 	);
+	// A withdrawn promise (#127) is not a follow-up.
 	const promiseNotes = listNotes(app, engagementId, { eventId, type: 'promise' }).filter(
-		(n) => !n.mentions.some((m) => m.type === 'evidence_item')
+		(n) => n.resolution !== 'withdrawn' && !n.mentions.some((m) => m.type === 'evidence_item')
 	);
 	const promised = evidence.filter((x) => x.status === 'promised');
 	const markdown = fillTemplate(readTemplate('audit-event-debrief', 'post-event-report-template.md'), {

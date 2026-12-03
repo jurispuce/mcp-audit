@@ -1,7 +1,7 @@
 import type { AppDatabase } from '#lib/db/client.ts';
 import { engagementGuard, findingScaleOf, getEngagement, type FindingValue } from './engagements';
 import { ForbiddenError, NotFoundError, ValidationError } from './errors';
-import { listLinks, suspectedIssueIndex, type Note } from './execution';
+import { issueIndexes, listLinks, type Note } from './execution';
 import { requireHuman } from './guards';
 import { listInternal } from './internal';
 import { listEvidence, type EvidenceItem } from './planning';
@@ -170,6 +170,8 @@ export interface UnitCard {
 	};
 	internalRules: { id: string; refCode: string; title: string; coverage: string | null }[];
 	suspectedIssues: Pick<Note, 'id' | 'text' | 'at'>[];
+	/** Suspected issues a person closed as false positives (#127), with the reason. */
+	dismissedIssues: Pick<Note, 'id' | 'text' | 'resolutionReason' | 'resolvedBy'>[];
 	finding: Finding | null;
 }
 
@@ -229,11 +231,17 @@ function cardBuilder(app: AppDatabase, engagementId: string): (u: AssessmentUnit
 	const e = getEngagement(app, engagementId);
 	const selected = new Map(listSelected(app, e.id).map((s) => [s.requirementId, s]));
 	const crit = criticalityOf(app, e.id);
-	const evidence = listEvidence(app, e.id).filter((x) => !x.proposed);
+	// Each list is read once and shared with the issue index (#77): listInternal alone is the slowest read.
+	const allEvidence = listEvidence(app, e.id);
+	const allInternal = listInternal(app, e.id);
+	const evidence = allEvidence.filter((x) => !x.proposed);
 	const links = listLinks(app, e.id);
-	const internal = listInternal(app, e.id).filter((r) => r.status === 'confirmed');
+	const internal = allInternal.filter((r) => r.status === 'confirmed');
 	const findings = new Map(listFindings(app, e.id).map((f) => [f.unitId, f]));
-	const issuesOf = suspectedIssueIndex(app, e.id);
+	const { open: issuesOf, falsePositives: dismissedOf } = issueIndexes(app, e.id, {
+		evidence: allEvidence,
+		internal: allInternal
+	});
 	return (u) => {
 		const s = selected.get(u.requirementId)!;
 		const items = evidence.filter(
@@ -291,6 +299,12 @@ function cardBuilder(app: AppDatabase, engagementId: string): (u: AssessmentUnit
 				id: n.id,
 				text: n.text,
 				at: n.at
+			})),
+			dismissedIssues: dismissedOf(u.requirementId).map((n) => ({
+				id: n.id,
+				text: n.text,
+				resolutionReason: n.resolutionReason,
+				resolvedBy: n.resolvedBy
 			})),
 			finding: findings.get(u.id) ?? null
 		};

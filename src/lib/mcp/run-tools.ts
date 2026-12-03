@@ -164,7 +164,10 @@ export function registerRunTools(
 						type: n.type,
 						text: n.text,
 						at: n.at.toISOString(),
-						mentions: n.mentions
+						mentions: n.mentions,
+						// Closed by the auditor (#127): a false positive is not an open issue.
+						closed_as: n.resolution,
+						reason: n.resolutionReason
 					}))
 				};
 			})

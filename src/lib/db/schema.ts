@@ -589,7 +589,14 @@ export const note = sqliteTable(
 			.notNull()
 			.default([]),
 		/** When the note was taken (ms); offsets on the event screen count from the event's first note. */
-		at: integer('at').notNull()
+		at: integer('at').notNull(),
+		/**
+		 * How a person closed it (#127): a suspected issue as false_positive, a promise as fulfilled or
+		 * withdrawn. Empty while open. The reason and who decided stay with it.
+		 */
+		resolution: text('resolution', { enum: ['false_positive', 'fulfilled', 'withdrawn'] }),
+		resolutionReason: text('resolution_reason'),
+		resolvedBy: text('resolved_by')
 	},
 	(t) => [index('note_event').on(t.eventId), index('note_engagement').on(t.engagementId)]
 );

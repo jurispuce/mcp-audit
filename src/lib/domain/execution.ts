@@ -3,7 +3,7 @@ import { addMentionedDocument, listArtifacts, type Artifact } from './artifacts'
 import { engagementGuard, getEngagement } from './engagements';
 import { NotFoundError, ValidationError } from './errors';
 import { requireHuman } from './guards';
-import { internalRefs, listInternal, whereWritten } from './internal';
+import { internalRefs, listInternal, whereWritten, type InternalRequirement } from './internal';
 import { listPeople } from './people';
 import {
 	evidenceDefinition,
@@ -36,6 +36,14 @@ import {
 
 export const NOTE_TYPES = ['note', 'promise', 'issue'] as const;
 export type NoteType = (typeof NOTE_TYPES)[number];
+/** How a person closed a note (#127). */
+export const NOTE_RESOLUTIONS = ['false_positive', 'fulfilled', 'withdrawn'] as const;
+export type NoteResolution = (typeof NOTE_RESOLUTIONS)[number];
+export const RESOLUTION_LABELS: Record<NoteResolution, string> = {
+	false_positive: 'False positive',
+	fulfilled: 'Fulfilled',
+	withdrawn: 'Withdrawn'
+};
 export const MENTION_TYPES = [
 	'requirement',
 	'internal_requirement',
@@ -77,12 +85,33 @@ function parseMentions(v: unknown): Mention[] {
 export const noteDefinition: EntityDefinition = registerEntity({
 	type: 'note',
 	table: 'note',
-	columns: ['engagement_id', 'event_id', 'type', 'text', 'mentions', 'at'],
-	detailColumns: ['type', 'text'],
-	fieldLabels: { type: 'Type', text: 'Note', mentions: 'Mentions', at: 'Taken at' },
+	columns: [
+		'engagement_id',
+		'event_id',
+		'type',
+		'text',
+		'mentions',
+		'at',
+		'resolution',
+		'resolution_reason',
+		'resolved_by'
+	],
+	detailColumns: ['type', 'text', 'resolution', 'resolution_reason'],
+	fieldLabels: {
+		type: 'Type',
+		text: 'Note',
+		mentions: 'Mentions',
+		at: 'Taken at',
+		resolution: 'Closed as',
+		resolution_reason: 'Reason',
+		resolved_by: 'Closed by'
+	},
+	// Closing a note (#127) is a person's decision; AI only adds notes.
+	humanOnly: ['resolution', 'resolution_reason', 'resolved_by'],
 	formatValue(column, value) {
 		if (column === 'type')
 			return value === 'promise' ? 'Promise' : value === 'issue' ? 'Suspected issue' : 'Note';
+		if (column === 'resolution') return value ? (RESOLUTION_LABELS[value as NoteResolution] ?? '') : 'Open';
 		if (column === 'mentions')
 			return parseMentions(value)
 				.map((m) => m.label)
@@ -111,10 +140,25 @@ export const noteDefinition: EntityDefinition = registerEntity({
 			out.text = t;
 		}
 		if ('mentions' in input || !existing) out.mentions = JSON.stringify(parseMentions(input.mentions));
+		if ('resolution' in input) {
+			const r = str(input.resolution) || null;
+			if (r && !(NOTE_RESOLUTIONS as readonly string[]).includes(r))
+				throw new ValidationError('A note is closed as false positive, fulfilled or withdrawn.');
+			out.resolution = r;
+		}
+		if ('resolution_reason' in input) out.resolution_reason = str(input.resolution_reason) || null;
+		if ('resolved_by' in input) out.resolved_by = str(input.resolved_by) || null;
 		return out;
 	},
 	afterWrite(app, _actor, row) {
 		if (Number(row.deleted) === 1) return;
+		const closedAs = row.resolution as NoteResolution | null;
+		if (closedAs && !(closedAs === 'false_positive' ? row.type === 'issue' : row.type === 'promise'))
+			throw new ValidationError(
+				closedAs === 'false_positive'
+					? 'Only a suspected issue can be a false positive.'
+					: 'Only a promise is fulfilled or withdrawn.'
+			);
 		const ev = readRow(app, eventDefinition, String(row.event_id));
 		if (!ev || ev.engagement_id !== row.engagement_id)
 			throw new ValidationError('Choose an event of this engagement.');
@@ -342,6 +386,12 @@ export interface Note {
 	mentions: Mention[];
 	at: Date;
 	version: number;
+	/** Closed by a person (#127): how, why and by whom. Null while open. */
+	resolution: NoteResolution | null;
+	resolutionReason: string | null;
+	resolvedBy: string | null;
+	/** The AI that wrote it ("<model>"), or null when a person did. */
+	writtenBy: string | null;
 }
 
 const toNote = (r: Row): Note => ({
@@ -351,27 +401,37 @@ const toNote = (r: Row): Note => ({
 	text: String(r.text),
 	mentions: parseMentions(r.mentions),
 	at: new Date(Number(r.at)),
-	version: Number(r.current_version)
+	version: Number(r.current_version),
+	resolution: (r.resolution as NoteResolution | null) ?? null,
+	resolutionReason: (r.resolution_reason as string | null) ?? null,
+	resolvedBy: (r.resolver_name as string | null) ?? null,
+	writtenBy: (r.written_by as string | null) ?? null
 });
+
+/** A note with who wrote it first and who closed it, for toNote. */
+const NOTE_SELECT = `SELECT n.*,
+	  (SELECT author_agent FROM revision v WHERE v.entity_type = 'note' AND v.entity_id = n.id AND v.version = 1) AS written_by,
+	  (SELECT name FROM user u WHERE u.id = n.resolved_by) AS resolver_name
+	FROM note n`;
 
 export function listNotes(
 	app: AppDatabase,
 	engagementId: string,
 	options: { eventId?: string; type?: NoteType } = {}
 ): Note[] {
-	const where = ['engagement_id = ?', 'deleted = 0'];
+	const where = ['n.engagement_id = ?', 'n.deleted = 0'];
 	const args: unknown[] = [engagementId];
 	if (options.eventId) {
-		where.push('event_id = ?');
+		where.push('n.event_id = ?');
 		args.push(options.eventId);
 	}
 	if (options.type) {
-		where.push('type = ?');
+		where.push('n.type = ?');
 		args.push(options.type);
 	}
 	return (
 		app.sqlite
-			.prepare(`SELECT * FROM note WHERE ${where.join(' AND ')} ORDER BY at, created_at`)
+			.prepare(`${NOTE_SELECT} WHERE ${where.join(' AND ')} ORDER BY n.at, n.created_at`)
 			.all(...args) as Row[]
 	).map(toNote);
 }
@@ -463,7 +523,7 @@ export function addNote(
 				effects.push(`${item.text} set to promised${person ? ` by ${person.role}` : ''}`);
 			}
 		}
-		return { note: toNote(readRow(app, noteDefinition, String(row.id))!), effects };
+		return { note: getNote(app, String(row.id)), effects };
 	})();
 }
 
@@ -479,7 +539,162 @@ export function updateNote(
 	if (!row || Number(row.deleted) === 1 || row.engagement_id !== engagementId)
 		throw new NotFoundError('Note not found');
 	updateEntity(app, actor, noteDefinition, id, baseVersion, { ...input });
-	return toNote(readRow(app, noteDefinition, id)!);
+	return getNote(app, id);
+}
+
+function getNote(app: AppDatabase, id: string): Note {
+	return toNote(app.sqlite.prepare(`${NOTE_SELECT} WHERE n.id = ?`).get(id) as Row);
+}
+
+function noteOf(app: AppDatabase, engagementId: string, id: string): Note & { engagementId: string } {
+	const row = readRow(app, noteDefinition, id);
+	if (!row || Number(row.deleted) === 1 || row.engagement_id !== engagementId)
+		throw new NotFoundError('Note not found');
+	return { ...getNote(app, id), engagementId };
+}
+
+/** Mentions for an edited text: those still named in it, plus the EV and INT codes written in it. */
+function mentionsFor(app: AppDatabase, engagementId: string, before: Mention[], text: string): Mention[] {
+	const kept = before.filter((m) => text.includes(m.label));
+	const add = (m: Mention) => {
+		if (!kept.some((k) => k.type === m.type && k.id === m.id)) kept.push(m);
+	};
+	const codes = (re: RegExp) => [...new Set([...text.matchAll(re)].map((c) => c[0].toUpperCase()))];
+	const ev = codes(/\bEV-\d+\b/gi);
+	if (ev.length)
+		for (const x of listEvidence(app, engagementId))
+			if (ev.includes(x.refCode.toUpperCase())) add({ type: 'evidence_item', id: x.id, label: x.refCode });
+	const ints = codes(/\bINT-\d+\b/gi);
+	if (ints.length)
+		for (const [id, r] of internalRefs(app, engagementId))
+			if (ints.includes(r.refCode.toUpperCase())) add({ type: 'internal_requirement', id, label: r.refCode });
+	return kept;
+}
+
+export interface NoteEdit {
+	text: string;
+	type: NoteType;
+	/** For a promise: who promised and by when, applied to the planned evidence it mentions. */
+	promisedBy?: string | null;
+	due?: string | null;
+}
+
+/**
+ * Edit a note's text and type (#127), a new version with the history kept. Mentions follow the text.
+ * A promise's who and by when go to the planned evidence it mentions, as when it was written.
+ */
+export function editNote(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	id: string,
+	baseVersion: number,
+	input: NoteEdit
+): Note {
+	requireHuman(actor, 'Editing a note');
+	const n = noteOf(app, engagementId, id);
+	if (input.due && !/^\d{4}-\d{2}-\d{2}$/.test(input.due))
+		throw new ValidationError('Use a date such as 2026-11-20.', { due: 'Not a date' });
+	return app.sqlite.transaction(() => {
+		const mentions = mentionsFor(app, engagementId, n.mentions, str(input.text));
+		updateEntity(
+			app,
+			actor,
+			noteDefinition,
+			id,
+			baseVersion,
+			{
+				text: input.text,
+				type: input.type,
+				mentions,
+				// A note that changes type is no longer closed as the old type was.
+				...(input.type !== n.type ? { resolution: null, resolution_reason: null, resolved_by: null } : {})
+			},
+			'Note edited'
+		);
+		if (input.type === 'promise' && (input.promisedBy !== undefined || input.due !== undefined))
+			for (const m of mentions.filter((x) => x.type === 'evidence_item')) {
+				const item = listEvidence(app, engagementId).find((x) => x.id === m.id);
+				if (!item || item.status === 'received') continue;
+				updateEntity(
+					app,
+					actor,
+					evidenceDefinition,
+					item.id,
+					item.version,
+					{
+						status: 'promised',
+						promised_by: input.promisedBy ?? item.promisedBy,
+						promised_due: input.due ?? item.promisedDue
+					},
+					'Promise edited in a note'
+				);
+			}
+		return getNote(app, id);
+	})();
+}
+
+/**
+ * Close a note (#127): a suspected issue as a false positive (a reason is required), a promise as
+ * fulfilled or withdrawn. It stays in the notes. Withdrawing a promise sets planned evidence it had set
+ * to promised back to planned. People only.
+ */
+export function closeNote(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	id: string,
+	resolution: NoteResolution,
+	reason?: string | null
+): Note {
+	requireHuman(actor, 'Closing a note');
+	const n = noteOf(app, engagementId, id);
+	const why = str(reason);
+	if (resolution === 'false_positive' && !why)
+		throw new ValidationError('Say why it is a false positive.', { reason: 'Required' });
+	return app.sqlite.transaction(() => {
+		updateEntity(
+			app,
+			actor,
+			noteDefinition,
+			id,
+			n.version,
+			{ resolution, resolution_reason: why || null, resolved_by: actor.userId },
+			`${RESOLUTION_LABELS[resolution]}${why ? `: ${why}` : ''}`
+		);
+		if (resolution === 'withdrawn')
+			for (const m of n.mentions.filter((x) => x.type === 'evidence_item')) {
+				const item = listEvidence(app, engagementId).find((x) => x.id === m.id);
+				if (item?.status !== 'promised') continue;
+				updateEntity(
+					app,
+					actor,
+					evidenceDefinition,
+					item.id,
+					item.version,
+					{ status: 'planned', promised_by: null, promised_due: null },
+					'Promise withdrawn'
+				);
+			}
+		return getNote(app, id);
+	})();
+}
+
+/** Open a closed note again. */
+export function reopenNote(app: AppDatabase, actor: Actor, engagementId: string, id: string): Note {
+	requireHuman(actor, 'Reopening a note');
+	const n = noteOf(app, engagementId, id);
+	if (!n.resolution) throw new ValidationError('This note is open.');
+	updateEntity(
+		app,
+		actor,
+		noteDefinition,
+		id,
+		n.version,
+		{ resolution: null, resolution_reason: null, resolved_by: null },
+		'Reopened'
+	);
+	return getNote(app, id);
 }
 
 export function removeNote(app: AppDatabase, actor: Actor, engagementId: string, id: string): void {
@@ -503,13 +718,31 @@ export function suspectedIssueIndex(
 	app: AppDatabase,
 	engagementId: string
 ): (requirementId: string) => Note[] {
-	const notes = listNotes(app, engagementId, { type: 'issue' });
-	if (notes.length === 0) return () => [];
-	const evidenceReqs = new Map(listEvidence(app, engagementId).map((x) => [x.id, x.requirementIds]));
-	const internalReqs = new Map(
-		listInternal(app, engagementId).map((r) => [r.id, r.implements.map((l) => l.other.id)])
+	return issueIndexes(app, engagementId).open;
+}
+
+/**
+ * Suspected issues per requirement, open and closed as false positives (#127), from one read: a false
+ * positive no longer counts, and the Findings card lists it apart.
+ */
+export function issueIndexes(
+	app: AppDatabase,
+	engagementId: string,
+	/** The engagement's planned evidence and internal requirements, when the caller has read them already. */
+	read: { evidence?: EvidenceItem[]; internal?: InternalRequirement[] } = {}
+): { open: (requirementId: string) => Note[]; falsePositives: (requirementId: string) => Note[] } {
+	const notes = listNotes(app, engagementId, { type: 'issue' }).filter(
+		(n) => !n.resolution || n.resolution === 'false_positive'
 	);
-	const byRequirement = new Map<string, Note[]>();
+	if (notes.length === 0) return { open: () => [], falsePositives: () => [] };
+	const evidenceReqs = new Map(
+		(read.evidence ?? listEvidence(app, engagementId)).map((x) => [x.id, x.requirementIds])
+	);
+	const internalReqs = new Map(
+		(read.internal ?? listInternal(app, engagementId)).map((r) => [r.id, r.implements.map((l) => l.other.id)])
+	);
+	const open = new Map<string, Note[]>();
+	const closed = new Map<string, Note[]>();
 	for (const n of notes) {
 		const reqs = new Set<string>();
 		for (const m of n.mentions) {
@@ -517,9 +750,13 @@ export function suspectedIssueIndex(
 			else if (m.type === 'evidence_item') for (const r of evidenceReqs.get(m.id) ?? []) reqs.add(r);
 			else if (m.type === 'internal_requirement') for (const r of internalReqs.get(m.id) ?? []) reqs.add(r);
 		}
-		for (const r of reqs) byRequirement.set(r, [...(byRequirement.get(r) ?? []), n]);
+		const into = n.resolution ? closed : open;
+		for (const r of reqs) into.set(r, [...(into.get(r) ?? []), n]);
 	}
-	return (requirementId) => byRequirement.get(requirementId) ?? [];
+	return {
+		open: (requirementId) => open.get(requirementId) ?? [],
+		falsePositives: (requirementId) => closed.get(requirementId) ?? []
+	};
 }
 
 export function suspectedIssues(app: AppDatabase, engagementId: string, requirementId: string): Note[] {

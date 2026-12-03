@@ -36,6 +36,12 @@
 		};
 		internalRules: { id: string; refCode: string; title: string; coverage: string | null }[];
 		suspectedIssues: { id: string; text: string }[];
+		dismissedIssues?: {
+			id: string;
+			text: string;
+			resolutionReason: string | null;
+			resolvedBy: string | null;
+		}[];
 		finding: null | {
 			id: string;
 			value: ScaleValue | null;
@@ -168,6 +174,19 @@
 				{#each card.suspectedIssues as n (n.id)}<li>{n.text}</li>{/each}
 			</ul>
 		</div>
+	{/if}
+	{#if card.dismissedIssues?.length}
+		<details class="au-muted" data-testid="dismissed-issues">
+			<summary>
+				{card.dismissedIssues.length} suspected {card.dismissedIssues.length === 1 ? 'issue' : 'issues'} dismissed
+				as false positive
+			</summary>
+			<ul>
+				{#each card.dismissedIssues as n (n.id)}<li>
+						{n.text} <em>False positive{n.resolvedBy ? ` (${n.resolvedBy})` : ''}: {n.resolutionReason}</em>
+					</li>{/each}
+			</ul>
+		</details>
 	{/if}
 
 	{#if f?.status === 'approved'}
