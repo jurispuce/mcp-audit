@@ -225,6 +225,7 @@
 <form
 	method="POST"
 	action="?/note"
+	enctype="multipart/form-data"
 	class="au-composer"
 	bind:this={form}
 	use:enhance={({ formData }) => {
