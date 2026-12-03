@@ -730,10 +730,7 @@
 						</div>
 					{/each}
 					{#if a.state === 'received' && data.evidence.length}
-						<ArtifactLinker
-							artifactId={a.id}
-							evidence={data.evidence.map((x) => ({ id: x.id, text: x.text }))}
-						/>
+						<ArtifactLinker artifactId={a.id} picker={data.picker} eventId={ev.id} />
 					{/if}
 				</li>
 			{:else}

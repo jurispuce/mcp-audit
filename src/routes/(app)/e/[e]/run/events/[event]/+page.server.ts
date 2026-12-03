@@ -27,7 +27,7 @@ import {
 import { bulkMessage, reviewProposalItems } from '#lib/domain/proposals.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { formFailure, formValues, uiActor } from '#lib/server/http.ts';
-import { captureAction, linkActions } from '#lib/server/run.ts';
+import { captureAction, linkActions, pickerData } from '#lib/server/run.ts';
 import {
 	acceptEventProposals,
 	acceptRewrite,
@@ -63,6 +63,7 @@ export const load: PageServerLoad = ({ params }) => {
 			images: describableImages(app, params.e, { eventId: event.id }).length,
 			links: listLinks(app, params.e, { eventId: event.id }),
 			notNeeded: notNeededPreviews(app, params.e, event.id),
+			picker: pickerData(params.e),
 			mentions: mentionOptions(app, params.e, event.id),
 			statuses: EVIDENCE_STATUSES.map((s) => [s, STATUS_LABELS[s]] as [string, string]),
 			report: (() => {

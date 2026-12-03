@@ -114,13 +114,13 @@ Any record opens as an item sheet (right panel on desktop, full screen on a phon
   - `/issue` records a suspected issue: shown on the Findings card for the mentioned requirement, never in anything shared with the auditee.
   - `/document` with an unknown name creates a document in state "mentioned".
   - Each note has **Edit** (text, type, and for a promise who and by when; mentions follow the text) and **Remove** (#127). A suspected issue has **False positive** with a required reason, a promise **Fulfilled** and **Withdraw**; closed notes stay, marked, with **Reopen**. Notes written by AI are marked AI.
-- Files and transcripts: add an artifact; link it to an evidence item with sufficiency (supports, partial, contradicts).
+- Files and transcripts: add an artifact; **Link to evidence** (#126) opens a picker: search by EV code, text, requirement or INT code; this event's planned evidence first (open items first), other events below by date; tick several items to link the file to all of them with one where, excerpt and sufficiency (supports, partial, contradicts); items already linked are shown as linked. When none fits, **Add planned evidence and link** adds an item on the event (with the event's requirements to choose) and links the file, so it is received at once. On a phone the picker is a full-height sheet.
 - "Process event materials" proposes links for unlinked artifacts, and (#128) the status of planned evidence the notes show was received, partly received or is missing with no document to link, citing the note. Proposed statuses show on their rows and are accepted with the links: **Accept all**, or selected together.
 - Post-event report: received, partly received, promised, missing, promises made. Suspected issues are for the auditor only.
 - *Prototype only:* artifacts are title and text; mentions are single words while typing; processing is simulated.
 
 ### Run, Inbox
-- Artifacts not yet linked to any planned evidence.
+- Artifacts not yet linked to any planned evidence, each with the same picker; the event the file was captured at comes first, and without one the new item's event is chosen.
 
 ### Findings
 - Tabs: All, To approve, Conclusions.

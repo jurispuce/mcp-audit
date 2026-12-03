@@ -10,7 +10,9 @@ import { createEngagement, type Engagement } from './engagements';
 import { ForbiddenError, NotFoundError, ValidationError } from './errors';
 import {
 	acceptEventProposals,
+	addEvidenceAndLink,
 	acceptRewrite,
+	linkToMany,
 	markNotNeeded,
 	notNeededPreviews,
 	proposeRewrite,
@@ -377,5 +379,44 @@ describe('statuses from the notes (#128)', () => {
 		expect(() =>
 			proposeRewrite(app, ai, e.id, a.id, { action: 'status', status: 'missing', explanation: 'Not shown' })
 		).toThrow(/already missing/);
+	});
+});
+
+describe('linking a file to planned evidence (#126)', () => {
+	it('links one artifact to several items at once, leaving those already linked', async () => {
+		const a = gapList();
+		const b = addEvidence(app, human, e.id, ev.id, { text: 'Incident log', requirement_ids: [req('b')] });
+		const doc = await upload('screen.txt');
+		expect(linkToMany(app, human, e.id, doc.id, [a.id], { sufficiency: 'partial' })).toEqual({
+			linked: 1,
+			already: 0
+		});
+		expect(linkToMany(app, human, e.id, doc.id, [a.id, b.id], { locator: 'top half' })).toEqual({
+			linked: 1,
+			already: 1
+		});
+		expect(
+			listLinks(app, e.id, { artifactId: doc.id })
+				.map((l) => l.evidenceItemId)
+				.sort()
+		).toEqual([a.id, b.id].sort());
+		expect(item(a.id)!.status).toBe('partial');
+		expect(item(b.id)!.status).toBe('received');
+		expect(() => linkToMany(app, human, e.id, doc.id, [])).toThrow(ValidationError);
+	});
+
+	it('adds planned evidence and links the file to it when nothing fits', async () => {
+		const doc = await upload('mfa.txt');
+		const x = addEvidenceAndLink(app, human, e.id, ev.id, doc.id, {
+			text: 'MFA settings screenshot',
+			requirement_ids: [req('i')]
+		});
+		expect(x).toMatchObject({
+			text: 'MFA settings screenshot',
+			status: 'received',
+			requirementIds: [req('i')]
+		});
+		expect(listLinks(app, e.id, { artifactId: doc.id })).toHaveLength(1);
+		expect(() => addEvidenceAndLink(app, human, e.id, ev.id, doc.id, { text: ' ' })).toThrow(ValidationError);
 	});
 });
