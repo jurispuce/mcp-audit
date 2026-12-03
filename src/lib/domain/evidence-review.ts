@@ -15,6 +15,7 @@ import {
 	addEvidence,
 	EVIDENCE_KINDS,
 	getEvent,
+	listEvents,
 	evidenceDefinition,
 	listEvidence,
 	removeEvidence,
@@ -342,4 +343,102 @@ export function addEvidenceAndLink(
 		linkToMany(app, actor, engagementId, artifactId, [x.id], details);
 		return itemOf(app, engagementId, x.id);
 	})();
+}
+
+// ---- Run, Evidence (#132): all planned evidence across events
+
+export interface EvidenceFilter {
+	/** A status, or "open" for all but received. */
+	status?: string | null;
+	event?: string | null;
+	/** A selected requirement's id. */
+	requirement?: string | null;
+	criticality?: string | null;
+	kind?: string | null;
+	/** Only items with a proposal waiting: a proposed link, status, rewrite or not needed. */
+	proposals?: boolean;
+	/** EV code, text, requirement reference or INT code. */
+	q?: string | null;
+	sort?: 'open' | 'event' | 'ref';
+}
+
+export interface EvidenceRow {
+	item: EvidenceItem;
+	event: { id: string; title: string; date: string | null };
+	links: {
+		id: string;
+		artifactId: string;
+		title: string;
+		status: 'proposed' | 'confirmed';
+		sufficiency: string;
+	}[];
+	waiting: boolean;
+}
+
+const CRIT_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
+
+/**
+ * Every accepted planned evidence item of the engagement with its event and documents, filtered and
+ * sorted, and the counts by status for the filter. One read of each list, not one per row (#77).
+ */
+export function evidenceRegister(
+	app: AppDatabase,
+	engagementId: string,
+	filter: EvidenceFilter = {}
+): { rows: EvidenceRow[]; counts: Record<string, number>; total: number } {
+	const events = new Map(listEvents(app, engagementId).map((ev) => [ev.id, ev]));
+	const links = listLinks(app, engagementId);
+	const byItem = new Map<string, EvidenceRow['links']>();
+	for (const l of links)
+		byItem.set(l.evidenceItemId, [
+			...(byItem.get(l.evidenceItemId) ?? []),
+			{
+				id: l.id,
+				artifactId: l.artifactId,
+				title: l.artifactTitle,
+				status: l.status,
+				sufficiency: l.sufficiency
+			}
+		]);
+	const q = str(filter.q).toLowerCase();
+	const all = listEvidence(app, engagementId)
+		.filter((x) => !x.proposed && events.has(x.eventId))
+		.map((x): EvidenceRow => {
+			const ev = events.get(x.eventId)!;
+			const l = byItem.get(x.id) ?? [];
+			return {
+				item: x,
+				event: { id: ev.id, title: ev.title, date: ev.date },
+				links: l,
+				waiting: !!x.rewrite || l.some((y) => y.status === 'proposed')
+			};
+		});
+	const rows = all.filter(
+		({ item: x, waiting }) =>
+			(!filter.status || (filter.status === 'open' ? x.status !== 'received' : x.status === filter.status)) &&
+			(!filter.event || x.eventId === filter.event) &&
+			(!filter.requirement || x.requirementIds.includes(filter.requirement)) &&
+			(!filter.criticality || x.criticality === filter.criticality) &&
+			(!filter.kind || x.kind === filter.kind) &&
+			(!filter.proposals || waiting) &&
+			(!q ||
+				[x.refCode, x.text, ...x.requirementRefs, ...x.internalRefs].some((s) => s.toLowerCase().includes(q)))
+	);
+	const date = (r: EvidenceRow) =>
+		`${r.event.date ?? '9999-12-31'} ${events.get(r.event.id)?.startTime ?? ''}`;
+	const ref = (r: EvidenceRow) => Number(r.item.refCode.slice(3)) || 0;
+	const sorts: Record<NonNullable<EvidenceFilter['sort']>, (a: EvidenceRow, b: EvidenceRow) => number> = {
+		open: (a, b) =>
+			(a.item.status === 'received' ? 1 : 0) - (b.item.status === 'received' ? 1 : 0) ||
+			CRIT_RANK[a.item.criticality]! - CRIT_RANK[b.item.criticality]! ||
+			date(a).localeCompare(date(b)) ||
+			ref(a) - ref(b),
+		event: (a, b) =>
+			date(a).localeCompare(date(b)) || a.item.eventId.localeCompare(b.item.eventId) || ref(a) - ref(b),
+		ref: (a, b) => ref(a) - ref(b)
+	};
+	rows.sort(sorts[filter.sort ?? 'open'] ?? sorts.open);
+	const counts: Record<string, number> = { received: 0, partial: 0, promised: 0, missing: 0, planned: 0 };
+	for (const r of rows) counts[r.item.status] = (counts[r.item.status] ?? 0) + 1;
+	return { rows, counts, total: all.length };
 }

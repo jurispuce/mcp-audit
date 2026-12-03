@@ -795,9 +795,15 @@ export interface EvidenceLink {
 export function listLinks(
 	app: AppDatabase,
 	engagementId: string,
-	options: { eventId?: string; artifactId?: string; evidenceItemId?: string } = {}
+	options: {
+		eventId?: string;
+		artifactId?: string;
+		evidenceItemId?: string;
+		/** The engagement's planned evidence, when the caller has read it already. */
+		evidence?: EvidenceItem[];
+	} = {}
 ): EvidenceLink[] {
-	const items = new Map(listEvidence(app, engagementId).map((x) => [x.id, x]));
+	const items = new Map((options.evidence ?? listEvidence(app, engagementId)).map((x) => [x.id, x]));
 	const artifacts = new Map(listArtifacts(app, engagementId).map((a) => [a.id, a]));
 	return (
 		app.sqlite

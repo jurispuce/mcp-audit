@@ -59,6 +59,7 @@ Copy these as the route table. `:e` is the engagement id.
 /e/:e/run/today
 /e/:e/run/events
 /e/:e/run/events/:event        Event screen: evidence rows and capture
+/e/:e/run/evidence             All planned evidence across events, filterable (#132)
 /e/:e/run/inbox
 /e/:e/findings/matrix
 /e/:e/findings/to-approve

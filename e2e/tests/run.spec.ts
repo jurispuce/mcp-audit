@@ -294,3 +294,27 @@ test('paste a screenshot into a note: shown before saving, stored as evidence of
 	await expect(saved.locator('.au-note__images img')).toHaveCount(1);
 	await expect(page.getByTestId(/^artifact-Screenshot /)).toHaveCount(1);
 });
+
+test('Run, Evidence: all planned evidence across events, filtered in the address, status changed from the row (#132)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/run/evidence`);
+	const rows = page.getByRole('list', { name: 'All planned evidence' }).getByRole('listitem');
+	const total = await rows.count();
+	expect(total).toBeGreaterThan(1);
+	await expect(page.getByTestId('evidence-counts')).toContainText(`${total} of ${total}`);
+
+	await page.getByText('Filter', { exact: true }).click();
+	await page.getByLabel('Search').fill('leaver');
+	await page.getByRole('button', { name: 'Show' }).click();
+	await expect(page).toHaveURL(/q=leaver/);
+	await expect(rows).toHaveCount(1);
+	const row = rows.first();
+	await expect(row).toContainText('Leaver list for 2026');
+	await row.getByLabel(/^Status of EV-\d+$/).selectOption('received');
+	await expect(row).toHaveAttribute('data-status', 'received');
+
+	await page.goto(`/e/${e.id}/run/evidence?status=open`);
+	await expect(page.getByText('Leaver list for 2026 with account disable dates')).toHaveCount(0);
+});
