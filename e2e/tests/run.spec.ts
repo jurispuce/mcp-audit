@@ -127,7 +127,7 @@ test('capture files, link them to evidence with sufficiency; the Inbox lists wha
 	await page.goto(`/e/${e.id}/run/events/${e.events[0]!.id}`);
 	const csv = page.getByTestId('artifact-leavers-2026.csv');
 	await csv.getByRole('button', { name: 'Link to evidence' }).click();
-	await csv.getByLabel(/Leaver list for 2026 with account disable dates$/).check();
+	await csv.getByRole('checkbox', { name: /Leaver list for 2026 with account disable dates$/ }).check();
 	await csv.getByLabel('Where (section, page, row, time)').fill('rows 2-41');
 	await csv.getByLabel('Sufficiency').selectOption('partial');
 	await csv.getByRole('button', { name: 'Link', exact: true }).click();
@@ -139,8 +139,10 @@ test('capture files, link them to evidence with sufficiency; the Inbox lists wha
 	// One artifact can support several items.
 	await csv.getByRole('button', { name: 'Link to evidence' }).click();
 	// Already linked items are shown as linked, not offered again (#126).
-	await expect(csv.getByLabel(/Leaver list for 2026 with account disable dates$/)).toBeDisabled();
-	await csv.getByLabel(/Access review records for the last two cycles$/).check();
+	await expect(
+		csv.getByRole('checkbox', { name: /Leaver list for 2026 with account disable dates$/ })
+	).toBeDisabled();
+	await csv.getByRole('checkbox', { name: /Access review records for the last two cycles$/ }).check();
 	await csv.getByRole('button', { name: 'Link', exact: true }).click();
 	await expect(csv.getByTestId('link')).toHaveCount(2);
 	await expect(page.getByTestId('evidence-Access review records for the last two cycles')).toHaveAttribute(
@@ -245,8 +247,8 @@ test('link a file to several planned evidence items at once, found by search, or
 	await file.getByRole('button', { name: 'Link to evidence' }).click();
 	const picker = file.getByRole('dialog', { name: 'Link to planned evidence' });
 	await expect(picker.getByText('This event')).toBeVisible();
-	await picker.getByLabel(/Leaver list for 2026 with account disable dates$/).check();
-	await picker.getByLabel(/Access review records for the last two cycles$/).check();
+	await picker.getByRole('checkbox', { name: /Leaver list for 2026 with account disable dates$/ }).check();
+	await picker.getByRole('checkbox', { name: /Access review records for the last two cycles$/ }).check();
 	await picker.getByRole('button', { name: 'Link to 2 items' }).click();
 	await expect(page.getByRole('status')).toContainText('Linked to 2 planned evidence items');
 	await expect(file.getByTestId('link')).toHaveCount(2);
