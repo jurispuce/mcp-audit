@@ -29,6 +29,12 @@ Method: {{events held, by format and count; documents reviewed, count}}
 **Evidence:** {{what was examined and what it showed, with references}}
 **Why this classification:** {{one or two sentences}}
 
+## Observations and opportunities for improvement
+
+### {{requirement reference}} {{title}}, {{scope}}: {{Observation | Opportunity for improvement}}
+
+{{The observation or opportunity, two or three sentences, with the evidence it rests on.}}
+
 ## Conformities with notes
 
 ### {{requirement reference}} {{title}}, {{scope}}: {{positive note | auditor note}}

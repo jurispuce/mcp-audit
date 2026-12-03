@@ -54,7 +54,7 @@ erDiagram
 | EngagementRequirement | engagement_id, requirement_id, pinned_version, scope_handling (common, per-scope), criticality | Versioned; this is the requirement selection. |
 | AssessmentUnit | engagement_requirement_id, scope_id | Generated. One row if common, one per scope if per-scope. |
 | Risk | engagement_id, title, description, origin (auditee register, auditor), level (high, medium, low), **requirements (many)**, scopes (many) | Drives criticality of planned evidence: highest level of any risk linked to the requirement. |
-| FindingScale, FindingValue | name; label, order, tone, is_nonconformity | Default: no reasonable assurance, conformity, conformity with positive note, conformity with auditor note, minor non-conformity, major non-conformity. |
+| FindingScale, FindingValue | name; label, order, tone, is_nonconformity | Default: no reasonable assurance, conformity, conformity with positive note, conformity with auditor note, opportunity for improvement (`ofi`), observation (`obs`), minor non-conformity, major non-conformity. Only the last two are non-conformities. |
 
 ## Evidence trail
 
@@ -73,7 +73,7 @@ erDiagram
 
 - **Coverage:** for each selected requirement, the events that include it. Requirements in no event must be visible before the plan is sent.
 - **Path progress:** the audit path on Home and in the path bar (five steps of substeps) is computed from counts (see workflow-and-screens.md).
-- **Suspected issues per unit:** notes of type issue whose mentions include the unit's requirement. They block proposing conformity and cannot support a non-conformity alone.
+- **Suspected issues per unit:** notes of type issue whose mentions include the unit's requirement. They block proposing conformity (an observation, an opportunity for improvement or no reasonable assurance can still be proposed) and cannot support a non-conformity alone.
 
 ## Changes made after prototype testing
 

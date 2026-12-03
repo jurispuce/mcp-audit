@@ -221,14 +221,19 @@ export function buildFindingsReport(
 
 	const nc = included.filter((c) => c.finding!.value!.isNonconformity);
 	const na = included.filter((c) => c.finding!.value!.code === 'na');
+	// Observations and opportunities for improvement (#145) have their own section and count.
+	const isImprove = (c: (typeof included)[number]) => ['obs', 'ofi'].includes(c.finding!.value!.code);
+	const improve = included.filter((c) => !c.finding!.value!.isNonconformity && isImprove(c));
 	const noted = included.filter(
 		(c) =>
 			!c.finding!.value!.isNonconformity &&
+			!isImprove(c) &&
 			c.finding!.value!.code !== 'na' &&
 			c.finding!.value!.code !== 'c' &&
 			c.finding!.rationale
 	);
-	const conform = included.length - nc.length - na.length;
+	const obs = improve.filter((c) => c.finding!.value!.code === 'obs').length;
+	const conform = included.length - nc.length - na.length - improve.length;
 	const scale = new Map<string, number>();
 	for (const c of included) scale.set(c.finding!.value!.label, (scale.get(c.finding!.value!.label) ?? 0) + 1);
 	const missingItems = listEvidence(app, engagementId).filter(
@@ -274,10 +279,13 @@ export function buildFindingsReport(
 					auditee: e.auditeeName,
 					nc: nc.length,
 					na: na.length,
-					conform
+					conform,
+					obs,
+					ofi: improve.length - obs
 				})
 			),
 			'Non-conformities': esc(words.none),
+			'Observations and opportunities for improvement': esc(words.none),
 			'Conformities with notes': esc(words.none),
 			Limitations: esc(words.limitations(missingItems))
 		},
@@ -317,6 +325,18 @@ export function buildFindingsReport(
 				},
 				items: []
 			})),
+			'Observations and opportunities for improvement': improve.map((c) => ({
+				values: {
+					'requirement reference': c.refCode,
+					title: `${c.title}${mark(c)}`,
+					scope: scopeOf(c),
+					'Observation | Opportunity for improvement':
+						c.finding!.value!.code === 'obs' ? words.observation : words.improvement,
+					'The observation or opportunity, two or three sentences, with the evidence it rests on.':
+						c.finding!.rationale ?? ''
+				},
+				items: []
+			})),
 			'Conformities with notes': noted.map((c) => ({
 				values: {
 					'requirement reference': c.refCode,
@@ -333,6 +353,10 @@ export function buildFindingsReport(
 	// Sections with no entries keep the "None." block instead of an empty heading list.
 	const tidy = markdown
 		.replace(/(## (?:Non-conformities|Neatbilstības)\n\n)(?=## )/, `$1${esc(words.none)}\n\n`)
+		.replace(
+			/(## (?:Observations and opportunities for improvement|Novērojumi un uzlabojumu iespējas)\n\n)(?=## )/,
+			`$1${esc(words.none)}\n\n`
+		)
 		.replace(
 			/(## (?:Conformities with notes|Atbilstība ar piezīmēm)\n\n)(?=## )/,
 			`$1${esc(words.none)}\n\n`

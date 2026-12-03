@@ -133,7 +133,7 @@ Any record opens as an item sheet (right panel on desktop, full screen on a phon
 ### Findings
 - Tabs: All, To approve, Conclusions.
 - One card per assessment unit: requirement, scope, evidence summary, internal rules, suspected issues, finding value, rationale.
-- "Propose findings" (all) or "Propose" (one). Rule: incomplete evidence gives no reasonable assurance; a contradicting link gives a non-conformity (major when the evidence is high criticality); all evidence received with supporting links gives conformity; a suspected issue blocks proposing conformity.
+- "Propose findings" (all) or "Propose" (one). Rule: incomplete evidence gives no reasonable assurance; a contradicting link gives an observation, or a non-conformity only when the obtained evidence shows the requirement itself is not met (major when the control is absent or the evidence is high criticality); a way to do better is an opportunity for improvement; all evidence received with supporting links gives conformity; a suspected issue blocks proposing conformity but not an observation. The findings report lists observations and opportunities for improvement in their own section.
 - Accept as draft, save draft, approve (locks), reopen, approve all drafts. Comments and history per finding.
 
 ### Library (outside engagements)

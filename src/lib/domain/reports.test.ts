@@ -148,4 +148,39 @@ describe('findings report (#59)', () => {
 		const bytes = readFileSync(path.join(dir, 'files', pdf.fileHash!.slice(0, 2), pdf.fileHash!));
 		expect((await extractText(new Uint8Array(bytes), 'r.pdf')).text).toContain('Major non-conformity');
 	});
+
+	it('lists observations and opportunities for improvement in their own section and counts them (#145)', () => {
+		const cards = unitCards(app, e.id);
+		const a = cards.find((c) => c.refCode === 'Art. 21(2)(a)')!;
+		const b = cards.find((c) => c.refCode === 'Art. 21(2)(b)')!;
+		approveFinding(
+			app,
+			human,
+			e.id,
+			saveDraft(app, human, e.id, a.unitId, {
+				findingValueId: value('obs'),
+				rationale: 'The risk register was last reviewed 14 months ago.'
+			}).id
+		);
+		approveFinding(
+			app,
+			human,
+			e.id,
+			saveDraft(app, human, e.id, b.unitId, {
+				findingValueId: value('ofi'),
+				rationale: 'Incident tickets could be linked to the register automatically.'
+			}).id
+		);
+		const md = buildFindingsReport(app, e.id).markdown;
+		expect(md).toContain('## Observations and opportunities for improvement\n\n### Art. 21(2)(a) ');
+		expect(md).toContain(': Observation\n\nThe risk register was last reviewed 14 months ago.');
+		expect(md).toContain(': Opportunity for improvement\n\nIncident tickets could be linked');
+		expect(md).toContain('1 are observations, 1 are opportunities for improvement, 0 are non-conformities');
+		expect(md).toContain('## Non-conformities\n\nNone.');
+		expect(md).toContain('## Conformities with notes\n\nNone.');
+		updateEngagement(app, human, e.id, e.version, { report_language: 'lv' });
+		const lv = buildFindingsReport(app, e.id).markdown;
+		expect(lv).toContain('## Novērojumi un uzlabojumu iespējas');
+		expect(lv).toContain(': Novērojums');
+	});
 });

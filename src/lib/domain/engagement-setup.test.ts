@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -71,7 +71,7 @@ const newEngagement = (over: Partial<Parameters<typeof createEngagement>[2]> = {
 	});
 
 describe('engagement (#35)', () => {
-	it('creates one default scope, the six-value finding scale and the creator as lead auditor', () => {
+	it('creates one default scope, the eight-value finding scale and the creator as lead auditor', () => {
 		const e = newEngagement({ workingLanguage: 'en', reportLanguage: 'lv' });
 		expect(e).toMatchObject({
 			auditeeName: 'Baltic Freight SIA',
@@ -89,6 +89,8 @@ describe('engagement (#35)', () => {
 			'Conformity',
 			'Conformity with positive note',
 			'Conformity with auditor note',
+			'Opportunity for improvement',
+			'Observation',
 			'Minor non-conformity',
 			'Major non-conformity'
 		]);
@@ -98,6 +100,33 @@ describe('engagement (#35)', () => {
 				.map((v) => v.code)
 		).toEqual(['minor', 'major']);
 		expect(listMembers(app, e.id)).toMatchObject([{ name: 'Ada', role: 'lead_auditor' }]);
+	});
+
+	it('the migration gives an existing scale an observation and an opportunity for improvement, with revisions (#145)', () => {
+		const e = newEngagement();
+		// The scale as engagements created before #145 have it.
+		app.sqlite.exec(
+			`DELETE FROM revision WHERE entity_type = 'finding_value' AND entity_id IN (SELECT id FROM finding_value WHERE code IN ('ofi', 'obs'));
+			 DELETE FROM finding_value WHERE code IN ('ofi', 'obs');
+			 UPDATE finding_value SET position = position - 2 WHERE code IN ('minor', 'major');`
+		);
+		const minor = findingScaleOf(app, e.id).find((v) => v.code === 'minor')!;
+		const sql = readFileSync(
+			path.resolve(import.meta.dirname, '../../../drizzle/0035_finding_obs_ofi.sql'),
+			'utf8'
+		);
+		app.sqlite.exec(sql.replaceAll('--> statement-breakpoint', ''));
+		const scale = findingScaleOf(app, e.id);
+		expect(scale.map((v) => v.code)).toEqual(['na', 'c', 'cp', 'cn', 'ofi', 'obs', 'minor', 'major']);
+		expect(scale.filter((v) => v.isNonconformity).map((v) => v.code)).toEqual(['minor', 'major']);
+		const obs = scale.find((v) => v.code === 'obs')!;
+		expect(getItemHistory(app, 'finding_value', obs.id)).toMatchObject([
+			{ version: 1, authorName: 'Ada', note: 'Observation and opportunity for improvement added to the scale' }
+		]);
+		expect(getItemHistory(app, 'finding_value', minor.id).map((h) => h.version)).toEqual([2, 1]);
+		// Running it again changes nothing.
+		app.sqlite.exec(sql.replaceAll('--> statement-breakpoint', ''));
+		expect(findingScaleOf(app, e.id)).toHaveLength(8);
 	});
 
 	it('reuses an auditee with the same name and validates dates', () => {

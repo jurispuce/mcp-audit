@@ -326,6 +326,28 @@ describe('findings and approval (#57, #58)', () => {
 		]);
 	});
 
+	it('an observation or opportunity for improvement can be proposed while a suspected issue is open (#145)', () => {
+		leaverList();
+		const unit = unitCards(app, e.id)[1]!.unitId;
+		addNote(app, human, e.id, ev.id, {
+			type: 'issue',
+			text: 'No review in H1',
+			mentions: [{ type: 'requirement', id: req('i'), label: 'Art. 21(2)(i)' }]
+		});
+		for (const code of ['c', 'cp', 'cn'])
+			expect(() =>
+				proposeFinding(app, ai, e.id, unit, { findingValueId: value(code), rationale: 'Looks fine' })
+			).toThrow(/suspected issue/);
+		expect(
+			proposeFinding(app, ai, e.id, unit, { findingValueId: value('obs'), rationale: 'Review not evidenced' })
+				.value
+		).toMatchObject({ code: 'obs', isNonconformity: false });
+		expect(
+			proposeFinding(app, ai, e.id, unit, { findingValueId: value('ofi'), rationale: 'Automate the review' })
+				.value
+		).toMatchObject({ code: 'ofi', isNonconformity: false });
+	});
+
 	it('missing evidence never makes a non-conformity', () => {
 		const item = leaverList();
 		const unit = unitCards(app, e.id)[1]!.unitId;
