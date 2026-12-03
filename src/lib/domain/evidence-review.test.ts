@@ -22,10 +22,11 @@ import {
 	inbox,
 	listLinks,
 	listNotes,
+	evidenceLinks,
 	mentionOptions,
 	resolveMention
 } from './execution';
-import { addInternal } from './internal';
+import { addInternal, whereWritten } from './internal';
 import { getItemHistory } from './items';
 import { findRequirement, getSourceByCode } from './library';
 import { importBuiltInSource } from './library-import';
@@ -36,6 +37,7 @@ import {
 	removeEvent,
 	removeEvidence,
 	resolveEvidence,
+	testsLine,
 	updateEvidence,
 	type PlanEvent
 } from './planning';
@@ -288,5 +290,46 @@ describe('EV identifiers (#122)', () => {
 		app.sqlite.exec(sql);
 		const code = (id: string) => item(id)!.refCode;
 		expect([code(x2.id), code(x3.id), code(x1.id)]).toEqual(['EV-1', 'EV-2', 'EV-3']);
+	});
+});
+
+describe('where internal requirements are written (#123)', () => {
+	it('planned evidence shows the document and section of each internal requirement it tests', async () => {
+		const [policy] = await uploadArtifacts(app, human, files, e.id, [
+			{ name: 'Access Control Policy.txt', type: 'text/plain', bytes: new TextEncoder().encode('4.3 MFA') }
+		]);
+		const mfa = addInternal(app, human, e.id, {
+			title: 'MFA is enforced',
+			section: '4.3',
+			artifactId: policy!.artifact!.id,
+			implements: [{ requirementId: req('i'), coverage: 'full' }]
+		});
+		const byHand = addInternal(app, human, e.id, {
+			title: 'Passwords are long',
+			implements: [{ requirementId: req('i'), coverage: 'partial' }]
+		});
+		const x = addEvidence(app, human, e.id, ev.id, {
+			text: 'MFA settings',
+			requirement_ids: [req('i')],
+			internal_ids: [mfa.refCode, byHand.refCode]
+		});
+		expect(x.internalSources).toEqual([
+			{
+				id: mfa.id,
+				ref: mfa.refCode,
+				artifactId: policy!.artifact!.id,
+				where: 'Access Control Policy.txt, §4.3'
+			},
+			{ id: byHand.id, ref: byHand.refCode, artifactId: null, where: null }
+		]);
+		expect(testsLine(x)).toBe(`${mfa.refCode} (Access Control Policy.txt, §4.3), ${byHand.refCode}`);
+		const links = evidenceLinks(app, {
+			id: x.id,
+			engagement_id: e.id,
+			requirement_ids: '[]',
+			internal_ids: JSON.stringify([mfa.id])
+		});
+		expect(links.internal[0]).toMatchObject({ where: 'Access Control Policy.txt, §4.3' });
+		expect(whereWritten({ document: null, section: 'Annex B' })).toBe('Annex B');
 	});
 });

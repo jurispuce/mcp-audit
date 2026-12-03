@@ -18,22 +18,47 @@
 	<div class="au-empty">Nothing is linked to this item yet.</div>
 {:else}
 	<div class="au-stack" data-testid="evidence-links">
-		{#each [{ title: 'Requirements', items: extra.requirements, testid: 'links-requirements' }, { title: 'Internal requirements it tests', items: extra.internal, testid: 'links-internal' }] as group (group.title)}
-			{#if group.items.length}
-				<section class="au-stack" data-testid={group.testid}>
-					<h3 class="au-section__title">{group.title}</h3>
-					<ul class="au-list">
-						{#each group.items as r (r.id)}
-							<li>
-								<button class="au-linkbtn" type="button" onclick={() => onopen(`requirement:${r.id}`)}
-									><span class="au-ref">{r.ref}</span> {r.title}</button
-								>
-							</li>
-						{/each}
-					</ul>
-				</section>
-			{/if}
-		{/each}
+		{#if extra.requirements.length}
+			<section class="au-stack" data-testid="links-requirements">
+				<h3 class="au-section__title">Requirements</h3>
+				<ul class="au-list">
+					{#each extra.requirements as r (r.id)}
+						<li>
+							<button class="au-linkbtn" type="button" onclick={() => onopen(`requirement:${r.id}`)}
+								><span class="au-ref">{r.ref}</span> {r.title}</button
+							>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+		{#if extra.internal.length}
+			<section class="au-stack" data-testid="links-internal">
+				<h3 class="au-section__title">Internal requirements it tests</h3>
+				<ul class="au-list">
+					{#each extra.internal as r (r.id)}
+						<li class="au-stack au-stack--tight">
+							<button class="au-linkbtn" type="button" onclick={() => onopen(`requirement:${r.id}`)}
+								><span class="au-ref">{r.ref}</span> {r.title}</button
+							>
+							<!-- Where the rule is written (#123): the document opens in the sheet. -->
+							{#if r.where}
+								{#if r.artifactId}
+									<button
+										class="au-linkbtn au-muted"
+										type="button"
+										data-testid="internal-source"
+										onclick={() => onopen(`artifact:${r.artifactId}`)}>{r.where}</button
+									>
+								{:else}
+									<span class="au-muted" data-testid="internal-source">{r.where}</span>
+								{/if}
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 		{#if extra.documents.length}
 			<section class="au-stack" data-testid="links-documents">
 				<h3 class="au-section__title">Documents</h3>

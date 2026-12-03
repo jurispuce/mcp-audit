@@ -3,7 +3,7 @@ import { addMentionedDocument, listArtifacts, type Artifact } from './artifacts'
 import { engagementGuard, getEngagement } from './engagements';
 import { NotFoundError, ValidationError } from './errors';
 import { requireHuman } from './guards';
-import { internalRefs, listInternal } from './internal';
+import { internalRefs, listInternal, whereWritten } from './internal';
 import { listPeople } from './people';
 import {
 	evidenceDefinition,
@@ -713,7 +713,7 @@ export function inbox(app: AppDatabase, engagementId: string): Artifact[] {
 export interface EvidenceLinksExtra {
 	kind: 'evidence_links';
 	requirements: { id: string; ref: string; title: string }[];
-	internal: { id: string; ref: string; title: string }[];
+	internal: { id: string; ref: string; title: string; artifactId: string | null; where: string | null }[];
 	documents: {
 		artifactId: string;
 		name: string;
@@ -734,11 +734,17 @@ export function evidenceLinks(app: AppDatabase, row: Row): EvidenceLinksExtra {
 			ref: selected.get(id)?.refCode ?? '(deselected)',
 			title: selected.get(id)?.pinned.title ?? ''
 		})),
-		internal: idList(row.internal_ids).map((id) => ({
-			id,
-			ref: internal.get(id)?.refCode ?? '(removed)',
-			title: internal.get(id)?.title ?? ''
-		})),
+		internal: idList(row.internal_ids).map((id) => {
+			const r = internal.get(id);
+			return {
+				id,
+				ref: r?.refCode ?? '(removed)',
+				title: r?.title ?? '',
+				// Where it is written (#123): the document opens in the sheet.
+				artifactId: r?.artifactId ?? null,
+				where: r ? whereWritten(r) : null
+			};
+		}),
 		documents: listLinks(app, engagementId, { evidenceItemId: String(row.id) }).map((l) => ({
 			artifactId: l.artifactId,
 			name: l.artifactTitle,

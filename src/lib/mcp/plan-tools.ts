@@ -113,6 +113,7 @@ export function registerPlanTools(
 								status: v.status,
 								requirements: v.requirementRefs,
 								internal_requirements: v.internalRefs,
+								internal_sources: v.internalSources.map((s) => ({ ref: s.ref, where: s.where })),
 								proposed: v.proposed
 							}))
 					}))

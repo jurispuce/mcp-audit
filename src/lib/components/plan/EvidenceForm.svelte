@@ -11,8 +11,20 @@
 		multiple: boolean;
 		kinds: [string, string][];
 		statuses?: [string, string][];
+		/** Where the internal requirements it tests now are written (#123), shown under their field. */
+		sources?: { ref: string; where: string | null }[];
 	}
-	let { prefix, values, fields = {}, requirements, scopes, multiple, kinds, statuses }: Props = $props();
+	let {
+		prefix,
+		values,
+		fields = {},
+		requirements,
+		scopes,
+		multiple,
+		kinds,
+		statuses,
+		sources = []
+	}: Props = $props();
 	const s = (k: string) => (values[k] == null ? '' : String(values[k]));
 	const list = (k: string) =>
 		Array.isArray(values[k]) ? (values[k] as string[]) : s(k) ? s(k).split(',') : [];
@@ -86,6 +98,11 @@
 	error={fields.internal_ids}
 	placeholder="INT-201, INT-204"
 />
+{#if sources.some((x) => x.where)}
+	<ul class="au-list au-muted" aria-label="Where they are written" data-testid="internal-sources">
+		{#each sources as x (x.ref)}<li>{x.ref}: {x.where ?? 'added by hand, no document'}</li>{/each}
+	</ul>
+{/if}
 <fieldset class="au-stack">
 	<legend>Requirements</legend>
 	{#each requirements as r (r.id)}

@@ -153,7 +153,9 @@
 							{/if}{x.text}</a
 						>
 						<span class="au-muted">
-							{x.requirementRefs.join(', ') || 'No requirement'}{links.length
+							{x.requirementRefs.join(', ') || 'No requirement'}{x.internalSources.length
+								? ` · tests ${x.internalSources.map((s) => (s.where ? `${s.ref} (${s.where})` : s.ref)).join(', ')}`
+								: ''}{links.length
 								? ` · linked: ${links.map((l) => `${l.artifactTitle} (${where(l.locator)}${l.status === 'proposed' ? ', proposed' : ''})`).join('; ')}`
 								: ''}{x.status === 'promised'
 								? ` · promised${x.promisedBy ? ` by ${x.promisedBy}` : ''}${x.promisedDue ? `, due ${x.promisedDue}` : ''}`

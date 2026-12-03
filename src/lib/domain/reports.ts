@@ -6,7 +6,7 @@ import { listArtifacts, registerGeneratedArtifact, type Artifact } from './artif
 import { getEngagement, listMembers, listScopes } from './engagements';
 import { listNotes } from './execution';
 import { unitCards } from './findings';
-import { evidenceLabel, getEvent, listEvents, listEvidence } from './planning';
+import { evidenceLabel, getEvent, listEvents, listEvidence, testsLine } from './planning';
 import { listSelected } from './selection';
 import { listUsers } from './users';
 import type { Actor } from './write';
@@ -125,7 +125,7 @@ export function buildPostEventReport(
 				.filter((x) => ['planned', 'missing', 'partial'].includes(x.status))
 				.map((x) => ({
 					'evidence item': evidenceLabel(x),
-					'requirement reference': x.requirementRefs.join(', '),
+					'requirement reference': [x.requirementRefs.join(', '), testsLine(x)].filter(Boolean).join('; '),
 					'not yet provided / partly provided':
 						x.status === 'partial' ? words.partlyProvided : words.notProvided
 				})),
