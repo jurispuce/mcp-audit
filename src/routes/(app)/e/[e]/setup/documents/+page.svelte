@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
 	import AiAction from '#lib/components/ai/AiAction.svelte';
+	import ReceiveMentioned from '#lib/components/run/ReceiveMentioned.svelte';
 	import ProposalBar from '#lib/components/ai/ProposalBar.svelte';
 	import { enhance } from '$app/forms';
 	import Field from '#lib/components/Field.svelte';
@@ -281,6 +282,7 @@
 				>
 					{#snippet details()}
 						{@const open = data.openSections[d.id]}
+						{#if d.state === 'mentioned'}<ReceiveMentioned artifactId={d.id} title={d.displayName} />{/if}
 						{#if d.proposedKind}
 							<div class="au-row" data-testid="recognised-kind">
 								<span class="au-badge au-badge--ai"

@@ -7,6 +7,7 @@ import {
 	getArtifact,
 	getArtifactText,
 	listArtifacts,
+	receiveMentionedText,
 	registerTextArtifact
 } from '#lib/domain/artifacts.ts';
 import { recheckComparison, registerNewTextVersion } from '#lib/domain/document-versions.ts';
@@ -557,7 +558,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 		{
 			title: 'Register an artifact',
 			description:
-				'Store text as an artifact of the engagement: an interview transcript, meeting notes, or a document fetched from another system. With mentioned: true and no text, record a document that was named but not received yet. With replaces, the text is a new version of that document: the old one stays, marked as replaced.',
+				'Store text as an artifact of the engagement: an interview transcript, meeting notes, or a document fetched from another system. With mentioned: true and no text, record a document that was named but not received yet; with receives and text, give a mentioned document its text when it arrives. With replaces, the text is a new version of that document: the old one stays, marked as replaced.',
 			inputSchema: {
 				engagement_id: engagementId,
 				title: z.string().min(1),
@@ -567,6 +568,12 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 				language: z.string().optional(),
 				received_from: z.string().optional().describe('Who or which system it came from.'),
 				filename: z.string().optional(),
+				receives: z
+					.string()
+					.optional()
+					.describe(
+						'Id of a mentioned document (state mentioned) this text is, now that it has arrived (#137): that document becomes received with the text.'
+					),
 				replaces: z
 					.string()
 					.optional()
@@ -575,9 +582,27 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 					)
 			}
 		},
-		({ engagement_id, title, text, mentioned, kind, language, received_from, filename, replaces }) =>
+		({
+			engagement_id,
+			title,
+			text,
+			mentioned,
+			kind,
+			language,
+			received_from,
+			filename,
+			receives,
+			replaces
+		}) =>
 			run(() => {
 				const e = engagement(engagement_id);
+				if (receives) {
+					const a = receiveMentionedText(app, actor, loadConfig().filesDir, e.id, receives, {
+						text: text ?? '',
+						receivedFrom: received_from ?? null
+					});
+					return { id: a.id, title: a.displayName, state: a.state, text: a.textStatus };
+				}
 				if (replaces && !mentioned) {
 					const { artifact: a, recheck } = registerNewTextVersion(app, actor, loadConfig().filesDir, e.id, {
 						title,

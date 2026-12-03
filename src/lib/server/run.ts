@@ -1,5 +1,5 @@
 import type { RequestEvent } from '@sveltejs/kit';
-import { uploadArtifacts } from '#lib/domain/artifacts.ts';
+import { receiveMentionedFile, receiveMentionedText, uploadArtifacts } from '#lib/domain/artifacts.ts';
 import { ValidationError } from '#lib/domain/errors.ts';
 import { addEvidenceAndLink, linkToMany } from '#lib/domain/evidence-review.ts';
 import {
@@ -178,3 +178,50 @@ export function pickerData(engagementId: string) {
 		linked
 	};
 }
+
+/** A mentioned document arrives (#137): its file or its text, shared by the event screen and Set-up. */
+export const receiveActions = {
+	receiveFile: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		const f = data.get('file');
+		try {
+			if (!(f instanceof File) || !f.size)
+				throw new ValidationError('Choose the file.', { file: 'Required' });
+			const a = await receiveMentionedFile(
+				appDatabase(),
+				uiActor(locals),
+				loadConfig().filesDir,
+				String(params.e),
+				String(data.get('id')),
+				{
+					name: f.name,
+					type: f.type,
+					bytes: new Uint8Array(await f.arrayBuffer())
+				}
+			);
+			return { success: `${a.displayName} received. Link it to the planned evidence it shows.` };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	receiveText: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		const values = formValues(data, ['text', 'received_from']);
+		try {
+			const a = receiveMentionedText(
+				appDatabase(),
+				uiActor(locals),
+				loadConfig().filesDir,
+				String(params.e),
+				String(data.get('id')),
+				{
+					text: values.text ?? '',
+					receivedFrom: values.received_from || null
+				}
+			);
+			return { success: `${a.displayName} received as text. Link it to the planned evidence it shows.` };
+		} catch (e) {
+			return formFailure(e, { ...values, action: 'receiveText' });
+		}
+	}
+};
