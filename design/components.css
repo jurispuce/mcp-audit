@@ -544,16 +544,16 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 }
 
 /* Evidence picker (#126): search, this event first, several items at once; a full-height sheet on a phone. */
-.au-picker { flex: 1 1 100%; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-3); }
-.au-picker__form { display: flex; flex-direction: column; gap: var(--space-3); }
-.au-picker__list { max-height: 50vh; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0; margin: 0; }
-.au-picker__group > summary { position: sticky; top: 0; z-index: 1; padding: var(--space-2) var(--space-3); background: var(--surface-sunken); font-weight: 600; cursor: pointer; min-height: var(--touch-target); display: flex; align-items: center; gap: var(--space-2); }
-.au-picker__row { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-2) var(--space-3); min-height: var(--touch-target); border-top: 1px solid var(--border); cursor: pointer; }
-.au-picker__row input { margin-top: 3px; width: 20px; height: 20px; flex: none; }
-.au-picker__row--done { opacity: .6; cursor: default; }
-.au-picker__new { border: 1px dashed var(--border-strong); border-radius: var(--radius-md); padding: var(--space-3); }
-.au-picker__list .au-muted { padding: var(--space-3); }
+.au-evpicker { flex: 1 1 100%; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-3); }
+.au-evpicker__form { display: flex; flex-direction: column; gap: var(--space-3); }
+.au-evpicker__list { max-height: 50vh; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0; margin: 0; }
+.au-evpicker__group > summary { position: sticky; top: 0; z-index: 1; padding: var(--space-2) var(--space-3); background: var(--surface-sunken); font-weight: 600; cursor: pointer; min-height: var(--touch-target); display: flex; align-items: center; gap: var(--space-2); }
+.au-evpicker__row { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-2) var(--space-3); min-height: var(--touch-target); border-top: 1px solid var(--border); cursor: pointer; }
+.au-evpicker__row input { margin-top: 3px; width: 20px; height: 20px; flex: none; }
+.au-evpicker__row--done { opacity: .6; cursor: default; }
+.au-evpicker__new { border: 1px dashed var(--border-strong); border-radius: var(--radius-md); padding: var(--space-3); }
+.au-evpicker__list .au-muted { padding: var(--space-3); }
 @media (max-width: 640px) {
-  .au-picker { position: fixed; inset: 0; z-index: 60; border-radius: 0; overflow-y: auto; }
-  .au-picker__list { max-height: none; }
+  .au-evpicker { position: fixed; inset: 0; z-index: 60; border-radius: 0; overflow-y: auto; }
+  .au-evpicker__list { max-height: none; }
 }

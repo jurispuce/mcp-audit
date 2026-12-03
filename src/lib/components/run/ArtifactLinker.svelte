@@ -108,8 +108,8 @@
 {#if !open}
 	<button class="au-btn au-btn--small" type="button" onclick={start}>Link to evidence</button>
 {:else}
-	<div class="au-picker" role="dialog" aria-label="Link to planned evidence" tabindex="-1" onkeydown={keys}>
-		<form method="POST" action="?/link" class="au-form au-picker__form" use:enhance={after}>
+	<div class="au-evpicker" role="dialog" aria-label="Link to planned evidence" tabindex="-1" onkeydown={keys}>
+		<form method="POST" action="?/link" class="au-form au-evpicker__form" use:enhance={after}>
 			<input type="hidden" name="artifact" value={artifactId} />
 			<div class="au-field">
 				<label for="{p}-q">Find planned evidence</label>
@@ -123,15 +123,15 @@
 					bind:value={query}
 				/>
 			</div>
-			<fieldset class="au-picker__list" aria-label="Planned evidence it shows">
+			<fieldset class="au-evpicker__list" aria-label="Planned evidence it shows">
 				{#each groups as g (g.ev.id)}
-					<details class="au-picker__group" open={g.ev.id === eventId || !!q || groups.length === 1}>
+					<details class="au-evpicker__group" open={g.ev.id === eventId || !!q || groups.length === 1}>
 						<summary
 							>{g.ev.id === eventId ? 'This event' : g.ev.title}{g.ev.date ? ` · ${g.ev.date}` : ''}
 							<span class="au-muted">({g.items.length})</span></summary
 						>
 						{#each g.items as x (x.id)}
-							<label class="au-picker__row" class:au-picker__row--done={already.has(x.id)}>
+							<label class="au-evpicker__row" class:au-evpicker__row--done={already.has(x.id)}>
 								<input
 									type="checkbox"
 									name="evidence"
@@ -179,7 +179,7 @@
 			</div>
 			{#if adding}
 				<!-- Nothing fits (#126): a new planned evidence item, linked at once. -->
-				<fieldset class="au-stack au-picker__new" data-testid="picker-new">
+				<fieldset class="au-stack au-evpicker__new" data-testid="picker-new">
 					<legend>New planned evidence</legend>
 					<div class="au-field">
 						<label for="{p}-new">What it shows</label>
