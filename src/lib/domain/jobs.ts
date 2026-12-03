@@ -6,7 +6,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from './errors';
 import { isHuman } from './guards';
 import { getSourceByCode, listSources } from './library';
 import { assertLibraryDocument } from './library-documents';
-import { getEvent } from './planning';
+import { getEvent, listEvidence } from './planning';
 import { isAdmin } from './users';
 import type { Actor } from './write';
 
@@ -27,6 +27,8 @@ export interface JobStep {
 export interface JobContext {
 	engagement_id?: string;
 	event_id?: string;
+	/** clarify_evidence (#121): the planned evidence item to clarify. */
+	evidence_item_id?: string;
 	artifact_id?: string;
 	unit_id?: string;
 	document_id?: string;
@@ -166,6 +168,14 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 			const ev = str(input.event_id);
 			if (!ev) throw new ValidationError('Choose the event to process.');
 			ctx.event_id = getEvent(app, ctx.engagement_id!, ev).id;
+			break;
+		}
+		case 'clarify_evidence': {
+			const id = str(input.evidence_item_id);
+			const item = id ? listEvidence(app, ctx.engagement_id!).find((x) => x.id === id) : null;
+			if (!item) throw new ValidationError('Choose the planned evidence to clarify.');
+			ctx.evidence_item_id = item.id;
+			ctx.event_id = item.eventId;
 			break;
 		}
 		case 'extract_internal':

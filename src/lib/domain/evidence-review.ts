@@ -1,0 +1,229 @@
+import type { AppDatabase } from '#lib/db/client.ts';
+import { NotFoundError, ValidationError } from './errors';
+import { addNote, listLinks, type Note } from './execution';
+import { requireHuman } from './guards';
+import { resolveInternal } from './internal';
+import { resolveRequirementRef } from './library';
+import {
+	EVIDENCE_KINDS,
+	evidenceDefinition,
+	listEvidence,
+	removeEvidence,
+	type EvidenceItem,
+	type EvidenceKind,
+	type EvidenceRewrite
+} from './planning';
+import { listSelected } from './selection';
+import { updateEntity, type Actor } from './write';
+
+/**
+ * Reviewing planned evidence while the audit runs (#121): marking an item not needed, and AI's proposal
+ * to reword an unclear item or drop it. The proposal is stored on the item and changes nothing until a
+ * person accepts it.
+ */
+
+const str = (v: unknown) => (v == null ? '' : String(v)).trim();
+
+function itemOf(app: AppDatabase, engagementId: string, id: string): EvidenceItem {
+	const x = listEvidence(app, engagementId).find((e) => e.id === id);
+	if (!x) throw new NotFoundError('Planned evidence not found');
+	return x;
+}
+
+export interface NotNeededPreview {
+	/** Document links that go with the item. */
+	links: number;
+	/** Requirements of the item that no other planned evidence covers, by reference. */
+	uncovered: string[];
+}
+
+/** What marking each item of an event not needed takes with it, for the confirmation, by item id. */
+export function notNeededPreviews(
+	app: AppDatabase,
+	engagementId: string,
+	eventId: string
+): Record<string, NotNeededPreview> {
+	const all = listEvidence(app, engagementId);
+	const links = listLinks(app, engagementId, { eventId });
+	return Object.fromEntries(
+		all
+			.filter((x) => x.eventId === eventId)
+			.map((x) => [
+				x.id,
+				{
+					links: links.filter((l) => l.evidenceItemId === x.id).length,
+					uncovered: x.requirementIds
+						.filter((r) => !all.some((o) => o.id !== x.id && o.requirementIds.includes(r)))
+						.map((r) => x.requirementRefs[x.requirementIds.indexOf(r)]!)
+				}
+			])
+	);
+}
+
+export interface NotNeededResult {
+	linksRemoved: number;
+	note: Note | null;
+}
+
+/**
+ * Mark planned evidence not needed: it is removed (a delete flag, the reason in its history) with its
+ * evidence links. A note, when given, is added to the item's event and mentions its requirements, so
+ * the point stays on record.
+ */
+export function markNotNeeded(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	id: string,
+	input: { reason?: string | null; note?: string | null } = {}
+): NotNeededResult {
+	requireHuman(actor, 'Marking planned evidence not needed');
+	const x = itemOf(app, engagementId, id);
+	const reason = str(input.reason);
+	const noteText = str(input.note);
+	return app.sqlite.transaction(() => {
+		const note = noteText
+			? addNote(app, actor, engagementId, x.eventId, {
+					type: 'note',
+					text: noteText,
+					mentions: x.requirementIds.map((r, i) => ({
+						type: 'requirement' as const,
+						id: r,
+						label: x.requirementRefs[i]!
+					}))
+				}).note
+			: null;
+		const { linksRemoved } = removeEvidence(
+			app,
+			actor,
+			engagementId,
+			id,
+			reason ? `Not needed: ${reason}` : 'Not needed'
+		);
+		return { linksRemoved, note };
+	})();
+}
+
+export interface RewriteInput {
+	action: 'rewrite' | 'not_needed';
+	explanation: string;
+	text?: string | null;
+	kind?: string | null;
+	/** Requirement ids or references; only the engagement's selected requirements. */
+	requirements?: string[] | null;
+	/** Internal requirements by INT code or id. */
+	internal_requirements?: string[] | null;
+	note?: string | null;
+}
+
+/**
+ * Propose rewording planned evidence, or dropping it as not needed (#121). Written by AI (Clarify with
+ * AI, or an assistant over MCP) or a person; a newer proposal replaces the one waiting.
+ */
+export function proposeRewrite(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	id: string,
+	input: RewriteInput
+): EvidenceItem {
+	const x = itemOf(app, engagementId, id);
+	const explanation = str(input.explanation);
+	if (!explanation)
+		throw new ValidationError('Explain what to ask for, from whom, and what good evidence looks like.', {
+			explanation: 'Required'
+		});
+	const p: EvidenceRewrite = {
+		action: input.action === 'not_needed' ? 'not_needed' : 'rewrite',
+		explanation
+	};
+	if (p.action === 'not_needed') {
+		if (str(input.note)) p.note = str(input.note);
+	} else {
+		const text = str(input.text);
+		if (text && text !== x.text) p.text = text;
+		if (input.kind && input.kind !== x.kind) {
+			if (!EVIDENCE_KINDS.includes(input.kind as EvidenceKind))
+				throw new ValidationError('Kind is rule, record, observation, testimony or technical.');
+			p.kind = input.kind as EvidenceKind;
+		}
+		if (input.requirements) {
+			const selected = new Set(listSelected(app, engagementId).map((s) => s.requirementId));
+			const ids = [
+				...new Set(input.requirements.map((r) => resolveRequirementRef(app, r, { engagementId })))
+			];
+			const unknown = ids.filter((r) => !selected.has(r));
+			if (unknown.length)
+				throw new ValidationError('Planned evidence can only point at the selected requirements.');
+			if (ids.join() !== x.requirementIds.join()) p.requirement_ids = ids;
+		}
+		if (input.internal_requirements) {
+			const ids = resolveInternal(app, engagementId, input.internal_requirements);
+			if (ids.join() !== x.internalIds.join()) p.internal_ids = ids;
+		}
+		if (!p.text && !p.kind && !p.requirement_ids && !p.internal_ids)
+			throw new ValidationError(
+				'The rewrite changes nothing: give a new text, kind, requirements or internal requirements.'
+			);
+	}
+	updateEntity(
+		app,
+		actor,
+		evidenceDefinition,
+		id,
+		x.version,
+		{ rewrite_proposal: JSON.stringify(p) },
+		p.action === 'not_needed' ? 'Proposed as not needed' : 'Rewrite proposed'
+	);
+	return itemOf(app, engagementId, id);
+}
+
+/** Accept the proposal: the rewrite becomes a new version, or the item is marked not needed with its note. */
+export function acceptRewrite(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	id: string
+): { item: EvidenceItem | null; notNeeded: NotNeededResult | null } {
+	requireHuman(actor, 'Accepting a proposed rewrite');
+	const x = itemOf(app, engagementId, id);
+	const p = x.rewrite;
+	if (!p) throw new ValidationError('There is no proposal to accept.');
+	if (p.action === 'not_needed')
+		return {
+			item: null,
+			notNeeded: markNotNeeded(app, actor, engagementId, id, { reason: p.explanation, note: p.note })
+		};
+	const text = p.text ?? x.text;
+	updateEntity(
+		app,
+		actor,
+		evidenceDefinition,
+		id,
+		x.version,
+		{
+			text,
+			...(p.kind ? { kind: p.kind } : {}),
+			...(p.requirement_ids ? { requirement_ids: p.requirement_ids } : {}),
+			// INT codes in a new text link too (#117), as when a person edits it.
+			internal_ids: resolveInternal(app, engagementId, p.internal_ids ?? x.internalIds, text),
+			rewrite_proposal: null
+		},
+		'Rewrite accepted'
+	);
+	return { item: itemOf(app, engagementId, id), notNeeded: null };
+}
+
+/** Reject the proposal; the history keeps it. */
+export function rejectRewrite(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	id: string
+): EvidenceItem {
+	requireHuman(actor, 'Rejecting a proposed rewrite');
+	const x = itemOf(app, engagementId, id);
+	if (!x.rewrite) throw new ValidationError('There is no proposal to reject.');
+	updateEntity(app, actor, evidenceDefinition, id, x.version, { rewrite_proposal: null }, 'Rewrite rejected');
+	return itemOf(app, engagementId, id);
+}

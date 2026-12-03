@@ -22,6 +22,12 @@ import {
 import { appDatabase } from '#lib/server/db.ts';
 import { formFailure, formValues, uiActor } from '#lib/server/http.ts';
 import { captureAction, linkActions } from '#lib/server/run.ts';
+import {
+	acceptRewrite,
+	markNotNeeded,
+	notNeededPreviews,
+	rejectRewrite
+} from '#lib/domain/evidence-review.ts';
 import { buildPostEventReport, exportPostEventReport, type ReportFormat } from '#lib/domain/reports.ts';
 import { markdownToHtml } from '#lib/reports/render.ts';
 import { loadConfig } from '#lib/server/config.ts';
@@ -49,6 +55,7 @@ export const load: PageServerLoad = ({ params }) => {
 			imagesToDescribe: imagesToDescribe(app, params.e, { eventId: event.id }).length,
 			images: describableImages(app, params.e, { eventId: event.id }).length,
 			links: listLinks(app, params.e, { eventId: event.id }),
+			notNeeded: notNeededPreviews(app, params.e, event.id),
 			mentions: mentionOptions(app, params.e, event.id),
 			statuses: EVIDENCE_STATUSES.map((s) => [s, STATUS_LABELS[s]] as [string, string]),
 			report: (() => {
@@ -92,6 +99,43 @@ export const actions: Actions = {
 				}
 			);
 			return { success: 'Evidence updated.' };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	notNeeded: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		const values = formValues(data, ['reason', 'note']);
+		try {
+			const r = markNotNeeded(appDatabase(), uiActor(locals), params.e, String(data.get('id')), {
+				reason: values.reason,
+				note: data.get('add_note') === 'on' ? values.note : null
+			});
+			return {
+				success: `Planned evidence marked not needed${r.linksRemoved ? ` with its ${r.linksRemoved === 1 ? 'link' : `${r.linksRemoved} links`}` : ''}${r.note ? '; the note is added' : ''}.`
+			};
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	acceptRewrite: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		try {
+			const r = acceptRewrite(appDatabase(), uiActor(locals), params.e, String(data.get('id')));
+			return {
+				success: r.notNeeded
+					? `Planned evidence marked not needed${r.notNeeded.note ? '; the note is added' : ''}.`
+					: 'Rewrite accepted.'
+			};
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	rejectRewrite: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		try {
+			rejectRewrite(appDatabase(), uiActor(locals), params.e, String(data.get('id')));
+			return { success: 'Proposal rejected.' };
 		} catch (e) {
 			return formFailure(e);
 		}

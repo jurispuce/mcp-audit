@@ -154,3 +154,24 @@ test('capture files, link them to evidence with sufficiency; the Inbox lists wha
 	await expect(page.getByTestId('inbox-leavers-2026.csv')).toHaveCount(0);
 	await expect(page.getByTestId('inbox-whiteboard.jpg')).toBeVisible();
 });
+
+test('planned evidence not needed: removed with a reason and a note that keeps the point; Clarify with AI is offered (#121)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/run/events/${e.events[0]!.id}`);
+	const row = page.getByTestId('evidence-Leaver list for 2026 with account disable dates');
+	await expect(row.getByRole('button', { name: 'Clarify with AI' })).toBeVisible();
+	await row
+		.getByRole('button', { name: 'Not needed: Leaver list for 2026 with account disable dates' })
+		.click();
+	const form = page.getByTestId('not-needed-form');
+	await form.getByLabel('Why it is not needed (optional)').fill('Covered by the access review');
+	await form.getByLabel('Add a note to this event').check();
+	await expect(form.getByLabel('Note to add')).toHaveValue('Leaver list for 2026 with account disable dates');
+	await form.getByLabel('Note to add').fill('Ask how leavers are found in the access review');
+	await form.getByRole('button', { name: 'Mark not needed' }).click();
+	await expect(page.getByRole('status')).toContainText('marked not needed; the note is added');
+	await expect(row).toHaveCount(0);
+	await expect(page.getByTestId('note')).toContainText('Ask how leavers are found in the access review');
+});

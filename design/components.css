@@ -276,6 +276,14 @@ a.au-phase:hover .au-phase__name { text-decoration: underline; }
 .au-evidence-rows { gap: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
 .au-evidence__state { align-items: flex-end; }
 .au-evidence__state select { min-height: var(--touch-target); max-width: 150px; }
+/* Planned evidence under review while the audit runs (#121): AI's rewrite proposal and Not needed. */
+.au-evidence__actions { align-items: flex-start; }
+.au-evidence__actions .au-aiaction { gap: var(--space-1); }
+.au-rewrite { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px dashed var(--ai); border-radius: var(--radius-md); background: var(--ai-soft); }
+.au-rewrite__changes { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: 0; }
+.au-rewrite__changes dt { color: var(--ink-muted); }
+.au-rewrite__changes dd { margin: 0; }
+.au-not-needed { padding: var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); }
 label.au-btn { cursor: pointer; }
 
 /* Findings */

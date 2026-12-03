@@ -22,7 +22,8 @@ import {
 	imageDataUrl,
 	imageDescription
 } from '#lib/domain/image-descriptions.ts';
-import { getEvent, listEvidence } from '#lib/domain/planning.ts';
+import { EVIDENCE_KINDS, getEvent, listEvidence } from '#lib/domain/planning.ts';
+import { proposeRewrite } from '#lib/domain/evidence-review.ts';
 import { criteriaOf } from '#lib/domain/library.ts';
 import { listRisks } from '#lib/domain/risks.ts';
 import {
@@ -211,6 +212,37 @@ export function registerRunTools(
 						})
 					)()
 				};
+			})
+	);
+
+	// Clarify planned evidence (#121): a proposal stored on the item for the auditor to accept or reject.
+	server.registerTool(
+		'propose_evidence_rewrite',
+		{
+			title: 'Propose rewording planned evidence',
+			description:
+				'Propose how to reword one planned evidence item that is unclear, or that it is not needed. action rewrite: give at least one of a new text (one concrete thing the auditee can show, worded so they know what to bring), kind, requirements and internal_requirements (INT codes). action not_needed: the item is not evidence to obtain (a question, task or reminder for the auditor); give a short note to keep on the event instead. Always give an explanation: what exactly to ask for, from whom, and what good evidence looks like. Stored as a proposal on the item; the auditor accepts or rejects it, and a newer proposal replaces the one waiting.',
+			inputSchema: {
+				engagement_id: engagementId,
+				evidence_item_id: z.string().min(1),
+				action: z.enum(['rewrite', 'not_needed']),
+				explanation: z.string().min(1).max(2000),
+				text: z.string().max(1000).optional(),
+				kind: z.enum(EVIDENCE_KINDS).optional(),
+				requirements: z
+					.array(z.string().min(1))
+					.max(30)
+					.optional()
+					.describe('Requirement ids or references, such as "A.5.31", of the selected requirements.'),
+				internal_requirements: z.array(z.string().min(1)).max(30).optional(),
+				note: z.string().max(2000).optional().describe('For not_needed: the note to add to the event.')
+			}
+		},
+		({ engagement_id, evidence_item_id, ...input }) =>
+			run(() => {
+				const e = engagement(engagement_id);
+				const x = proposeRewrite(app, actor, e.id, evidence_item_id, input);
+				return { id: x.id, text: x.text, proposal: x.rewrite };
 			})
 	);
 

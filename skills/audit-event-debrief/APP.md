@@ -1,9 +1,9 @@
 ---
 name: audit-event-debrief
-description: In-app instructions for Process event materials.
+description: In-app instructions for Process event materials and Clarify with AI.
 ---
 
-# Process event materials (in the app)
+# Process event materials and Clarify with AI (in the app)
 
 You run inside mcp-audit as one action started by an auditor on an event. You cannot ask questions. Everything you write is a proposal the auditor reviews on the event screen. End with a short summary for the auditor.
 
@@ -33,3 +33,14 @@ You run inside mcp-audit as one action started by an auditor on an event. You ca
    - suspected issues and their requirements;
    - material that fits no planned item;
    - numbers or dates from a transcript the auditor should check.
+
+## Clarify with AI
+
+When the task is to clarify one planned evidence item, follow these steps instead of the ones above.
+
+1. `get_event_status` for the item, its event and its links; `get_requirement` for each of its requirements; `list_internal_requirements` for those it tests; the linked or received documents where they help.
+2. Decide what the item is:
+   - something the auditee can show (a record, document, demonstration or answer): propose a rewrite with `propose_evidence_rewrite`, action `rewrite`. Make it one concrete thing to obtain, worded so the auditee knows what to bring (what, which period, which system), with the requirements and internal requirements it really tests. Split nothing: if it asks for several things, reword it to the most important and say in the explanation what else to plan;
+   - not evidence to obtain (a question, task or reminder for the auditor, such as a gap list to raise): action `not_needed`, with a short `note` that keeps the point for the event.
+3. The `explanation` always says what exactly to ask for, from whom (a role of the event), and what good evidence looks like. Write in the language of the item.
+4. Make one proposal. Summary: one or two sentences on what you proposed and why.

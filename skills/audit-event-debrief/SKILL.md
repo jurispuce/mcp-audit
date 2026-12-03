@@ -37,15 +37,19 @@ For each planned evidence item of this event, look for material that addresses i
 
 What someone said supports understanding, but for evidence of kind record, observation or technical it is at most `partial` until a record or observation backs it. Links are proposed; the evidence becomes received only when the auditor confirms them. Material that fits no planned item: list it as "unplanned, possibly relevant to <requirement>".
 
-### 4. Statuses
+### 4. Unclear planned evidence
+
+When the auditor finds a planned evidence item unclear, or it is not something the auditee can show, propose with `propose_evidence_rewrite`: action `rewrite` with a concrete new text (and the kind, requirements and internal requirements it really tests), or action `not_needed` with a short `note` that keeps the point for the event, for example a question to raise. Always give an `explanation`: what exactly to ask for, from whom, and what good evidence looks like. The auditor accepts or rejects it on the event screen.
+
+### 5. Statuses
 
 Statuses follow the confirmed links. For evidence clearly not provided, say so in your summary rather than changing statuses.
 
-### 5. Post-event report
+### 6. Post-event report
 
 `render_post_event_report` (Markdown to show; `docx` or `pdf` to save). It is shared with the people who attended: what was covered, what was received, what is outstanding, who promised what by when. It never contains suspected issues, sufficiency judgements or criticality.
 
-### 6. Tell the auditor
+### 7. Tell the auditor
 
 Links proposed, evidence still missing sorted by criticality, promises with owners and dates, suspected issues with the requirement they touch, and any requirement of this event that now has no evidence path at all. Say how many links and notes wait on the event screen.
 
