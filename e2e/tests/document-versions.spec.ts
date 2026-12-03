@@ -234,7 +234,9 @@ test('a file that looks like a new version is offered as one; Make it the new ve
 	const offer = page.getByTestId('document-backup_policy_2026_final.txt').getByTestId('new-version-offer');
 	await expect(offer).toContainText('Looks like a new version of Backup Policy 2025.txt');
 	await offer
-		.getByRole('button', { name: 'Make backup_policy_2026_final.txt the new version of Backup Policy 2025.txt' })
+		.getByRole('button', {
+			name: 'Make backup_policy_2026_final.txt the new version of Backup Policy 2025.txt'
+		})
 		.click();
 	await expect(
 		page.getByText('backup_policy_2026_final.txt is now the new version of Backup Policy 2025.txt.')

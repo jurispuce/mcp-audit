@@ -585,7 +585,10 @@ export function versionStem(name: string | null): string {
 		.replace(/\b\d{1,2} \d{1,2} (19|20)\d{2}\b/g, ' ')
 		.replace(/\b(v|ver|version|versija|rev|revision|red|redakcija|ed|edition) ?\d+( \d+)*\b/g, ' ')
 		.replace(/\b(19|20)\d{2}\b/g, ' ')
-		.replace(/\b(final|draft|copy|kopija|updated|update|latest|new|signed|clean|projekts|galīgā|jaunā)\b/g, ' ')
+		.replace(
+			/\b(final|draft|copy|kopija|updated|update|latest|new|signed|clean|projekts|galīgā|jaunā)\b/g,
+			' '
+		)
 		.replace(/[^\p{L}\p{N}]+/gu, '');
 	return stem.length >= 4 ? stem : '';
 }
@@ -618,10 +621,7 @@ export function likelyEarlierVersions(app: AppDatabase, engagementId: string): M
 		a.state === 'received' && !!a.fileHash && a.kind !== 'generated_report' && !isImage(a);
 	const stems = (a: Artifact) => new Set([versionStem(a.filename), versionStem(a.title)].filter(Boolean));
 	// Upload order: documents carried over from an earlier engagement come before every own one.
-	const candidates = [
-		...carried.map((c) => ({ c, order: -1 })),
-		...own.map((c, order) => ({ c, order }))
-	]
+	const candidates = [...carried.map((c) => ({ c, order: -1 })), ...own.map((c, order) => ({ c, order }))]
 		.filter(({ c }) => usable(c) && !c.replacedBy)
 		.map((x) => ({ ...x, stems: stems(x.c) }));
 	const out = new Map<string, Artifact>();
@@ -630,10 +630,7 @@ export function likelyEarlierVersions(app: AppDatabase, engagementId: string): M
 		const mine = stems(a);
 		if (!mine.size) return;
 		const match = candidates
-			.filter(
-				(x) =>
-					x.order < order && x.c.fileHash !== a.fileHash && [...x.stems].some((s) => mine.has(s))
-			)
+			.filter((x) => x.order < order && x.c.fileHash !== a.fileHash && [...x.stems].some((s) => mine.has(s)))
 			.sort((x, y) => y.order - x.order)[0];
 		if (match) out.set(a.id, match.c);
 	});

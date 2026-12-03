@@ -487,12 +487,14 @@ describe('checksums and likely new versions on upload (#146)', () => {
 			implements: [{ requirementId: nis2('i').id, coverage: 'full' }]
 		});
 		const [r2] = await uploadArtifacts(app, human, files, e.id, [
-			{ name: 'policy-2026.txt', type: 'text/plain', bytes: text('4.3 MFA is enforced for administrators. Staff use it too.') }
+			{
+				name: 'policy-2026.txt',
+				type: 'text/plain',
+				bytes: text('4.3 MFA is enforced for administrators. Staff use it too.')
+			}
 		]);
 		expect(r2!.likelyVersionOf?.id).toBe(v1.id);
-		expect(() => makeNewVersion(app, human, e.id, r2!.artifact!.id, r2!.artifact!.id)).toThrow(
-			/itself/
-		);
+		expect(() => makeNewVersion(app, human, e.id, r2!.artifact!.id, r2!.artifact!.id)).toThrow(/itself/);
 		const { artifact, old, recheck } = makeNewVersion(app, human, e.id, r2!.artifact!.id, v1.id);
 		expect(artifact).toMatchObject({ supersedesId: v1.id, kind: 'policy', language: 'en' });
 		expect(old.id).toBe(v1.id);

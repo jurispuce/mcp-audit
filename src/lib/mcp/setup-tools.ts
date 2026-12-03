@@ -470,26 +470,26 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 				const id = engagement(engagement_id).id;
 				const earlier = likelyEarlierVersions(app, id);
 				return {
-				artifacts: listArtifacts(app, id).map((a) => ({
-					id: a.id,
-					title: a.displayName,
-					filename: a.filename,
-					kind: a.kind,
-					proposed_kind: a.proposedKind,
-					recognition: a.recognition,
-					event_id: a.eventId,
-					state: a.state,
-					text: a.textStatus,
-					text_length: a.textLength,
-					version_label: a.versionLabel,
-					approval_date: a.approvalDate,
-					language: a.language,
-					replaces: a.supersedesId,
-					replaced_by: a.replacedBy?.id ?? null,
-					looks_like_new_version_of: earlier.has(a.id)
-						? { id: earlier.get(a.id)!.id, title: earlier.get(a.id)!.displayName }
-						: null
-				}))
+					artifacts: listArtifacts(app, id).map((a) => ({
+						id: a.id,
+						title: a.displayName,
+						filename: a.filename,
+						kind: a.kind,
+						proposed_kind: a.proposedKind,
+						recognition: a.recognition,
+						event_id: a.eventId,
+						state: a.state,
+						text: a.textStatus,
+						text_length: a.textLength,
+						version_label: a.versionLabel,
+						approval_date: a.approvalDate,
+						language: a.language,
+						replaces: a.supersedesId,
+						replaced_by: a.replacedBy?.id ?? null,
+						looks_like_new_version_of: earlier.has(a.id)
+							? { id: earlier.get(a.id)!.id, title: earlier.get(a.id)!.displayName }
+							: null
+					}))
 				};
 			})
 	);
