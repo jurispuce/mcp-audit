@@ -1,0 +1,1 @@
+ALTER TABLE `evidence_item` ADD `rewrite_proposal` text;

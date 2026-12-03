@@ -107,6 +107,14 @@ export const ACTION_TOOLS: Record<AiAction, string[]> = {
 		'link_evidence',
 		'get_requirement'
 	],
+	clarify_evidence: [
+		'get_event_status',
+		'get_requirement',
+		'list_internal_requirements',
+		'list_artifacts',
+		'get_artifact_text',
+		'propose_evidence_rewrite'
+	],
 	propose_findings: [
 		'list_assessment_units',
 		'get_assessment_unit',
@@ -169,6 +177,8 @@ export function taskText(
 			return `Draft the audit plan. Check coverage first, then propose events grouping the selected requirements (upsert_events) and the evidence to collect at each (upsert_evidence_items, with internal_requirements for the internal requirements an item tests), so that every requirement is covered. Fit the events into the fieldwork time below, with dates and start times.${opts.planningBrief ? `\n\n${opts.planningBrief}` : ''}`;
 		case 'process_event':
 			return `Process the materials of event ${ctx.event_id}. Read its status, notes and the documents captured for it, then propose evidence links with locators (link_evidence) and record any promises or issues you find as notes (upsert_notes).`;
+		case 'clarify_evidence':
+			return `Clarify planned evidence item ${ctx.evidence_item_id} of event ${ctx.event_id}: the auditor finds it unclear. Read the event with get_event_status, the item's requirements with get_requirement and the internal requirements it tests (list_internal_requirements), and look at the documents already linked or received where they help. Then make one proposal with propose_evidence_rewrite. If the item is something the auditee can show (a record, document, demonstration or answer), propose a rewrite: one concrete thing to obtain, worded so the auditee knows what to bring, with the requirements and internal requirements it really tests, and an explanation of what exactly to ask for, from whom, and what good evidence looks like. If it is not evidence to obtain (a question, task or reminder for the auditor), propose not_needed with a short note that keeps the point for the event. Write in the language of the item.`;
 		case 'propose_findings':
 			return ctx.unit_id
 				? `Propose a finding for assessment unit ${ctx.unit_id}, with rationale citing the evidence. Missing evidence means no reasonable assurance, never a non-conformity.`

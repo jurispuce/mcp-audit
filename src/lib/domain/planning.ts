@@ -10,7 +10,7 @@ import { NotFoundError, ValidationError } from './errors';
 import { requireHuman } from './guards';
 import { internalRefs, resolveInternal } from './internal';
 import { listPeople, type Person } from './people';
-import { registerEntity } from './registry';
+import { entityDefinition, registerEntity } from './registry';
 import { criticalityOf, idList } from './risks';
 import { validatePlanInputs } from './plan-inputs';
 import { CRITICALITY, listSelected, type Criticality } from './selection';
@@ -243,7 +243,8 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 		'promised_by',
 		'promised_due',
 		'proposed',
-		'position'
+		'position',
+		'rewrite_proposal'
 	],
 	detailColumns: ['text', 'kind', 'criticality', 'status', 'promised_by', 'promised_due', 'proposed'],
 	fieldLabels: {
@@ -258,7 +259,8 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 		promised_due: 'Promised by date',
 		proposed: 'Review',
 		event_id: 'Event',
-		position: 'Position'
+		position: 'Position',
+		rewrite_proposal: 'Proposed rewrite'
 	},
 	formatValue(column, value) {
 		if (column === 'kind') return KIND_LABELS[value as EvidenceKind] ?? String(value ?? '');
@@ -267,11 +269,20 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 		if (column === 'proposed') return flagLabel(value);
 		if (column === 'scope_id') return value ? String(value) : 'All scopes';
 		if (column === 'requirement_ids' || column === 'internal_ids') return `${idList(value).length}`;
+		if (column === 'rewrite_proposal') {
+			const p = rewriteOf(value);
+			return p ? (p.action === 'not_needed' ? 'Not needed' : 'Reworded') + `: ${p.explanation}` : '';
+		}
 		if (column === 'deleted') return Number(value) === 1 ? 'Yes' : 'No';
 		return value == null ? '' : String(value);
 	},
 	engagementOf: (app, row) => engagementGuard(app, row.engagement_id),
-	judgement: () => ({ column: 'proposed', proposed: 1 }),
+	// A rewrite proposal (#121) sits beside the item and changes nothing in it until a person accepts it,
+	// so writing only the proposal leaves an accepted item accepted.
+	judgement: (_row, op, changes) =>
+		op === 'update' && Object.keys(changes).every((c) => c === 'rewrite_proposal')
+			? null
+			: { column: 'proposed', proposed: 1 },
 	parse(input, existing) {
 		const out: Row = {};
 		if (!existing) {
@@ -318,6 +329,15 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 		if ('proposed' in input) out.proposed = input.proposed === true || Number(input.proposed) === 1 ? 1 : 0;
 		else if (!existing) out.proposed = 0;
 		if ('position' in input) out.position = Number(input.position) || 0;
+		if ('rewrite_proposal' in input) {
+			const v = input.rewrite_proposal;
+			if (v == null || v === '') out.rewrite_proposal = null;
+			else {
+				const p = rewriteOf(typeof v === 'string' ? v : JSON.stringify(v));
+				if (!p) throw new ValidationError('A rewrite proposal needs an action and an explanation.');
+				out.rewrite_proposal = JSON.stringify(p);
+			}
+		}
 		return out;
 	},
 	afterWrite(app, _actor, row) {
@@ -454,7 +474,46 @@ export interface EvidenceItem {
 	promisedBy: string | null;
 	promisedDue: string | null;
 	proposed: boolean;
+	/** AI's proposal to reword the item or drop it (#121), waiting for a person. */
+	rewrite: EvidenceRewrite | null;
 	version: number;
+}
+
+/**
+ * What Clarify with AI proposes for planned evidence (#121): a rewording (any of text, kind,
+ * requirements and internal requirements), or dropping it as not needed with a note to keep.
+ * `explanation` says what exactly to ask for, from whom, and what good evidence looks like.
+ */
+export interface EvidenceRewrite {
+	action: 'rewrite' | 'not_needed';
+	explanation: string;
+	text?: string;
+	kind?: EvidenceKind;
+	requirement_ids?: string[];
+	internal_ids?: string[];
+	/** For not needed: the note to add to the event. */
+	note?: string;
+}
+
+/** A stored rewrite proposal, or null when there is none or it does not read. */
+export function rewriteOf(value: unknown): EvidenceRewrite | null {
+	if (value == null || value === '') return null;
+	let v: Record<string, unknown>;
+	try {
+		v = JSON.parse(String(value)) as Record<string, unknown>;
+	} catch {
+		return null;
+	}
+	const action = v?.action === 'not_needed' ? 'not_needed' : v?.action === 'rewrite' ? 'rewrite' : null;
+	const explanation = str(v?.explanation);
+	if (!action || !explanation) return null;
+	const out: EvidenceRewrite = { action, explanation };
+	if (str(v.text)) out.text = str(v.text);
+	if (EVIDENCE_KINDS.includes(v.kind as EvidenceKind)) out.kind = v.kind as EvidenceKind;
+	if (Array.isArray(v.requirement_ids)) out.requirement_ids = idList(v.requirement_ids);
+	if (Array.isArray(v.internal_ids)) out.internal_ids = idList(v.internal_ids);
+	if (str(v.note)) out.note = str(v.note);
+	return out;
 }
 
 const CRIT_ORDER: Record<string, number> = { high: 0, medium: 1, low: 2 };
@@ -494,6 +553,7 @@ export function listEvidence(
 				promisedBy: (r.promised_by as string | null) ?? null,
 				promisedDue: (r.promised_due as string | null) ?? null,
 				proposed: Number(r.proposed) === 1,
+				rewrite: rewriteOf(r.rewrite_proposal),
 				version: Number(r.current_version)
 			};
 		})
@@ -549,8 +609,10 @@ export function removeEvent(
 ): void {
 	const ev = getEvent(app, engagementId, id);
 	app.sqlite.transaction(() => {
-		for (const x of listEvidence(app, engagementId, { eventId: id }))
+		for (const x of listEvidence(app, engagementId, { eventId: id })) {
+			removeLinksOf(app, actor, x.id, `${note} with its event`);
 			deleteEntity(app, actor, evidenceDefinition, x.id, x.version, `${note} with its event`);
+		}
 		deleteEntity(app, actor, eventDefinition, id, ev.version, note);
 	})();
 }
@@ -714,9 +776,34 @@ export function acceptEvidence(
 	return listEvidence(app, engagementId).find((e) => e.id === id)!;
 }
 
-export function removeEvidence(app: AppDatabase, actor: Actor, engagementId: string, id: string): void {
+/** Remove planned evidence with its evidence links (#121), so its documents can return to the inbox. */
+export function removeEvidence(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	id: string,
+	note = 'Planned evidence removed'
+): { linksRemoved: number } {
 	const row = evidenceRow(app, engagementId, id);
-	deleteEntity(app, actor, evidenceDefinition, id, Number(row.current_version), 'Planned evidence removed');
+	return app.sqlite.transaction(() => {
+		const linksRemoved = removeLinksOf(app, actor, id, `Removed with its planned evidence (${note})`);
+		deleteEntity(app, actor, evidenceDefinition, id, Number(row.current_version), note);
+		return { linksRemoved };
+	})();
+}
+
+/**
+ * Remove the evidence links of a planned evidence item, each with its own revision. Links are an
+ * execution entity; looked up by type so planning does not import execution.
+ */
+function removeLinksOf(app: AppDatabase, actor: Actor, evidenceItemId: string, note: string): number {
+	const links = app.sqlite
+		.prepare('SELECT id, current_version FROM evidence_link WHERE evidence_item_id = ? AND deleted = 0')
+		.all(evidenceItemId) as { id: string; current_version: number }[];
+	if (!links.length) return 0;
+	const def = entityDefinition('evidence_link');
+	for (const l of links) deleteEntity(app, actor, def, l.id, Number(l.current_version), note);
+	return links.length;
 }
 
 // ---- Coverage

@@ -88,6 +88,7 @@ describe('MCP endpoint (#30)', () => {
 				'list_internal_requirements',
 				'list_library_documents',
 				'list_library_proposals',
+				'propose_evidence_rewrite',
 				'propose_finding',
 				'propose_recheck',
 				'recognise_documents',

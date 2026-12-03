@@ -62,9 +62,10 @@ export interface EntityDefinition {
 	/**
 	 * Optional guard rail: for rows where this returns a column, AI writes (MCP, in-app AI) always leave
 	 * that column at `proposed`. An AI write that tries to set another value is refused; an AI edit of a
-	 * confirmed row puts it back to proposed for a person to confirm.
+	 * confirmed row puts it back to proposed for a person to confirm. `changes` are the columns this write
+	 * sets, so a write that only adds a proposal beside the row can leave it as it is.
 	 */
-	judgement?(row: Row, op: WriteOp['op']): { column: string; proposed: string | number } | null;
+	judgement?(row: Row, op: WriteOp['op'], changes: Row): { column: string; proposed: string | number } | null;
 	/** Optional guard rail: columns only a person in the app may change (approval, plan status). */
 	humanOnly?: readonly string[];
 	/** Optional guard rail: the engagement a row belongs to, so AI writes respect its ai_allowed switch. */
@@ -319,7 +320,7 @@ function applyAiGuardRails(
 	}
 
 	if (op.op === 'delete') return;
-	const j = def.judgement?.(merged, op.op);
+	const j = def.judgement?.(merged, op.op, changes);
 	if (!j) return;
 	const raw = op.op === 'revert' ? undefined : (op.data as Record<string, unknown>)[j.column];
 	// A flag column (proposed = 1) may arrive as a boolean.

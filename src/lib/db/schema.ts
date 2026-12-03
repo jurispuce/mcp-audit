@@ -554,7 +554,12 @@ export const evidenceItem = sqliteTable(
 		promisedBy: text('promised_by'),
 		promisedDue: text('promised_due'),
 		proposed: integer('proposed').notNull().default(0),
-		position: integer('position').notNull().default(0)
+		position: integer('position').notNull().default(0),
+		/**
+		 * AI's proposal to reword the item or drop it as not needed (#121), as JSON with the explanation.
+		 * It waits for a person to accept or reject it; the item itself stays as it is until then.
+		 */
+		rewriteProposal: text('rewrite_proposal')
 	},
 	(t) => [index('evidence_item_engagement').on(t.engagementId), index('evidence_item_event').on(t.eventId)]
 );

@@ -1,0 +1,234 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { AppDatabase } from '#lib/db/client.ts';
+import { createTestDatabase } from '#lib/db/test-db.ts';
+import { uploadArtifacts } from './artifacts';
+import './entities';
+import { createEngagement, type Engagement } from './engagements';
+import { ForbiddenError, ValidationError } from './errors';
+import {
+	acceptRewrite,
+	markNotNeeded,
+	notNeededPreviews,
+	proposeRewrite,
+	rejectRewrite
+} from './evidence-review';
+import { addEvidenceLink, confirmLink, inbox, listLinks, listNotes } from './execution';
+import { addInternal } from './internal';
+import { getItemHistory } from './items';
+import { findRequirement, getSourceByCode } from './library';
+import { importBuiltInSource } from './library-import';
+import {
+	addEvent,
+	addEvidence,
+	listEvidence,
+	removeEvent,
+	removeEvidence,
+	updateEvidence,
+	type PlanEvent
+} from './planning';
+import { selectRequirements } from './selection';
+import { createFirstAdmin } from './users';
+import type { Actor } from './write';
+
+let app: AppDatabase;
+let human: Actor;
+let ai: Actor;
+let e: Engagement;
+let ev: PlanEvent;
+let files: string;
+const req = (p: string) => findRequirement(app, getSourceByCode(app, 'nis2')!.id, `Art. 21(2)(${p})`)!.id;
+
+beforeEach(async () => {
+	app = createTestDatabase();
+	const a = await createFirstAdmin(app, {
+		name: 'Juris',
+		email: 'juris@example.test',
+		password: 'correct horse battery'
+	});
+	human = { userId: a.id, channel: 'ui' };
+	ai = { userId: a.id, agent: 'Claude', channel: 'mcp' };
+	importBuiltInSource(
+		app,
+		human,
+		'nis2-art21.yaml',
+		path.resolve(import.meta.dirname, '../../../seed/library')
+	);
+	e = createEngagement(app, human, {
+		name: 'NIS 2 audit',
+		auditeeName: 'Baltic Freight SIA',
+		startDate: '2026-11-16'
+	});
+	selectRequirements(app, human, e.id, [req('b'), req('i')]);
+	ev = addEvent(app, human, e.id, { title: 'Management interview', requirement_ids: [req('b'), req('i')] });
+	files = mkdtempSync(path.join(tmpdir(), 'mcpa-review-'));
+});
+afterEach(() => {
+	app.close();
+	rmSync(files, { recursive: true, force: true });
+});
+
+const gapList = () =>
+	addEvidence(app, human, e.id, ev.id, {
+		text: 'Gap list of requirements with no documented rule, to raise in the interview',
+		requirement_ids: [req('b'), req('i')]
+	});
+async function upload(name: string) {
+	const [r] = await uploadArtifacts(
+		app,
+		human,
+		files,
+		e.id,
+		[{ name, type: 'text/plain', bytes: new TextEncoder().encode(`${name} text`) }],
+		{ eventId: ev.id }
+	);
+	return r!.artifact!;
+}
+const item = (id: string) => listEvidence(app, e.id).find((x) => x.id === id);
+
+describe('not needed (#121)', () => {
+	it('says what goes with the item: its links and the requirements left without planned evidence', async () => {
+		const gap = gapList();
+		addEvidence(app, human, e.id, ev.id, { text: 'Incident log', requirement_ids: [req('b')] });
+		addEvidenceLink(app, human, e.id, { artifactId: (await upload('soa.txt')).id, evidenceItemId: gap.id });
+		const p = notNeededPreviews(app, e.id, ev.id)[gap.id]!;
+		expect(p.links).toBe(1);
+		expect(p.uncovered).toEqual([gap.requirementRefs[1]]);
+	});
+
+	it('removes the item with its links, keeps the reason, and adds a note that mentions its requirements', async () => {
+		const gap = gapList();
+		const doc = await upload('soa.txt');
+		const link = addEvidenceLink(app, human, e.id, { artifactId: doc.id, evidenceItemId: gap.id });
+		confirmLink(app, human, e.id, link.id);
+		expect(inbox(app, e.id).map((a) => a.id)).not.toContain(doc.id);
+
+		const r = markNotNeeded(app, human, e.id, gap.id, {
+			reason: 'A question for the auditor, not evidence',
+			note: 'Raise the gap list'
+		});
+		expect(r.linksRemoved).toBe(1);
+		expect(item(gap.id)).toBeUndefined();
+		expect(listLinks(app, e.id)).toEqual([]);
+		// The document is unlinked again, so it waits in the inbox.
+		expect(inbox(app, e.id).map((a) => a.id)).toContain(doc.id);
+		expect(getItemHistory(app, 'evidence_item', gap.id)[0]).toMatchObject({
+			note: 'Not needed: A question for the auditor, not evidence'
+		});
+		const [note] = listNotes(app, e.id, { eventId: ev.id });
+		expect(note).toMatchObject({ text: 'Raise the gap list' });
+		expect(note!.mentions.map((m) => m.id)).toEqual([req('b'), req('i')]);
+	});
+
+	it('adds no note unless asked, and is for people only', () => {
+		const gap = gapList();
+		expect(() => markNotNeeded(app, ai, e.id, gap.id)).toThrow(ForbiddenError);
+		expect(markNotNeeded(app, human, e.id, gap.id)).toMatchObject({ linksRemoved: 0, note: null });
+		expect(listNotes(app, e.id)).toEqual([]);
+	});
+
+	it('removing planned evidence or its event on Plan, Events removes its links too', async () => {
+		const a = gapList();
+		const b = addEvidence(app, human, e.id, ev.id, { text: 'Incident log', requirement_ids: [req('b')] });
+		const doc = await upload('log.txt');
+		addEvidenceLink(app, human, e.id, { artifactId: doc.id, evidenceItemId: a.id });
+		addEvidenceLink(app, human, e.id, { artifactId: doc.id, evidenceItemId: b.id });
+		expect(removeEvidence(app, human, e.id, a.id)).toEqual({ linksRemoved: 1 });
+		expect(listLinks(app, e.id).map((l) => l.evidenceItemId)).toEqual([b.id]);
+		removeEvent(app, human, e.id, ev.id);
+		expect(listLinks(app, e.id)).toEqual([]);
+	});
+});
+
+describe('clarify with AI (#121)', () => {
+	it('stores a rewrite as a proposal: the accepted item stays accepted and unchanged until a person accepts', () => {
+		const gap = gapList();
+		const int = addInternal(app, human, e.id, {
+			title: 'Incidents are logged',
+			implements: [{ requirementId: req('b'), coverage: 'full' }]
+		});
+		const x = proposeRewrite(app, ai, e.id, gap.id, {
+			action: 'rewrite',
+			explanation:
+				'Ask the CISO for the incident log of the last 12 months; good evidence names dates and owners.',
+			text: 'Incident log for the last 12 months',
+			kind: 'record',
+			requirements: [req('b')],
+			internal_requirements: [int.refCode]
+		});
+		expect(x.proposed).toBe(false);
+		expect(x.text).toBe(gap.text);
+		expect(x.rewrite).toMatchObject({
+			action: 'rewrite',
+			text: 'Incident log for the last 12 months',
+			requirement_ids: [req('b')],
+			internal_ids: [int.id]
+		});
+		const [v] = getItemHistory(app, 'evidence_item', gap.id);
+		expect(v).toMatchObject({ authorAgent: 'Claude', note: 'Rewrite proposed' });
+
+		expect(() => acceptRewrite(app, ai, e.id, gap.id)).toThrow(ForbiddenError);
+		const { item: after } = acceptRewrite(app, human, e.id, gap.id);
+		expect(after).toMatchObject({
+			text: 'Incident log for the last 12 months',
+			kind: 'record',
+			requirementIds: [req('b')],
+			internalIds: [int.id],
+			rewrite: null,
+			proposed: false
+		});
+	});
+
+	it('refuses an empty explanation, a rewrite that changes nothing, and unselected requirements', () => {
+		const gap = gapList();
+		expect(() => proposeRewrite(app, ai, e.id, gap.id, { action: 'rewrite', explanation: ' ' })).toThrow(
+			ValidationError
+		);
+		expect(() =>
+			proposeRewrite(app, ai, e.id, gap.id, { action: 'rewrite', explanation: 'Why', text: gap.text })
+		).toThrow(/changes nothing/);
+		expect(() =>
+			proposeRewrite(app, ai, e.id, gap.id, {
+				action: 'rewrite',
+				explanation: 'Why',
+				requirements: [req('c')]
+			})
+		).toThrow(ValidationError);
+	});
+
+	it('not needed, accepted: removes the item and keeps the note', () => {
+		const gap = gapList();
+		proposeRewrite(app, ai, e.id, gap.id, {
+			action: 'not_needed',
+			explanation: 'This is a point for the auditor to raise, not something the auditee shows.',
+			note: 'Raise the gap list with the CISO'
+		});
+		const r = acceptRewrite(app, human, e.id, gap.id);
+		expect(r.item).toBeNull();
+		expect(item(gap.id)).toBeUndefined();
+		expect(listNotes(app, e.id).map((n) => n.text)).toEqual(['Raise the gap list with the CISO']);
+	});
+
+	it('rejecting clears the proposal; the history keeps it', () => {
+		const gap = gapList();
+		proposeRewrite(app, ai, e.id, gap.id, { action: 'rewrite', explanation: 'Why', text: 'Incident log' });
+		expect(() => rejectRewrite(app, ai, e.id, gap.id)).toThrow(ForbiddenError);
+		expect(rejectRewrite(app, human, e.id, gap.id)).toMatchObject({ text: gap.text, rewrite: null });
+		const history = getItemHistory(app, 'evidence_item', gap.id);
+		expect(history.map((h) => h.note)).toEqual(
+			expect.arrayContaining(['Rewrite rejected', 'Rewrite proposed'])
+		);
+	});
+
+	it('a newer proposal replaces the one waiting, and an AI edit of the item itself still makes it proposed', () => {
+		const gap = gapList();
+		proposeRewrite(app, ai, e.id, gap.id, { action: 'rewrite', explanation: 'Why', text: 'Incident log' });
+		proposeRewrite(app, ai, e.id, gap.id, { action: 'not_needed', explanation: 'Not evidence' });
+		expect(item(gap.id)).toMatchObject({ proposed: false, rewrite: { action: 'not_needed' } });
+		// The guard rail is unchanged for the item's own fields.
+		updateEvidence(app, ai, e.id, gap.id, item(gap.id)!.version, { text: 'Incident log' });
+		expect(item(gap.id)!.proposed).toBe(true);
+	});
+});

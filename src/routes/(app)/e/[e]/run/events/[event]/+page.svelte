@@ -44,6 +44,18 @@
 		async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) =>
 			update({ reset: false });
 	let promising = $state<string | null>(null);
+	// Not needed (#121): the item whose confirmation is open, and whether it keeps a note.
+	let discarding = $state<string | null>(null);
+	let withNote = $state(false);
+	const KIND_NAMES: Record<string, string> = {
+		rule: 'Rule',
+		record: 'Record',
+		observation: 'Observation',
+		testimony: 'Testimony',
+		technical: 'Technical'
+	};
+	const refName = $derived(new Map(data.mentions.map((m) => [m.id, m.label])));
+	const refs = (ids: string[]) => ids.map((id) => refName.get(id) ?? '(not selected)').join(', ') || 'none';
 	let selectedLinks = $state<string[]>([]);
 </script>
 
@@ -220,6 +232,116 @@
 							>
 							<button class="au-btn au-btn--small au-btn--primary" type="submit">Save promise</button>
 						</form>
+					{/if}
+					{#if x.rewrite}
+						{@const p = x.rewrite}
+						<span class="au-rewrite" data-testid="rewrite-proposal">
+							<span class="au-row au-wrap">
+								<span class="au-badge au-badge--ai">Proposed by AI</span>
+								<strong>{p.action === 'not_needed' ? 'Not needed' : 'Reworded'}</strong>
+							</span>
+							<span>{p.explanation}</span>
+							{#if p.action === 'rewrite'}
+								<dl class="au-rewrite__changes">
+									{#if p.text}<dt>Text</dt>
+										<dd>{p.text}</dd>{/if}
+									{#if p.kind}<dt>Kind</dt>
+										<dd>{KIND_NAMES[p.kind] ?? p.kind}</dd>{/if}
+									{#if p.requirement_ids}<dt>Requirements</dt>
+										<dd>{refs(p.requirement_ids)}</dd>{/if}
+									{#if p.internal_ids}<dt>Internal requirements</dt>
+										<dd>{refs(p.internal_ids)}</dd>{/if}
+								</dl>
+							{:else if p.note}
+								<span class="au-muted">Note to keep: {p.note}</span>
+							{/if}
+							<span class="au-row au-wrap">
+								<form method="POST" action="?/acceptRewrite" use:enhance={keep}>
+									<input type="hidden" name="id" value={x.id} />
+									<button
+										class="au-btn au-btn--small au-btn--primary"
+										type="submit"
+										aria-label="Accept the proposal for {x.text}">Accept</button
+									>
+								</form>
+								<form method="POST" action="?/rejectRewrite" use:enhance={keep}>
+									<input type="hidden" name="id" value={x.id} />
+									<button
+										class="au-btn au-btn--small au-btn--ghost"
+										type="submit"
+										aria-label="Reject the proposal for {x.text}">Reject</button
+									>
+								</form>
+							</span>
+						</span>
+					{/if}
+					{#if discarding === x.id}
+						{@const preview = data.notNeeded[x.id]}
+						<form
+							method="POST"
+							action="?/notNeeded"
+							class="au-stack au-not-needed"
+							data-testid="not-needed-form"
+							use:enhance={() =>
+								async ({ update, result: r }) => {
+									await update({ reset: false });
+									if (r.type === 'success') discarding = null;
+								}}
+						>
+							<input type="hidden" name="id" value={x.id} />
+							<span class="au-field"
+								><label for="nn-reason-{x.id}">Why it is not needed (optional)</label><input
+									id="nn-reason-{x.id}"
+									name="reason"
+								/></span
+							>
+							<label class="au-check-row"
+								><input type="checkbox" name="add_note" bind:checked={withNote} /> Add a note to this event</label
+							>
+							{#if withNote}
+								<span class="au-field"
+									><label for="nn-note-{x.id}">Note to add</label><textarea
+										id="nn-note-{x.id}"
+										name="note"
+										rows="3">{x.text}</textarea
+									></span
+								>
+							{/if}
+							{#if preview?.links || preview?.uncovered.length}
+								<p class="au-muted" data-testid="not-needed-warning">
+									{#if preview.links}Its {preview.links === 1
+											? 'document link goes'
+											: `${preview.links} document links go`} with it.{/if}
+									{#if preview.uncovered.length}{preview.uncovered.join(', ')}
+										{preview.uncovered.length === 1 ? 'then has' : 'then have'} no other planned evidence.{/if}
+								</p>
+							{/if}
+							<span class="au-row au-wrap">
+								<button class="au-btn au-btn--small au-btn--danger" type="submit">Mark not needed</button>
+								<button
+									class="au-btn au-btn--small au-btn--ghost"
+									type="button"
+									onclick={() => (discarding = null)}>Cancel</button
+								>
+							</span>
+						</form>
+					{:else}
+						<span class="au-row au-wrap au-evidence__actions">
+							<AiAction
+								action="clarify_evidence"
+								label="Clarify with AI"
+								context={{ evidence_item_id: x.id }}
+							/>
+							<button
+								class="au-btn au-btn--small au-btn--ghost"
+								type="button"
+								aria-label="Not needed: {x.text}"
+								onclick={() => {
+									discarding = x.id;
+									withNote = false;
+								}}>Not needed</button
+							>
+						</span>
 					{/if}
 				</span>
 				<span class="au-stack au-evidence__state">

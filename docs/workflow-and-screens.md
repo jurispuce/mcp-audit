@@ -105,6 +105,9 @@ Any record opens as an item sheet (right panel on desktop, full screen on a phon
 ### Run, Events and Event screen (phone-first)
 - Event header with "Mark held".
 - Planned evidence rows: status (planned, received, partial, promised, missing); promised shows who and due date; sorted with open and high-criticality items first.
+- Each planned evidence row has **Not needed** and **Clarify with AI** (#121):
+  - **Not needed** asks for an optional reason and offers **Add a note to this event** (the item's text to edit; the note mentions its requirements). It says how many document links go with the item and which requirements are then left with no other planned evidence. The item is removed with its links; the reason stays in its history.
+  - **Clarify with AI** proposes a rewrite (text, kind, requirements, internal requirements), or not needed with a note to keep, with an explanation of what exactly to ask for, from whom, and what good evidence looks like. The proposal shows on the row with **Accept** and **Reject**.
 - **Auditor notes:** a text field where "/" opens commands (requirement, document, person, promise, issue) and "@" opens a picker of existing requirements, internal requirements, documents, roles and this event's planned evidence. Enter saves. Each note shows a time offset from the first note of the event.
   - `/promise` with an evidence mention sets that evidence to promised, by the mentioned role.
   - `/issue` records a suspected issue: shown on the Findings card for the mentioned requirement, never in anything shared with the auditee.

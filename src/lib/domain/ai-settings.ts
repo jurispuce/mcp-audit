@@ -60,6 +60,11 @@ export const AI_ACTIONS = {
 		skill: 'audit-event-debrief',
 		scope: 'engagement'
 	},
+	clarify_evidence: {
+		label: 'Clarify with AI',
+		skill: 'audit-event-debrief',
+		scope: 'engagement'
+	},
 	propose_findings: {
 		label: 'Propose finding(s)',
 		skill: 'audit-assurance-review',

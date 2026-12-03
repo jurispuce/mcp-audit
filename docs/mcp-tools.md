@@ -14,14 +14,14 @@ About 48 tools, grouped by what they work on. Write tools accept several items p
 | Internal requirements | list_internal_requirements, upsert_internal_requirements | Per auditee document, with quote, section and implements links. Always proposed. Never readable from another auditee's engagement. |
 | Recheck after a new version | compare_with_new_version, propose_recheck | For requirements that need review: the old quote in the context of the previous version next to the closest passage of the new one; then an update (with a quote that must be found in the new version) or a removal, each with a reason, stored as a proposal on the requirement for the auditor to accept or reject. |
 | Planning | set_planning_inputs, link_received_documents, list_events, upsert_events, upsert_evidence_items, get_coverage, render_audit_plan | set_planning_inputs records the fieldwork days, hours, target number of meetings and exceptions the auditor gave (ask first) and returns how many meetings fit and the schedule rules (opening and closing meetings, daily summary, 10 minutes after each meeting, lunch). link_received_documents proposes links from documents already received to rule evidence, by the sections of their internal requirements or as the whole document, without AI; it also runs after Draft plan (#83). Events and evidence written by AI are drafts until accepted. upsert_evidence_items takes `internal_requirements` (INT codes or ids) for the internal requirements an item tests (#117); INT codes in the text are linked too. get_coverage returns, per requirement, the events that include it. render_audit_plan returns Markdown, or saves DOCX or PDF as a generated report. |
-| Execution | get_event_status, upsert_notes, link_evidence, render_post_event_report | upsert_notes writes typed notes with mentions; a promise on planned evidence sets it to promised. link_evidence proposes links. |
+| Execution | get_event_status, upsert_notes, link_evidence, propose_evidence_rewrite, render_post_event_report | upsert_notes writes typed notes with mentions; a promise on planned evidence sets it to promised. link_evidence proposes links. propose_evidence_rewrite (#121) proposes rewording an unclear planned evidence item (text, kind, requirements, internal requirements) or dropping it as not needed with a note to keep, always with an explanation of what to ask for, from whom and what good evidence looks like; it waits on the item for the auditor to accept or reject. |
 | Conclusion | get_assessment_unit, list_assessment_units, propose_finding, render_findings_report | get_assessment_unit returns requirement, criteria, risks, evidence links with excerpts, and suspected issues. |
 | Cross-cutting | add_comment, get_history, revert | Work on any entity type. |
 
 ## Rules built into the tools
 
 - Every write is versioned with the token owner as user and the AI as agent.
-- `link_evidence`, `propose_finding`, AI-created events, roles, internal requirements, library sources, requirements and requirement links always land as proposed.
+- `link_evidence`, `propose_evidence_rewrite`, `propose_finding`, AI-created events, roles, internal requirements, library sources, requirements and requirement links always land as proposed.
 - No tool approves a finding, sets plan status, or deletes an artifact file.
 - Tools refuse to run on an engagement where `ai_allowed` is off.
 - Tools refuse cross-auditee reads of internal requirements. Engagement tools take `engagement_id`; `get_requirement`, `add_comment`, `get_history` and `revert` take it too, to reach an engagement's own items.
@@ -42,7 +42,7 @@ Admins edit either set on Settings, Skills. An edit is stored in `skill_override
 | audit-role-discovery | 1.5 | get_artifact_text, upsert_people |
 | audit-document-analysis | 1.2, 2.1, 2.2 | get_artifact_text, recognise_documents, upsert_internal_requirements, set_criteria |
 | audit-plan-builder | 3.1 to 3.4 | list_events, upsert_events, upsert_evidence_items, get_coverage, render_audit_plan |
-| audit-event-debrief | 4.1 to 4.3 | get_event_status, upsert_notes, link_evidence, render_post_event_report |
+| audit-event-debrief | 4.1 to 4.3 | get_event_status, upsert_notes, link_evidence, propose_evidence_rewrite, render_post_event_report |
 | audit-assurance-review | 5.1 to 5.3 | list_assessment_units, get_assessment_unit, propose_finding, render_findings_report |
 | audit-library-curator | after | set_guidance, set_criteria, link_requirements |
 
@@ -63,6 +63,7 @@ Five engagement buttons and two library buttons, each running the matching skill
 | Check scope against SoA | Set-up, Requirements (ISO/IEC 27001 and 27701) | audit-engagement-setup | The SoA's lines recorded; conflicts with the scope flagged for the auditor |
 | Draft plan | Plan, Events | audit-plan-builder | Proposed events and planned evidence |
 | Process event materials | Event screen | audit-event-debrief | Proposed evidence links, statuses, draft report |
+| Clarify with AI | Event screen, per planned evidence | audit-event-debrief | A proposed rewrite of the item, or not needed with a note, with an explanation |
 | Propose finding(s) | Findings | audit-assurance-review | Proposed findings with rationale |
 | Find roles | Library, Import | audit-library-curator | A proposed source with whom the document applies to, for the auditor to choose from (#108) |
 | Extract requirements | Library, Import | audit-library-curator | The auditable requirements for the roles chosen, self-contained, with the original passage as source text, reviewed on Library, Review |
