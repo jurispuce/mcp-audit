@@ -559,9 +559,15 @@ export const evidenceItem = sqliteTable(
 		 * AI's proposal to reword the item or drop it as not needed (#121), as JSON with the explanation.
 		 * It waits for a person to accept or reject it; the item itself stays as it is until then.
 		 */
-		rewriteProposal: text('rewrite_proposal')
+		rewriteProposal: text('rewrite_proposal'),
+		/** EV-n (#122): short identifier, unique in the engagement and never reused, to mention in notes. */
+		refCode: text('ref_code')
 	},
-	(t) => [index('evidence_item_engagement').on(t.engagementId), index('evidence_item_event').on(t.eventId)]
+	(t) => [
+		index('evidence_item_engagement').on(t.engagementId),
+		index('evidence_item_event').on(t.eventId),
+		uniqueIndex('evidence_item_ref').on(t.engagementId, t.refCode)
+	]
 );
 
 /** An auditor note taken during an event: a plain note, a promise or a suspected issue, with mentions. */

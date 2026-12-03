@@ -25,7 +25,7 @@ From the auditor's notes, and from the transcript, extract:
 - **suspected issues**: what the auditor suspects, and which requirement it concerns.
 - **documents mentioned** that were not received.
 
-Write them with `upsert_notes`: `type` note, promise or issue, and `mentions` (`{type, id, label}` from `get_event_status` and `get_engagement_overview`). A promise mentioning planned evidence sets it to promised; give `due` only when a date was said. A document mentioned but not received: an `artifact` mention with an empty `id`. Say which items you inferred from prose rather than read from the auditor's own lines.
+Write them with `upsert_notes`: `type` note, promise or issue, and `mentions` (`{type, id, label}` from `get_event_status` and `get_engagement_overview`). Name planned evidence by its EV code (such as EV-12) in the text too, so the auditor can read the note back. A promise mentioning planned evidence sets it to promised; give `due` only when a date was said. A document mentioned but not received: an `artifact` mention with an empty `id`. Say which items you inferred from prose rather than read from the auditor's own lines.
 
 ### 3. Link material to planned evidence
 

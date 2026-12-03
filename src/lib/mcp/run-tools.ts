@@ -22,7 +22,7 @@ import {
 	imageDataUrl,
 	imageDescription
 } from '#lib/domain/image-descriptions.ts';
-import { EVIDENCE_KINDS, getEvent, listEvidence } from '#lib/domain/planning.ts';
+import { EVIDENCE_KINDS, getEvent, listEvidence, resolveEvidence } from '#lib/domain/planning.ts';
 import { proposeRewrite } from '#lib/domain/evidence-review.ts';
 import { criteriaOf } from '#lib/domain/library.ts';
 import { listRisks } from '#lib/domain/risks.ts';
@@ -138,6 +138,7 @@ export function registerRunTools(
 					},
 					evidence: listEvidence(app, e.id, { eventId: ev.id }).map((x) => ({
 						id: x.id,
+						ref: x.refCode,
 						text: x.text,
 						kind: x.kind,
 						criticality: x.criticality,
@@ -172,7 +173,7 @@ export function registerRunTools(
 		{
 			title: 'Write notes',
 			description:
-				'Add auditor notes to an event, for example from a transcript: type note, promise or issue, with mentions ({type, id, label}; types requirement, internal_requirement, artifact, person, evidence_item). Give the id where you have it; otherwise a requirement by its reference ("nis2:Art. 21(2)(b)" or "A.8.23", with or without its title), an internal requirement by its INT code, a document by its title, a role by its name and planned evidence by its text are found within the engagement. A promise mentioning planned evidence sets it to promised by the mentioned person. An artifact mention with an empty id records a document named but not received. Say in the text when you inferred a promise or issue.',
+				'Add auditor notes to an event, for example from a transcript: type note, promise or issue, with mentions ({type, id, label}; types requirement, internal_requirement, artifact, person, evidence_item). Give the id where you have it; otherwise a requirement by its reference ("nis2:Art. 21(2)(b)" or "A.8.23", with or without its title), an internal requirement by its INT code, a document by its title, a role by its name and planned evidence by its EV code (such as EV-12) or its text are found within the engagement; an EV code written in the text mentions that item too. A promise mentioning planned evidence sets it to promised by the mentioned person. An artifact mention with an empty id records a document named but not received. Say in the text when you inferred a promise or issue.',
 			inputSchema: {
 				engagement_id: engagementId,
 				event_id: z.string().min(1),
@@ -241,7 +242,7 @@ export function registerRunTools(
 		({ engagement_id, evidence_item_id, ...input }) =>
 			run(() => {
 				const e = engagement(engagement_id);
-				const x = proposeRewrite(app, actor, e.id, evidence_item_id, input);
+				const x = proposeRewrite(app, actor, e.id, resolveEvidence(app, e.id, evidence_item_id), input);
 				return { id: x.id, text: x.text, proposal: x.rewrite };
 			})
 	);
@@ -251,7 +252,7 @@ export function registerRunTools(
 		{
 			title: 'Propose evidence links',
 			description:
-				'Propose that an artifact shows planned evidence: where in it (locator: page, row, timestamp), a short excerpt, and sufficiency (supports, partial, contradicts). Links are proposed; the auditor confirms them, which marks the evidence received.',
+				'Propose that an artifact shows planned evidence (evidence_item_id: its id or EV code): where in it (locator: page, row, timestamp), a short excerpt, and sufficiency (supports, partial, contradicts). Links are proposed; the auditor confirms them, which marks the evidence received.',
 			inputSchema: {
 				engagement_id: engagementId,
 				links: z
@@ -274,13 +275,14 @@ export function registerRunTools(
 				return {
 					links: app.sqlite.transaction(() =>
 						links.map((l) => {
+							const itemId = resolveEvidence(app, e.id, l.evidence_item_id);
 							const existing = listLinks(app, e.id).find(
-								(x) => x.artifactId === l.artifact_id && x.evidenceItemId === l.evidence_item_id
+								(x) => x.artifactId === l.artifact_id && x.evidenceItemId === itemId
 							);
 							if (existing) return { id: existing.id, status: existing.status, created: false };
 							const r = addEvidenceLink(app, actor, e.id, {
 								artifactId: l.artifact_id,
-								evidenceItemId: l.evidence_item_id,
+								evidenceItemId: itemId,
 								locator: l.locator ?? null,
 								excerpt: l.excerpt ?? null,
 								sufficiency: l.sufficiency

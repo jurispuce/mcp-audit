@@ -299,8 +299,9 @@
 									{:else}
 										<ItemCard
 											state={x.proposed ? 'proposed' : 'default'}
-											ref="{kindLabel.get(x.kind)} · {x.requirementRefs.join(', ') || 'no requirement'}{x
-												.internalRefs.length
+											ref="{x.refCode ? `${x.refCode} · ` : ''}{kindLabel.get(
+												x.kind
+											)} · {x.requirementRefs.join(', ') || 'no requirement'}{x.internalRefs.length
 												? ` · tests ${x.internalRefs.join(', ')}`
 												: ''}{multiple ? ` · ${x.scopeName}` : ''}"
 											title={x.text}

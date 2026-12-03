@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -7,7 +7,7 @@ import { createTestDatabase } from '#lib/db/test-db.ts';
 import { uploadArtifacts } from './artifacts';
 import './entities';
 import { createEngagement, type Engagement } from './engagements';
-import { ForbiddenError, ValidationError } from './errors';
+import { ForbiddenError, NotFoundError, ValidationError } from './errors';
 import {
 	acceptRewrite,
 	markNotNeeded,
@@ -15,7 +15,16 @@ import {
 	proposeRewrite,
 	rejectRewrite
 } from './evidence-review';
-import { addEvidenceLink, confirmLink, inbox, listLinks, listNotes } from './execution';
+import {
+	addEvidenceLink,
+	addNote,
+	confirmLink,
+	inbox,
+	listLinks,
+	listNotes,
+	mentionOptions,
+	resolveMention
+} from './execution';
 import { addInternal } from './internal';
 import { getItemHistory } from './items';
 import { findRequirement, getSourceByCode } from './library';
@@ -26,6 +35,7 @@ import {
 	listEvidence,
 	removeEvent,
 	removeEvidence,
+	resolveEvidence,
 	updateEvidence,
 	type PlanEvent
 } from './planning';
@@ -230,5 +240,53 @@ describe('clarify with AI (#121)', () => {
 		// The guard rail is unchanged for the item's own fields.
 		updateEvidence(app, ai, e.id, gap.id, item(gap.id)!.version, { text: 'Incident log' });
 		expect(item(gap.id)!.proposed).toBe(true);
+	});
+});
+
+describe('EV identifiers (#122)', () => {
+	it('numbers planned evidence per engagement and never reuses a number', () => {
+		const a = gapList();
+		const b = addEvidence(app, human, e.id, ev.id, { text: 'Incident log', requirement_ids: [req('b')] });
+		expect([a.refCode, b.refCode]).toEqual(['EV-1', 'EV-2']);
+		removeEvidence(app, human, e.id, b.id);
+		expect(addEvidence(app, human, e.id, ev.id, { text: 'Access review' }).refCode).toBe('EV-3');
+		expect(resolveEvidence(app, e.id, 'ev-1')).toBe(a.id);
+		expect(() => resolveEvidence(app, e.id, 'EV-2')).toThrow(NotFoundError);
+		const other = createEngagement(app, human, {
+			name: 'Other',
+			auditeeName: 'Other SIA',
+			startDate: '2026-12-01'
+		});
+		const ev2 = addEvent(app, human, other.id, { title: 'Kick-off' });
+		expect(addEvidence(app, human, other.id, ev2.id, { text: 'Policy' }).refCode).toBe('EV-1');
+	});
+
+	it('notes mention planned evidence by its EV code, picked with "@" or typed in the text', () => {
+		const a = gapList();
+		const option = mentionOptions(app, e.id, ev.id).find((o) => o.type === 'evidence_item')!;
+		expect(option).toMatchObject({ id: a.id, label: 'EV-1', hint: a.text });
+		const { note } = addNote(app, human, e.id, ev.id, { text: 'They showed the gap list, see ev-1' });
+		expect(note.mentions).toEqual([{ type: 'evidence_item', id: a.id, label: 'EV-1' }]);
+		expect(resolveMention(app, e.id, { type: 'evidence_item', id: '', label: 'EV-1' })).toMatchObject({
+			id: a.id
+		});
+	});
+
+	it('the migration numbers existing items in plan order: event date and time, then position', () => {
+		const late = addEvent(app, human, e.id, { title: 'Late', date: '2026-11-20', start_time: '14:00' });
+		const early = addEvent(app, human, e.id, { title: 'Early', date: '2026-11-18', start_time: '09:00' });
+		const x1 = addEvidence(app, human, e.id, late.id, { text: 'Late item' });
+		const x2 = addEvidence(app, human, e.id, early.id, { text: 'Early item' });
+		const x3 = addEvidence(app, human, e.id, early.id, { text: 'Early second' });
+		app.sqlite.prepare('UPDATE evidence_item SET ref_code = NULL').run();
+		const sql = readFileSync(
+			path.resolve(import.meta.dirname, '../../../drizzle/0033_evidence_ref.sql'),
+			'utf8'
+		)
+			.split('--> statement-breakpoint')
+			.find((s) => s.includes('UPDATE'))!;
+		app.sqlite.exec(sql);
+		const code = (id: string) => item(id)!.refCode;
+		expect([code(x2.id), code(x3.id), code(x1.id)]).toEqual(['EV-1', 'EV-2', 'EV-3']);
 	});
 });
