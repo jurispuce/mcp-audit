@@ -48,7 +48,13 @@ test('link a received document to the evidence that asks for it; the event shows
 	const before = (await counts.textContent())!;
 	const toObtain = Number(/(\d+) to obtain/.exec(before)![1]);
 	const receivedBefore = Number(/(\d+) already/.exec(before)![1]);
+	// The proposals are listed in the bar before Accept all (#140); a line jumps to its row.
+	const list = page.getByTestId('proposal-list');
+	await expect(list).toContainText('Incident response plan, whole document · supports');
+	await list.getByRole('link', { name: /Approved incident response plan/ }).click();
+	await expect(page).toHaveURL(/#ev-/);
 	const row = page.getByTestId('evidence-Approved incident response plan');
+	await expect(row).toHaveAttribute('id', new URL(page.url()).hash.slice(1));
 	await expect(row.getByTestId('proposed-link')).toContainText(
 		'Incident response plan, whole document · supports'
 	);
