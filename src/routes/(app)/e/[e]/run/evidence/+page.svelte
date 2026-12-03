@@ -39,7 +39,7 @@
 	<summary class="au-btn au-btn--small">Filter{filtered ? ' (on)' : ''}</summary>
 	<form method="GET" class="au-row au-wrap au-filters__form" data-sveltekit-keepfocus>
 		<span class="au-field"
-			><label for="ev-q">Search</label><input
+			><label for="ev-q">Search planned evidence</label><input
 				id="ev-q"
 				name="q"
 				type="search"

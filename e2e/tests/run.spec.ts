@@ -306,7 +306,7 @@ test('Run, Evidence: all planned evidence across events, filtered in the address
 	await expect(page.getByTestId('evidence-counts')).toContainText(`${total} of ${total}`);
 
 	await page.getByText('Filter', { exact: true }).click();
-	await page.getByLabel('Search').fill('leaver');
+	await page.getByLabel('Search planned evidence').fill('leaver');
 	await page.getByRole('button', { name: 'Show' }).click();
 	await expect(page).toHaveURL(/q=leaver/);
 	await expect(rows).toHaveCount(1);
