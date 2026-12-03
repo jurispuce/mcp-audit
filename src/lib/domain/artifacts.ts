@@ -580,7 +580,7 @@ export function versionStem(name: string | null): string {
 		.toLowerCase()
 		.replace(/\.[a-z0-9]{1,5}$/, '')
 		.replace(/\(\d+\)/g, ' ')
-		.replace(/[_\-.,]+/g, ' ')
+		.replace(/[_\-.,\s]+/g, ' ')
 		.replace(/\b(19|20)\d{2} ?\d{2} ?\d{2}\b/g, ' ')
 		.replace(/\b\d{1,2} \d{1,2} (19|20)\d{2}\b/g, ' ')
 		.replace(/\b(v|ver|version|versija|rev|revision|red|redakcija|ed|edition) ?\d+( \d+)*\b/g, ' ')
