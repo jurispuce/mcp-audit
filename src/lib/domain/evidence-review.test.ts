@@ -9,6 +9,7 @@ import './entities';
 import { createEngagement, type Engagement } from './engagements';
 import { ForbiddenError, NotFoundError, ValidationError } from './errors';
 import {
+	acceptEventProposals,
 	acceptRewrite,
 	markNotNeeded,
 	notNeededPreviews,
@@ -28,6 +29,7 @@ import {
 } from './execution';
 import { addInternal, whereWritten } from './internal';
 import { getItemHistory } from './items';
+import { listProposals, reviewProposalItems } from './proposals';
 import { findRequirement, getSourceByCode } from './library';
 import { importBuiltInSource } from './library-import';
 import {
@@ -331,5 +333,49 @@ describe('where internal requirements are written (#123)', () => {
 		});
 		expect(links.internal[0]).toMatchObject({ where: 'Access Control Policy.txt, §4.3' });
 		expect(whereWritten({ document: null, section: 'Annex B' })).toBe('Annex B');
+	});
+});
+
+describe('statuses from the notes (#128)', () => {
+	it('AI proposes a status; accepting sets it, the event Accept all takes links and statuses together', async () => {
+		const a = gapList();
+		const b = addEvidence(app, human, e.id, ev.id, { text: 'Incident log', requirement_ids: [req('b')] });
+		const x = proposeRewrite(app, ai, e.id, a.id, {
+			action: 'status',
+			status: 'partial',
+			explanation: '10:42 "we showed the gap list on screen"'
+		});
+		expect(x).toMatchObject({
+			status: 'planned',
+			proposed: false,
+			rewrite: { action: 'status', status: 'partial' }
+		});
+		expect(() =>
+			proposeRewrite(app, ai, e.id, b.id, { action: 'status', status: 'planned' as never, explanation: 'x' })
+		).toThrow(/received, partial or missing/);
+		addEvidenceLink(app, ai, e.id, { artifactId: (await upload('log.txt')).id, evidenceItemId: b.id });
+		expect(listProposals(app, e.id, 'evidence_change').map((p) => p.id)).toEqual([a.id]);
+		expect(() => acceptEventProposals(app, ai, e.id, ev.id)).toThrow(ForbiddenError);
+		expect(acceptEventProposals(app, human, e.id, ev.id)).toEqual({ links: 1, statuses: 1 });
+		expect(item(a.id)).toMatchObject({ status: 'partial', rewrite: null });
+		expect(item(b.id)!.status).toBe('received');
+		expect(getItemHistory(app, 'evidence_item', a.id)[0]).toMatchObject({
+			note: 'Partly received, as proposed'
+		});
+	});
+
+	it('a status proposal is reviewed like any proposal, and is refused when it changes nothing', () => {
+		const a = gapList();
+		expect(() =>
+			proposeRewrite(app, ai, e.id, a.id, { action: 'status', status: 'missing', explanation: 'Not shown' })
+		).not.toThrow();
+		expect(reviewProposalItems(app, human, e.id, 'evidence_change', [a.id], 'reject')).toMatchObject({
+			done: 1
+		});
+		expect(item(a.id)).toMatchObject({ status: 'planned', rewrite: null });
+		updateEvidence(app, human, e.id, a.id, item(a.id)!.version, { status: 'missing' });
+		expect(() =>
+			proposeRewrite(app, ai, e.id, a.id, { action: 'status', status: 'missing', explanation: 'Not shown' })
+		).toThrow(/already missing/);
 	});
 });

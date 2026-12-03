@@ -26,6 +26,10 @@
 	};
 	const statusLabel = $derived(new Map(data.statuses));
 	const proposed = $derived(data.links.filter((l) => l.status === 'proposed'));
+	// Statuses AI proposed from the notes (#128) are reviewed with the proposed links.
+	const statusProposals = $derived(data.evidence.filter((x) => x.rewrite?.action === 'status'));
+	const selectable = $derived([...proposed.map((l) => l.id), ...statusProposals.map((x) => `item:${x.id}`)]);
+	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 	const first = $derived(data.notes.length ? Date.parse(data.notes[0]!.at) : 0);
 	const offset = (at: string) => {
 		const s = Math.max(0, Math.round((Date.parse(at) - first) / 1000));
@@ -92,26 +96,30 @@
 		hint="Reads this event's notes and documents and proposes evidence links, promises and issues."
 	/>
 
-	{#if proposed.length}
+	{#if selectable.length}
 		<div class="au-proposal" data-testid="link-proposals">
 			<span class="au-proposal__text"
-				>{proposed.length} evidence {proposed.length === 1 ? 'link' : 'links'} proposed by AI</span
+				>{[
+					proposed.length ? plural(proposed.length, 'evidence link', 'evidence links') : '',
+					statusProposals.length ? plural(statusProposals.length, 'status', 'statuses') : ''
+				]
+					.filter(Boolean)
+					.join(' and ')} proposed by AI</span
 			>
-			<form method="POST" action="?/acceptAllLinks" use:enhance={keep}>
-				<input type="hidden" name="event" value={ev.id} />
+			<form method="POST" action="?/acceptAll" use:enhance={keep}>
 				<button class="au-btn au-btn--small au-btn--primary" type="submit">Accept all</button>
 			</form>
 		</div>
 		<SelectionBar
 			id="select-links"
-			all={proposed.map((l) => l.id)}
+			all={selectable}
 			bind:selected={selectedLinks}
-			acceptAction="?/acceptSelectedLinks"
-			rejectAction="?/rejectSelectedLinks"
-			noun={['proposed link', 'proposed links']}
+			acceptAction="?/acceptSelected"
+			rejectAction="?/rejectSelected"
+			noun={statusProposals.length ? ['proposal', 'proposals'] : ['proposed link', 'proposed links']}
 		/>
-		{#if proposed.length > 1}
-			<p class="au-muted">Each proposed link is listed under its planned evidence below.</p>
+		{#if selectable.length > 1}
+			<p class="au-muted">Each proposal is listed under its planned evidence below.</p>
 		{/if}
 	{/if}
 
@@ -166,7 +174,7 @@
 						>
 						{#each links.filter((l) => l.status === 'proposed') as l (l.id)}
 							<span class="au-row au-wrap au-proposed-link" data-testid="proposed-link">
-								{#if proposed.length > 1}
+								{#if selectable.length > 1}
 									<label class="au-check-row">
 										<input
 											type="checkbox"
@@ -244,8 +252,27 @@
 							{@const p = x.rewrite}
 							<span class="au-rewrite" data-testid="rewrite-proposal">
 								<span class="au-row au-wrap">
+									{#if p.action === 'status' && selectable.length > 1}
+										<label class="au-check-row">
+											<input
+												type="checkbox"
+												form="select-links"
+												name="ids"
+												value="item:{x.id}"
+												bind:group={selectedLinks}
+												aria-label="Select the proposed status of {x.text}"
+											/>
+											Select
+										</label>
+									{/if}
 									<span class="au-badge au-badge--ai">Proposed by AI</span>
-									<strong>{p.action === 'not_needed' ? 'Not needed' : 'Reworded'}</strong>
+									<strong
+										>{p.action === 'status'
+											? (statusLabel.get(p.status!) ?? p.status)
+											: p.action === 'not_needed'
+												? 'Not needed'
+												: 'Reworded'}</strong
+									>
 								</span>
 								<span>{p.explanation}</span>
 								{#if p.action === 'rewrite'}

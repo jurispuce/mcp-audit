@@ -20,11 +20,14 @@ import { confirmKind, rejectKind } from './recognition';
 import {
 	acceptEvent,
 	acceptEvidence,
+	evidenceLabel,
 	listEvents,
 	listEvidence,
 	rejectEvent,
-	removeEvidence
+	removeEvidence,
+	STATUS_LABELS
 } from './planning';
+import { acceptRewrite, rejectRewrite } from './evidence-review';
 import { listAssessmentUnits } from './selection';
 import { acceptRisk, listRisks, rejectRisk } from './risks';
 import type { Actor } from './write';
@@ -46,6 +49,7 @@ const ENTITY: Record<ProposalType, string> = {
 	recheck: 'requirement',
 	event: 'event',
 	evidence: 'evidence_item',
+	evidence_change: 'evidence_item',
 	link: 'evidence_link',
 	finding: 'finding'
 };
@@ -228,6 +232,25 @@ export function listProposals(app: AppDatabase, engagementId: string, type?: Pro
 				path: `/plan/events?event=${x.eventId}`,
 				version: x.version
 			});
+	// A proposal waiting on planned evidence (#121, #128): a rewrite, not needed, or a status from the notes.
+	if (want('evidence_change'))
+		for (const x of listEvidence(app, e.id).filter((x) => x.rewrite)) {
+			const p = x.rewrite!;
+			out.push({
+				type: 'evidence_change',
+				id: x.id,
+				title: `${evidenceLabel(x)}: ${
+					p.action === 'status'
+						? STATUS_LABELS[p.status!].toLowerCase()
+						: p.action === 'not_needed'
+							? 'not needed'
+							: 'reworded'
+				}`,
+				detail: p.explanation,
+				path: `/run/events/${x.eventId}`,
+				version: x.version
+			});
+		}
 	if (want('link')) {
 		const evidence = new Map(listEvidence(app, e.id).map((x) => [x.id, x]));
 		for (const l of listLinks(app, e.id).filter((l) => l.status === 'proposed')) {
@@ -307,6 +330,7 @@ const WAITING: Record<ProposalType, string> = {
 	evidence: `SELECT 1 FROM evidence_item x
 	            WHERE x.engagement_id = ? AND x.id = ? AND x.deleted = 0 AND x.proposed = 1
 	              AND NOT EXISTS (SELECT 1 FROM event ev WHERE ev.id = x.event_id AND ev.deleted = 0 AND ev.proposed = 1)`,
+	evidence_change: `SELECT 1 FROM evidence_item WHERE engagement_id = ? AND id = ? AND deleted = 0 AND rewrite_proposal IS NOT NULL`,
 	link: `SELECT 1 FROM evidence_link WHERE engagement_id = ? AND id = ? AND deleted = 0 AND status = 'proposed'`,
 	finding: `SELECT 1 FROM finding WHERE engagement_id = ? AND id = ? AND deleted = 0 AND status = 'proposed'`
 };
@@ -351,6 +375,9 @@ export function acceptProposalItem(
 		case 'evidence':
 			acceptEvidence(app, actor, engagementId, id);
 			break;
+		case 'evidence_change':
+			acceptRewrite(app, actor, engagementId, id);
+			break;
 		case 'link':
 			confirmLink(app, actor, engagementId, id);
 			break;
@@ -392,6 +419,9 @@ export function rejectProposalItem(
 			break;
 		case 'evidence':
 			removeEvidence(app, actor, engagementId, id);
+			break;
+		case 'evidence_change':
+			rejectRewrite(app, actor, engagementId, id);
 			break;
 		case 'link':
 			removeLink(app, actor, engagementId, id);

@@ -224,11 +224,15 @@ export function registerRunTools(
 		{
 			title: 'Propose rewording planned evidence',
 			description:
-				'Propose how to reword one planned evidence item that is unclear, or that it is not needed. action rewrite: give at least one of a new text (one concrete thing the auditee can show, worded so they know what to bring), kind, requirements and internal_requirements (INT codes). action not_needed: the item is not evidence to obtain (a question, task or reminder for the auditor); give a short note to keep on the event instead. Always give an explanation: what exactly to ask for, from whom, and what good evidence looks like. Stored as a proposal on the item; the auditor accepts or rejects it, and a newer proposal replaces the one waiting.',
+				'Propose how to reword one planned evidence item that is unclear, or that it is not needed. action rewrite: give at least one of a new text (one concrete thing the auditee can show, worded so they know what to bring), kind, requirements and internal_requirements (INT codes). action status: the notes of the event (or what was shown and noted) show the item was received, partly received (partial) or is missing, with no document to link; cite the time and text of the note in the explanation. Testimony alone is at most partial for evidence of kind record, observation or technical; when a document or screenshot shows it, propose the link with link_evidence instead. action not_needed: the item is not evidence to obtain (a question, task or reminder for the auditor); give a short note to keep on the event instead. Always give an explanation: what exactly to ask for, from whom, and what good evidence looks like. Stored as a proposal on the item; the auditor accepts or rejects it, and a newer proposal replaces the one waiting.',
 			inputSchema: {
 				engagement_id: engagementId,
 				evidence_item_id: z.string().min(1),
-				action: z.enum(['rewrite', 'not_needed']),
+				action: z.enum(['rewrite', 'not_needed', 'status']),
+				status: z
+					.enum(['received', 'partial', 'missing'])
+					.optional()
+					.describe('For action status: what the notes show.'),
 				explanation: z.string().min(1).max(2000),
 				text: z.string().max(1000).optional(),
 				kind: z.enum(EVIDENCE_KINDS).optional(),

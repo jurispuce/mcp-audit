@@ -26,8 +26,9 @@ You run inside mcp-audit as one action started by an auditor on an event. You ca
    - `locator` (section, page, paragraph, cell range or timestamp; leave it empty when the whole document is the evidence);
    - a short `excerpt` in the original language;
    - `sufficiency`: `supports`, `partial` or `contradicts`.
-4. Summary:
-   - links proposed;
+4. Tick off what was received: for each planned evidence item still planned, promised or missing, where the notes show it was received, partly received or is missing and no document or screenshot shows it, propose the status with `propose_evidence_rewrite` (action `status`, the note's time and text in the explanation). Testimony alone is at most `partial` for kind record, observation or technical. Where material shows it, the link in step 3 is enough.
+5. Summary:
+   - links and statuses proposed;
    - evidence still missing, highest criticality first;
    - promises with owners and dates;
    - suspected issues and their requirements;

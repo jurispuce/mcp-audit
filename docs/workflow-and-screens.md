@@ -114,7 +114,7 @@ Any record opens as an item sheet (right panel on desktop, full screen on a phon
   - `/issue` records a suspected issue: shown on the Findings card for the mentioned requirement, never in anything shared with the auditee.
   - `/document` with an unknown name creates a document in state "mentioned".
 - Files and transcripts: add an artifact; link it to an evidence item with sufficiency (supports, partial, contradicts).
-- "Process event materials" proposes links for unlinked artifacts.
+- "Process event materials" proposes links for unlinked artifacts, and (#128) the status of planned evidence the notes show was received, partly received or is missing with no document to link, citing the note. Proposed statuses show on their rows and are accepted with the links: **Accept all**, or selected together.
 - Post-event report: received, partly received, promised, missing, promises made. Suspected issues are for the auditor only.
 - *Prototype only:* artifacts are title and text; mentions are single words while typing; processing is simulated.
 

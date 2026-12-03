@@ -43,7 +43,7 @@ When the auditor finds a planned evidence item unclear, or it is not something t
 
 ### 5. Statuses
 
-Statuses follow the confirmed links. For evidence clearly not provided, say so in your summary rather than changing statuses.
+Statuses follow the confirmed links. Where the notes show planned evidence was received, partly received or is missing and no document or screenshot shows it (a demonstration, an answer, something shown on screen and noted), propose the status with `propose_evidence_rewrite`, action `status`, citing the note's time and text in the explanation. Testimony alone is at most `partial` for evidence of kind record, observation or technical. Where a document or screenshot shows it, propose the link instead. The auditor accepts the statuses with the links on the event screen.
 
 ### 6. Post-event report
 
