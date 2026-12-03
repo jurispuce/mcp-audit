@@ -63,6 +63,7 @@ Five engagement buttons and two library buttons, each running the matching skill
 | Check scope against SoA | Set-up, Requirements (ISO/IEC 27001 and 27701) | audit-engagement-setup | The SoA's lines recorded; conflicts with the scope flagged for the auditor |
 | Draft plan | Plan, Events | audit-plan-builder | Proposed events and planned evidence |
 | Process event materials | Event screen | audit-event-debrief | Proposed evidence links, statuses, draft report |
+| Process uploaded files | Event screen | audit-event-debrief | Images described, kinds, internal requirements from new rule documents with follow-up evidence, links |
 | Clarify with AI | Event screen, per planned evidence | audit-event-debrief | A proposed rewrite of the item, or not needed with a note, with an explanation |
 | Propose finding(s) | Findings | audit-assurance-review | Proposed findings with rationale |
 | Find roles | Library, Import | audit-library-curator | A proposed source with whom the document applies to, for the auditor to choose from (#108) |

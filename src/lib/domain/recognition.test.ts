@@ -187,4 +187,13 @@ describe('what the documents hold for later steps (#115)', () => {
 		expect(setupDocuments(app, e.id).map((a) => a.displayName)).toEqual(['Policy']);
 		expect(documentFindings(app, e.id).withoutKind).toBe(0);
 	});
+
+	it('but a rule document captured at an event is a set-up document too, keeping its event (#139)', () => {
+		const ev = addEvent(app, human, e.id, { title: 'Access interview' });
+		doc('Leaver procedure', { kind: 'procedure', eventId: ev.id });
+		doc('Whiteboard photo', { eventId: ev.id });
+		const docs = setupDocuments(app, e.id);
+		expect(docs.map((a) => a.displayName)).toEqual(['Leaver procedure']);
+		expect(docs[0]!.eventId).toBe(ev.id);
+	});
 });

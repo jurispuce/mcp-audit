@@ -54,6 +54,8 @@
 		async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) =>
 			update({ reset: false });
 	let promising = $state<string | null>(null);
+	// Where Process uploaded files plans follow-up evidence (#139); empty: a Follow-up event.
+	let followup = $state('');
 	// Notes (#127): the one being edited, its type while editing, and the one being closed.
 	let editingNote = $state<string | null>(null);
 	let editType = $state<string>('note');
@@ -740,15 +742,27 @@
 			</label>
 			<button class="au-visually-hidden" type="submit">Upload</button>
 		</form>
-		{#if data.images}
-			<AiAction
-				action="describe_images"
-				label="Describe images"
-				context={{ event_id: data.event.id }}
-				hint={data.imagesToDescribe
-					? `${data.imagesToDescribe} ${data.imagesToDescribe === 1 ? 'image has' : 'images have'} no text yet. A model that can see images writes what each shows, so it can be read and linked as evidence.`
-					: 'Every image has a description. Correct one on Set-up, Documents.'}
-			/>
+		<!-- Any file captured here (#139): images described, documents recognised, new procedures' internal
+		     requirements extracted with follow-up evidence drafted, and links proposed. -->
+		{#if data.artifacts.some((a) => a.state === 'received')}
+			<div class="au-stack">
+				<span class="au-field"
+					><label for="followup-event">Plan follow-up evidence at</label><select
+						id="followup-event"
+						bind:value={followup}
+						><option value="">A "Follow-up" event (AI drafts it if there is none)</option
+						>{#each data.otherEvents as o (o.id)}<option value={o.id}
+								>{o.title}{o.date ? ` · ${o.date}` : ''}</option
+							>{/each}</select
+					></span
+				>
+				<AiAction
+					action="process_files"
+					label="Process uploaded files"
+					context={{ event_id: data.event.id, followup_event_id: followup || undefined }}
+					hint={`Reads the files captured here: ${data.imagesToDescribe ? `describes ${data.imagesToDescribe} ${data.imagesToDescribe === 1 ? 'image' : 'images'}, ` : ''}recognises documents, takes internal requirements from new procedures and policies with follow-up evidence to test them, and proposes links to this event's planned evidence.`}
+				/>
+			</div>
 		{/if}
 		<ul class="au-list" aria-label="Event artifacts">
 			{#each data.artifacts as a (a.id)}

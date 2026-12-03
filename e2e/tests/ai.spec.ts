@@ -422,6 +422,25 @@ test('Describe images: screenshots get a description to read and link; a person 
 	await expect(image.getByTestId('image-description')).not.toContainText('Written by AI');
 });
 
+test('Process uploaded files: a procedure at an event gives internal requirements, follow-up evidence and a link (#139)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/run/events/${e.events[0]!.id}`);
+	await page.locator('input[name="files"]:not([capture])').setInputFiles({
+		name: 'leaver-procedure.txt',
+		mimeType: 'text/plain',
+		buffer: Buffer.from('2 Leavers are disabled on their last day.')
+	});
+	await expect(page.getByRole('status')).toContainText('1 file added');
+	await page.getByLabel('Plan follow-up evidence at').selectOption({ index: 1 });
+	await runAction(page, 'process_files', 'Process uploaded files');
+	await expect(page.getByTestId('link-proposals')).toContainText('1 evidence link proposed by AI');
+	await page.goto(`/e/${e.id}/proposals`);
+	await expect(page.getByText('Leavers are disabled on their last day')).toBeVisible();
+	await expect(page.getByText('Leaver list showing last day and disable date')).toBeVisible();
+});
+
 test('ISO 27001: upload the SoA, check the scope against it with AI, keep or remove each conflict (#81)', async ({
 	page,
 	baseURL

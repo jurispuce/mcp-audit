@@ -19,6 +19,7 @@ import {
 import {
 	EVIDENCE_STATUSES,
 	getEvent,
+	listEvents,
 	listEvidence,
 	STATUS_LABELS,
 	updateEvidence
@@ -64,6 +65,9 @@ export const load: PageServerLoad = ({ params }) => {
 			links: listLinks(app, params.e, { eventId: event.id }),
 			notNeeded: notNeededPreviews(app, params.e, event.id),
 			picker: pickerData(params.e),
+			otherEvents: listEvents(app, params.e)
+				.filter((x) => x.id !== event.id && !x.proposed)
+				.map((x) => ({ id: x.id, title: x.title, date: x.date })),
 			mentions: mentionOptions(app, params.e, event.id),
 			statuses: EVIDENCE_STATUSES.map((s) => [s, STATUS_LABELS[s]] as [string, string]),
 			report: (() => {
