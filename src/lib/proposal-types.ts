@@ -8,6 +8,7 @@ export const PROPOSAL_TYPES = [
 	'recheck',
 	'event',
 	'evidence',
+	'evidence_change',
 	'link',
 	'finding'
 ] as const;
@@ -21,6 +22,7 @@ export const PROPOSAL_LABELS: Record<ProposalType, [string, string]> = {
 	recheck: ['internal requirement to review', 'internal requirements to review'],
 	event: ['drafted event', 'drafted events'],
 	evidence: ['planned evidence item', 'planned evidence items'],
+	evidence_change: ['change to planned evidence', 'changes to planned evidence'],
 	link: ['evidence link', 'evidence links'],
 	finding: ['finding', 'findings']
 };

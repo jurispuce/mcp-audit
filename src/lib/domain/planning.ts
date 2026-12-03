@@ -273,7 +273,14 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 		if (column === 'requirement_ids' || column === 'internal_ids') return `${idList(value).length}`;
 		if (column === 'rewrite_proposal') {
 			const p = rewriteOf(value);
-			return p ? (p.action === 'not_needed' ? 'Not needed' : 'Reworded') + `: ${p.explanation}` : '';
+			if (!p) return '';
+			const what =
+				p.action === 'status'
+					? STATUS_LABELS[p.status!]
+					: p.action === 'not_needed'
+						? 'Not needed'
+						: 'Reworded';
+			return `${what}: ${p.explanation}`;
 		}
 		if (column === 'deleted') return Number(value) === 1 ? 'Yes' : 'No';
 		return value == null ? '' : String(value);
@@ -493,8 +500,10 @@ export interface EvidenceItem {
  * `explanation` says what exactly to ask for, from whom, and what good evidence looks like.
  */
 export interface EvidenceRewrite {
-	action: 'rewrite' | 'not_needed';
+	/** status (#128): the item was received, partly received or is missing, from the event's notes. */
+	action: 'rewrite' | 'not_needed' | 'status';
 	explanation: string;
+	status?: 'received' | 'partial' | 'missing';
 	text?: string;
 	kind?: EvidenceKind;
 	requirement_ids?: string[];
@@ -512,10 +521,15 @@ export function rewriteOf(value: unknown): EvidenceRewrite | null {
 	} catch {
 		return null;
 	}
-	const action = v?.action === 'not_needed' ? 'not_needed' : v?.action === 'rewrite' ? 'rewrite' : null;
+	const action = (['rewrite', 'not_needed', 'status'] as const).find((a) => a === v?.action) ?? null;
 	const explanation = str(v?.explanation);
 	if (!action || !explanation) return null;
 	const out: EvidenceRewrite = { action, explanation };
+	if (action === 'status') {
+		const status = (['received', 'partial', 'missing'] as const).find((s) => s === v.status);
+		if (!status) return null;
+		out.status = status;
+	}
 	if (str(v.text)) out.text = str(v.text);
 	if (EVIDENCE_KINDS.includes(v.kind as EvidenceKind)) out.kind = v.kind as EvidenceKind;
 	if (Array.isArray(v.requirement_ids)) out.requirement_ids = idList(v.requirement_ids);

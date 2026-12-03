@@ -1,6 +1,6 @@
 import type { AppDatabase } from '#lib/db/client.ts';
 import { NotFoundError, ValidationError } from './errors';
-import { addNote, listLinks, type Note } from './execution';
+import { acceptAllLinks, addNote, listLinks, type Note } from './execution';
 import { requireHuman } from './guards';
 import { resolveInternal } from './internal';
 import { resolveRequirementRef } from './library';
@@ -9,6 +9,7 @@ import {
 	evidenceDefinition,
 	listEvidence,
 	removeEvidence,
+	STATUS_LABELS,
 	type EvidenceItem,
 	type EvidenceKind,
 	type EvidenceRewrite
@@ -105,8 +106,10 @@ export function markNotNeeded(
 }
 
 export interface RewriteInput {
-	action: 'rewrite' | 'not_needed';
+	action: 'rewrite' | 'not_needed' | 'status';
 	explanation: string;
+	/** For action status (#128): what the event's notes show. */
+	status?: 'received' | 'partial' | 'missing' | null;
 	text?: string | null;
 	kind?: string | null;
 	/** Requirement ids or references; only the engagement's selected requirements. */
@@ -133,11 +136,15 @@ export function proposeRewrite(
 		throw new ValidationError('Explain what to ask for, from whom, and what good evidence looks like.', {
 			explanation: 'Required'
 		});
-	const p: EvidenceRewrite = {
-		action: input.action === 'not_needed' ? 'not_needed' : 'rewrite',
-		explanation
-	};
-	if (p.action === 'not_needed') {
+	const action = input.action === 'not_needed' || input.action === 'status' ? input.action : 'rewrite';
+	const p: EvidenceRewrite = { action, explanation };
+	if (action === 'status') {
+		if (input.status !== 'received' && input.status !== 'partial' && input.status !== 'missing')
+			throw new ValidationError('Status is received, partial or missing.', { status: 'Invalid' });
+		if (input.status === x.status)
+			throw new ValidationError(`The item is already ${STATUS_LABELS[x.status].toLowerCase()}.`);
+		p.status = input.status;
+	} else if (action === 'not_needed') {
 		if (str(input.note)) p.note = str(input.note);
 	} else {
 		const text = str(input.text);
@@ -173,7 +180,11 @@ export function proposeRewrite(
 		id,
 		x.version,
 		{ rewrite_proposal: JSON.stringify(p) },
-		p.action === 'not_needed' ? 'Proposed as not needed' : 'Rewrite proposed'
+		p.action === 'status'
+			? `Proposed ${STATUS_LABELS[p.status!].toLowerCase()}`
+			: p.action === 'not_needed'
+				? 'Proposed as not needed'
+				: 'Rewrite proposed'
 	);
 	return itemOf(app, engagementId, id);
 }
@@ -189,6 +200,18 @@ export function acceptRewrite(
 	const x = itemOf(app, engagementId, id);
 	const p = x.rewrite;
 	if (!p) throw new ValidationError('There is no proposal to accept.');
+	if (p.action === 'status') {
+		updateEntity(
+			app,
+			actor,
+			evidenceDefinition,
+			id,
+			x.version,
+			{ status: p.status, rewrite_proposal: null },
+			`${STATUS_LABELS[p.status!]}, as proposed`
+		);
+		return { item: itemOf(app, engagementId, id), notNeeded: null };
+	}
 	if (p.action === 'not_needed')
 		return {
 			item: null,
@@ -226,4 +249,25 @@ export function rejectRewrite(
 	if (!x.rewrite) throw new ValidationError('There is no proposal to reject.');
 	updateEntity(app, actor, evidenceDefinition, id, x.version, { rewrite_proposal: null }, 'Rewrite rejected');
 	return itemOf(app, engagementId, id);
+}
+
+/**
+ * Accept all on the event screen (#128): the event's proposed evidence links and the statuses AI
+ * proposed from its notes. Rewrites and not needed are reviewed one by one.
+ */
+export function acceptEventProposals(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	eventId: string
+): { links: number; statuses: number } {
+	requireHuman(actor, 'Accepting proposals');
+	return app.sqlite.transaction(() => {
+		const links = acceptAllLinks(app, actor, engagementId, { eventId });
+		const waiting = listEvidence(app, engagementId).filter(
+			(x) => x.eventId === eventId && x.rewrite?.action === 'status'
+		);
+		for (const x of waiting) acceptRewrite(app, actor, engagementId, x.id);
+		return { links, statuses: waiting.length };
+	})();
 }

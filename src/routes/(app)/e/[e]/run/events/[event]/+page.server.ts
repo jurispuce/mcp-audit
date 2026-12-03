@@ -19,10 +19,12 @@ import {
 	STATUS_LABELS,
 	updateEvidence
 } from '#lib/domain/planning.ts';
+import { bulkMessage, reviewProposalItems } from '#lib/domain/proposals.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { formFailure, formValues, uiActor } from '#lib/server/http.ts';
 import { captureAction, linkActions } from '#lib/server/run.ts';
 import {
+	acceptEventProposals,
 	acceptRewrite,
 	markNotNeeded,
 	notNeededPreviews,
@@ -103,6 +105,21 @@ export const actions: Actions = {
 			return formFailure(e);
 		}
 	},
+	// Proposed links and proposed statuses together (#128); selected ids of statuses start with "item:".
+	acceptAll: async ({ locals, params }) => {
+		try {
+			const r = acceptEventProposals(appDatabase(), uiActor(locals), params.e, params.event);
+			const parts = [
+				r.links ? `${r.links} ${r.links === 1 ? 'link' : 'links'}` : '',
+				r.statuses ? `${r.statuses} ${r.statuses === 1 ? 'status' : 'statuses'}` : ''
+			].filter(Boolean);
+			return { success: `${parts.join(' and ') || 'Nothing'} accepted.` };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	acceptSelected: async ({ request, locals, params }) => selected(request, locals, params.e, 'accept'),
+	rejectSelected: async ({ request, locals, params }) => selected(request, locals, params.e, 'reject'),
 	notNeeded: async ({ request, locals, params }) => {
 		const data = await request.formData();
 		const values = formValues(data, ['reason', 'note']);
@@ -186,6 +203,35 @@ export const actions: Actions = {
 		}
 	}
 };
+
+async function selected(
+	request: Request,
+	locals: App.Locals,
+	engagementId: string,
+	verdict: 'accept' | 'reject'
+) {
+	const ids = (await request.formData()).getAll('ids').map(String);
+	try {
+		const app = appDatabase();
+		const actor = uiActor(locals);
+		const items = ids.filter((i) => i.startsWith('item:')).map((i) => i.slice(5));
+		const links = ids.filter((i) => !i.startsWith('item:'));
+		const done = { done: 0, skipped: [] as { id: string; reason: string }[] };
+		for (const [type, list] of [
+			['link', links],
+			['evidence_change', items]
+		] as const)
+			if (list.length) {
+				const r = reviewProposalItems(app, actor, engagementId, type, list, verdict);
+				done.done += r.done;
+				done.skipped.push(...r.skipped);
+			}
+		if (!ids.length) reviewProposalItems(app, actor, engagementId, 'link', [], verdict);
+		return { success: bulkMessage(done, verdict) };
+	} catch (e) {
+		return formFailure(e);
+	}
+}
 
 function parseMentionField(v: FormDataEntryValue | null): Mention[] {
 	try {
