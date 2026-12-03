@@ -90,7 +90,7 @@ Any record opens as an item sheet (right panel on desktop, full screen on a phon
 - Planning inputs come first: fieldwork days, working hours and lunch, about how many meetings (the form shows how many fit) and exceptions. "Draft plan" runs only once they are saved.
 - "Draft plan" proposes events grouped by topic with planned evidence, fitted into the fieldwork time: an opening meeting (30 min) at the start, a closing meeting (30 min) at the end, a daily summary (15 min) at the end of the other days, lunch, and 10 minutes after every meeting for notes.
 - Every event can be edited (title, format, date, start time, duration, participants, requirements), including AI drafts before acceptance. Events can be removed.
-- Planned evidence names the internal requirements it tests (#117): **Internal requirements it tests** takes INT codes, and an INT code in the evidence text links it too. The row shows "tests INT-…". Its item sheet's **Links** tab lists its requirements, the internal requirements it tests and the documents linked to it, each opening in the sheet.
+- Planned evidence names the internal requirements it tests (#117): **Internal requirements it tests** takes INT codes, and an INT code in the evidence text links it too. The row shows "tests INT-…" with the document and section each is written in (#123), on Plan, Events, the event screen and the item sheet's Links tab, where the document opens in the sheet; the audit plan and the post-event report name them too. Its item sheet's **Links** tab lists its requirements, the internal requirements it tests and the documents linked to it, each opening in the sheet.
 - "Plan evidence" opens the event to list expected evidence with criticality, requirement and scope.
 
 ### Plan, Coverage

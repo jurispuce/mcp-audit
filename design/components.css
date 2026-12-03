@@ -3,6 +3,7 @@
 .au { font-family: var(--font-sans); font-size: 15px; line-height: 22px; color: var(--ink); }
 .au-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .au-stack { display: flex; flex-direction: column; gap: var(--space-3); }
+.au-stack--tight { gap: var(--space-1); }
 .au-muted { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .au-ref { font-family: var(--font-mono); font-size: 13px; line-height: 18px; color: var(--ink-muted); }
 .au-pad { padding: var(--space-4); background: var(--bg); }

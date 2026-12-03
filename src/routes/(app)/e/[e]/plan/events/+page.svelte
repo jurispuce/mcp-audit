@@ -284,6 +284,7 @@
 												{multiple}
 												kinds={data.kinds}
 												statuses={data.statuses}
+												sources={x.internalSources}
 											/>
 											<div class="au-row">
 												<button class="au-btn au-btn--primary au-btn--small" type="submit"
@@ -302,7 +303,7 @@
 											ref="{x.refCode ? `${x.refCode} · ` : ''}{kindLabel.get(
 												x.kind
 											)} · {x.requirementRefs.join(', ') || 'no requirement'}{x.internalRefs.length
-												? ` · tests ${x.internalRefs.join(', ')}`
+												? ` · tests ${x.internalSources.map((s) => (s.where ? `${s.ref} (${s.where})` : s.ref)).join(', ')}`
 												: ''}{multiple ? ` · ${x.scopeName}` : ''}"
 											title={x.text}
 											href="?item=evidence_item:{x.id}"

@@ -8,7 +8,7 @@ import {
 } from './engagements';
 import { NotFoundError, ValidationError } from './errors';
 import { requireHuman } from './guards';
-import { internalRefs, resolveInternal } from './internal';
+import { internalRefs, resolveInternal, whereWritten } from './internal';
 import { listPeople, type Person } from './people';
 import { entityDefinition, registerEntity } from './registry';
 import { criticalityOf, idList } from './risks';
@@ -474,6 +474,8 @@ export interface EvidenceItem {
 	/** Internal requirements this item tests (#117), and their INT codes. */
 	internalIds: string[];
 	internalRefs: string[];
+	/** Where each internal requirement it tests is written (#123), in the order of internalIds. */
+	internalSources: { id: string; ref: string; artifactId: string | null; where: string | null }[];
 	scopeId: string | null;
 	scopeName: string;
 	status: EvidenceStatus;
@@ -554,6 +556,15 @@ export function listEvidence(
 				requirementRefs: requirementIds.map((id) => refs.get(id) ?? '(deselected)'),
 				internalIds: idList(r.internal_ids),
 				internalRefs: idList(r.internal_ids).map((id) => internal.get(id)?.refCode ?? '(removed)'),
+				internalSources: idList(r.internal_ids).map((id) => {
+					const x = internal.get(id);
+					return {
+						id,
+						ref: x?.refCode ?? '(removed)',
+						artifactId: x?.artifactId ?? null,
+						where: x ? whereWritten(x) : null
+					};
+				}),
 				scopeId,
 				scopeName: scopeId ? (scopes.get(scopeId) ?? '') : 'All scopes',
 				status: r.status as EvidenceStatus,
@@ -726,6 +737,11 @@ export function addEvidence(
 		position: listEvidence(app, engagementId, { eventId }).length
 	}).row;
 	return listEvidence(app, engagementId).find((x) => x.id === String(row.id))!;
+}
+
+/** "INT-174 (Access Control Policy, §4.3)": the internal requirements an item tests, with where (#123). */
+export function testsLine(x: Pick<EvidenceItem, 'internalSources'>): string {
+	return x.internalSources.map((s) => (s.where ? `${s.ref} (${s.where})` : s.ref)).join(', ');
 }
 
 /** Planned evidence as reports and lists name it: "EV-12 Incident log" (#122). */

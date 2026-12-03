@@ -126,8 +126,9 @@ const NEWEST = `coalesce(r.recheck, '') <> 'needs_review' AND NOT EXISTS (
 	   WHERE x.supersedes_id = s.artifact_id AND x.deleted = 0 AND xe.deleted = 0
 	     AND x.engagement_id IS NOT s.engagement_id)`;
 
-const INT_SELECT = `SELECT r.*, s.title AS source_title, s.artifact_id, s.engagement_id AS source_engagement_id
-	FROM requirement r JOIN source s ON s.id = r.source_id
+const INT_SELECT = `SELECT r.*, s.title AS source_title, s.artifact_id, s.engagement_id AS source_engagement_id,
+	  coalesce(nullif(a.title, ''), a.filename) AS document_name
+	FROM requirement r JOIN source s ON s.id = r.source_id LEFT JOIN artifact a ON a.id = s.artifact_id
 	WHERE r.deleted = 0 AND s.deleted = 0 AND r.origin = 'internal'`;
 
 /**
@@ -158,15 +159,39 @@ export function listInternal(app: AppDatabase, engagementId: string): InternalRe
  * The internal requirements an engagement works with, by id: just the code and title, for links and
  * lookups (#117). The same rows as listInternal, without building each one.
  */
-export function internalRefs(
-	app: AppDatabase,
-	engagementId: string
-): Map<string, { refCode: string; title: string }> {
+export interface InternalRef {
+	refCode: string;
+	title: string;
+	/** Where it is written (#123): the document it was taken from, and its section, when known. */
+	artifactId: string | null;
+	document: string | null;
+	section: string | null;
+}
+
+export function internalRefs(app: AppDatabase, engagementId: string): Map<string, InternalRef> {
 	const e = getEngagement(app, engagementId);
 	const rows = app.sqlite
 		.prepare(`${INT_SELECT} AND s.auditee_id = ? AND ${OWN_OR_CARRIED}`)
 		.all(e.auditeeId, e.id, e.carryOverInternal ? 1 : 0) as Row[];
-	return new Map(rows.map((r) => [String(r.id), { refCode: String(r.ref_code), title: String(r.title) }]));
+	return new Map(
+		rows.map((r) => [
+			String(r.id),
+			{
+				refCode: String(r.ref_code),
+				title: String(r.title),
+				artifactId: (r.artifact_id as string | null) ?? null,
+				document: (r.document_name as string | null) ?? null,
+				section: (r.locator as string | null) ?? null
+			}
+		])
+	);
+}
+
+/** "Access Control Policy v2.1, §4.3": where an internal requirement is written, or null (#123). */
+export function whereWritten(r: Pick<InternalRef, 'document' | 'section'>): string | null {
+	// A bare section number reads as "§4.3"; "p. 3" or "Annex B" stay as written.
+	const section = r.section ? (/^\d/.test(r.section) ? `§${r.section}` : r.section) : null;
+	return [r.document, section].filter(Boolean).join(', ') || null;
 }
 
 /**

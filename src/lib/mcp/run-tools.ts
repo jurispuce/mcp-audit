@@ -147,6 +147,8 @@ export function registerRunTools(
 						promised_due: x.promisedDue,
 						requirements: x.requirementRefs,
 						internal_requirements: x.internalRefs,
+						// Where each is written (#123), for citing it.
+						internal_sources: x.internalSources.map((s) => ({ ref: s.ref, where: s.where })),
 						links: links
 							.filter((l) => l.evidenceItemId === x.id)
 							.map((l) => ({
