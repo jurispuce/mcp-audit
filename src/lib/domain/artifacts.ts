@@ -211,6 +211,13 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 			out.received_at = input.received_at == null ? null : Number(input.received_at);
 			out.text_status = str(input.text_status || 'none');
 		}
+		// A mentioned document receives its file or text once, when it arrives (#137).
+		if (existing?.state === 'mentioned' && 'file_hash' in input) {
+			for (const col of ['file_hash', 'filename', 'mime_type'] as const) out[col] = optional(input[col]);
+			out.size = input.size == null ? null : Number(input.size);
+			out.received_at = input.received_at == null ? null : Number(input.received_at);
+			out.text_status = str(input.text_status || 'none');
+		}
 		if ('state' in input || !existing) out.state = input.state === 'mentioned' ? 'mentioned' : 'received';
 		if ('title' in input) out.title = optional(input.title);
 		if ('kind' in input) {
@@ -723,6 +730,104 @@ export function addMentionedDocument(
 		text_status: 'none'
 	}).row;
 	return getArtifact(app, String(row.id));
+}
+
+function mentionedOf(app: AppDatabase, engagementId: string, id: string): Artifact {
+	const a = getEngagementArtifact(app, engagementId, id);
+	if (a.state !== 'mentioned') throw new ValidationError(`${a.displayName} was already received.`);
+	return a;
+}
+
+/**
+ * The file of a document that was mentioned and has now arrived (#137): the same document becomes
+ * received with it, keeping its id, title, event and the notes that mention it. Same checks as an
+ * upload; a file already in the engagement is refused with where it is.
+ */
+export async function receiveMentionedFile(
+	app: AppDatabase,
+	actor: Actor,
+	filesDir: string,
+	engagementId: string,
+	id: string,
+	file: UploadFile
+): Promise<Artifact> {
+	const a = mentionedOf(app, engagementId, id);
+	if (!file.bytes.length) throw new ValidationError('The file is empty.');
+	if (file.bytes.length > MAX_FILE_BYTES) throw new ValidationError('The file is larger than 50 MB.');
+	const hash = sha256(file.bytes);
+	const dup = app.sqlite
+		.prepare('SELECT id FROM artifact WHERE engagement_id = ? AND file_hash = ? AND deleted = 0')
+		.get(engagementId, hash) as { id: string } | undefined;
+	if (dup)
+		throw new ValidationError(
+			`This file is already in the engagement as ${getArtifact(app, dup.id).displayName}; use that document instead.`
+		);
+	storeFile(filesDir, file.bytes);
+	const ex = await extractText(file.bytes, file.name, file.type);
+	const now = new Date();
+	return app.sqlite.transaction(() => {
+		updateEntity(
+			app,
+			actor,
+			artifactDefinition,
+			a.id,
+			a.version,
+			{
+				state: 'received',
+				file_hash: hash,
+				filename: file.name,
+				mime_type: file.type || null,
+				size: file.bytes.length,
+				received_at: now.getTime(),
+				text_status: ex.status
+			},
+			`Received: file ${file.name}`
+		);
+		if (ex.status === 'extracted') saveText(app, a.id, ex, now);
+		return getArtifact(app, a.id);
+	})();
+}
+
+/**
+ * A mentioned document that arrived as text, for example an answer by email (#137): the text becomes
+ * its content, searchable, readable by AI and quotable.
+ */
+export function receiveMentionedText(
+	app: AppDatabase,
+	actor: Actor,
+	filesDir: string,
+	engagementId: string,
+	id: string,
+	input: { text: string; receivedFrom?: string | null }
+): Artifact {
+	const a = mentionedOf(app, engagementId, id);
+	const text = String(input.text ?? '');
+	if (!text.trim()) throw new ValidationError('Write or paste the text.', { text: 'Required' });
+	const bytes = new TextEncoder().encode(text);
+	const hash = storeFile(filesDir, bytes);
+	const now = new Date();
+	return app.sqlite.transaction(() => {
+		updateEntity(
+			app,
+			actor,
+			artifactDefinition,
+			a.id,
+			a.version,
+			{
+				state: 'received',
+				file_hash: hash,
+				filename: `${a.displayName.slice(0, 60).replace(/[^\p{L}\p{N}._ -]/gu, '')}.txt`,
+				mime_type: 'text/plain',
+				size: bytes.length,
+				received_at: now.getTime(),
+				text_status: 'extracted',
+				...(input.receivedFrom ? { received_from: input.receivedFrom } : {})
+			},
+			'Received as text'
+		);
+		saveText(app, a.id, { status: 'extracted', text: normalise(text), pageStarts: [0] }, now);
+		return getArtifact(app, a.id);
+	})();
 }
 
 /** Store text (a transcript, or text fetched elsewhere) as an artifact. Used by register_artifact. */

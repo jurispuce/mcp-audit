@@ -32,6 +32,7 @@ import {
 import { listSelected } from '#lib/domain/selection.ts';
 import { confirmAllKinds, confirmKind, documentFindings, rejectKind } from '#lib/domain/recognition.ts';
 import { loadConfig } from '#lib/server/config.ts';
+import { receiveActions } from '#lib/server/run.ts';
 import { bulkMessage, reviewProposalItems } from '#lib/domain/proposals.ts';
 import { linkReceivedDocuments } from '#lib/domain/received-documents.ts';
 import { appDatabase } from '#lib/server/db.ts';
@@ -71,6 +72,7 @@ export const load: PageServerLoad = ({ params }) => {
 const META = ['title', 'kind', 'version_label', 'approval_date', 'language'];
 
 export const actions: Actions = {
+	...receiveActions,
 	upload: async ({ request, locals, params }) => {
 		const data = await request.formData();
 		const files = data.getAll('files').filter((f): f is File => f instanceof File && f.size > 0);

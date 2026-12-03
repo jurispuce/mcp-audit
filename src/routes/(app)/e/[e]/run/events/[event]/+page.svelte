@@ -5,6 +5,7 @@
 	import { enhance } from '$app/forms';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import ArtifactLinker from '#lib/components/run/ArtifactLinker.svelte';
+	import ReceiveMentioned from '#lib/components/run/ReceiveMentioned.svelte';
 	import NoteComposer from '#lib/components/run/NoteComposer.svelte';
 
 	let { data, form } = $props();
@@ -744,6 +745,8 @@
 					{/each}
 					{#if a.state === 'received' && data.evidence.length}
 						<ArtifactLinker artifactId={a.id} picker={data.picker} eventId={ev.id} />
+					{:else if a.state === 'mentioned'}
+						<ReceiveMentioned artifactId={a.id} title={a.title} />
 					{/if}
 				</li>
 			{:else}

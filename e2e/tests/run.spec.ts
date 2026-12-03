@@ -318,3 +318,42 @@ test('Run, Evidence: all planned evidence across events, filtered in the address
 	await page.goto(`/e/${e.id}/run/evidence?status=open`);
 	await expect(page.getByText('Leaver list for 2026 with account disable dates')).toHaveCount(0);
 });
+
+test('a mentioned document arrives: add its file or its text, and it is received in place (#137)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/run/events/${e.events[0]!.id}`);
+	const note = page.getByLabel('Note', { exact: true });
+	for (const name of ['Leaver procedure', 'DORA clause answer']) {
+		await note.click();
+		await note.pressSequentially('They will send /doc');
+		await page.keyboard.press('Enter');
+		await page.keyboard.type(name);
+		await expect(page.getByRole('option', { name: new RegExp(`New document “${name}”`) })).toBeVisible();
+		await page.keyboard.press('Enter');
+		await note.press('Enter');
+		await expect(page.getByRole('status')).toContainText(`${name} recorded as mentioned, not received`);
+	}
+
+	const proc = page.getByTestId('artifact-Leaver procedure');
+	await expect(proc).toContainText('Mentioned, not received');
+	await proc.getByRole('button', { name: 'Add the file of Leaver procedure' }).click();
+	await proc.getByLabel('File of Leaver procedure').setInputFiles({
+		name: 'leaver-procedure.txt',
+		mimeType: 'text/plain',
+		buffer: Buffer.from('Leavers are disabled on their last day.')
+	});
+	await proc.getByRole('button', { name: 'Add the file' }).click();
+	await expect(page.getByRole('status')).toContainText('Leaver procedure received');
+	const received = page.getByTestId('artifact-leaver-procedure.txt');
+	await expect(received).not.toContainText('Mentioned, not received');
+	await expect(received.getByRole('button', { name: 'Link to evidence' })).toBeVisible();
+
+	const dora = page.getByTestId('artifact-DORA clause answer');
+	await dora.getByRole('button', { name: 'Add DORA clause answer as text' }).click();
+	await dora.getByLabel('Text of DORA clause answer').fill('Clause 12 covers the exit rights.');
+	await dora.getByLabel('Received from (optional)').fill('CEO by email');
+	await dora.getByRole('button', { name: 'Add as text' }).click();
+	await expect(page.getByRole('status')).toContainText('DORA clause answer received as text');
+});
