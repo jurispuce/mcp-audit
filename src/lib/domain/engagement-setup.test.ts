@@ -121,7 +121,11 @@ describe('engagement (#35)', () => {
 		expect(scale.filter((v) => v.isNonconformity).map((v) => v.code)).toEqual(['minor', 'major']);
 		const obs = scale.find((v) => v.code === 'obs')!;
 		expect(getItemHistory(app, 'finding_value', obs.id)).toMatchObject([
-			{ version: 1, authorName: 'Ada', note: 'Observation and opportunity for improvement added to the scale' }
+			{
+				version: 1,
+				authorName: 'Ada',
+				note: 'Observation and opportunity for improvement added to the scale'
+			}
 		]);
 		expect(getItemHistory(app, 'finding_value', minor.id).map((h) => h.version)).toEqual([2, 1]);
 		// Running it again changes nothing.
