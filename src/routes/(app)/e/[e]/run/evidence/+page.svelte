@@ -22,6 +22,15 @@
 		() =>
 		async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) =>
 			update({ reset: false });
+	// Actions keep the filter in the address, so the list stays filtered after a change.
+	const act = (name: string) => {
+		const kept = page.url.search
+			.slice(1)
+			.split('&')
+			.filter((p) => p && !p.startsWith('/'))
+			.join('&');
+		return `?${kept ? `${kept}&` : ''}/${name}`;
+	};
 	const where = (sufficiency: string) =>
 		sufficiency === 'partial'
 			? 'partly supports'
@@ -144,7 +153,7 @@
 							<a href="?item=artifact:{l.artifactId}" data-sveltekit-reset="false">{l.title}</a>
 							<span class="au-muted">{where(l.sufficiency)}</span>
 							{#if l.status === 'proposed'}
-								<form method="POST" action="?/confirmLink" use:enhance={keep}>
+								<form method="POST" action={act('confirmLink')} use:enhance={keep}>
 									<input type="hidden" name="id" value={l.id} />
 									<button
 										class="au-btn au-btn--small au-btn--primary"
@@ -152,7 +161,7 @@
 										aria-label="Accept link {l.title} to {x.refCode}">Accept</button
 									>
 								</form>
-								<form method="POST" action="?/removeLink" use:enhance={keep}>
+								<form method="POST" action={act('removeLink')} use:enhance={keep}>
 									<input type="hidden" name="id" value={l.id} />
 									<input type="hidden" name="proposed" value="true" />
 									<button
@@ -178,7 +187,7 @@
 							>
 							<span>{x.rewrite.explanation}</span>
 							<span class="au-row au-wrap">
-								<form method="POST" action="?/acceptRewrite" use:enhance={keep}>
+								<form method="POST" action={act('acceptRewrite')} use:enhance={keep}>
 									<input type="hidden" name="id" value={x.id} />
 									<button
 										class="au-btn au-btn--small au-btn--primary"
@@ -186,7 +195,7 @@
 										aria-label="Accept the proposal for {x.refCode}">Accept</button
 									>
 								</form>
-								<form method="POST" action="?/rejectRewrite" use:enhance={keep}>
+								<form method="POST" action={act('rejectRewrite')} use:enhance={keep}>
 									<input type="hidden" name="id" value={x.id} />
 									<button
 										class="au-btn au-btn--small au-btn--ghost"
@@ -200,7 +209,7 @@
 				</span>
 				<span class="au-stack au-evidence__state">
 					<span class="au-badge {STATUS_TONE[x.status]}">{statusLabel.get(x.status)}</span>
-					<form method="POST" action="?/status" use:enhance={keep}>
+					<form method="POST" action={act('status')} use:enhance={keep}>
 						<input type="hidden" name="id" value={x.id} />
 						<input type="hidden" name="base_version" value={x.version} />
 						<label class="au-visually-hidden" for="rs-{x.id}">Status of {x.refCode}</label>
