@@ -244,7 +244,8 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 		'promised_due',
 		'proposed',
 		'position',
-		'rewrite_proposal'
+		'rewrite_proposal',
+		'ref_code'
 	],
 	detailColumns: ['text', 'kind', 'criticality', 'status', 'promised_by', 'promised_due', 'proposed'],
 	fieldLabels: {
@@ -260,7 +261,8 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 		proposed: 'Review',
 		event_id: 'Event',
 		position: 'Position',
-		rewrite_proposal: 'Proposed rewrite'
+		rewrite_proposal: 'Proposed rewrite',
+		ref_code: 'Identifier'
 	},
 	formatValue(column, value) {
 		if (column === 'kind') return KIND_LABELS[value as EvidenceKind] ?? String(value ?? '');
@@ -288,6 +290,8 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 		if (!existing) {
 			out.engagement_id = str(input.engagement_id);
 			out.event_id = str(input.event_id);
+			// EV-n is given once, at creation (#122), and never changes.
+			out.ref_code = optional(input.ref_code);
 		} else if ('event_id' in input) out.event_id = str(input.event_id);
 		if ('text' in input || !existing) {
 			const t = str(input.text);
@@ -359,10 +363,10 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 		if (row.scope_id && !listScopes(app, engagementId).some((s) => s.id === row.scope_id))
 			throw new ValidationError('Unknown scope.', { scope_id: 'Unknown' });
 	},
-	search: (row) => ({ text: row.text as string }),
+	search: (row) => ({ text: row.text as string, ref_code: (row.ref_code as string | null) ?? null }),
 	label: (row) => String(row.text),
 	refLine: (row) =>
-		`Planned evidence · ${KIND_LABELS[row.kind as EvidenceKind] ?? ''} · ${cap(String(row.criticality ?? ''))}`
+		`${row.ref_code ? `${row.ref_code} · ` : ''}Planned evidence · ${KIND_LABELS[row.kind as EvidenceKind] ?? ''} · ${cap(String(row.criticality ?? ''))}`
 });
 
 // ---- Read models
@@ -459,6 +463,8 @@ export function getEvent(app: AppDatabase, engagementId: string, id: string): Pl
 
 export interface EvidenceItem {
 	id: string;
+	/** EV-n (#122): short identifier to mention in notes. */
+	refCode: string;
 	eventId: string;
 	text: string;
 	kind: EvidenceKind;
@@ -539,6 +545,7 @@ export function listEvidence(
 			const scopeId = (r.scope_id as string | null) ?? null;
 			return {
 				id: String(r.id),
+				refCode: (r.ref_code as string | null) ?? '',
 				eventId: String(r.event_id),
 				text: String(r.text),
 				kind: r.kind as EvidenceKind,
@@ -715,9 +722,38 @@ export function addEvidence(
 		criticality: input.criticality || defaultCriticality(app, engagementId, requirementIds),
 		engagement_id: engagementId,
 		event_id: eventId,
+		ref_code: nextEvidenceCode(app, engagementId),
 		position: listEvidence(app, engagementId, { eventId }).length
 	}).row;
 	return listEvidence(app, engagementId).find((x) => x.id === String(row.id))!;
+}
+
+/** Planned evidence as reports and lists name it: "EV-12 Incident log" (#122). */
+export function evidenceLabel(x: Pick<EvidenceItem, 'refCode' | 'text'>): string {
+	return x.refCode ? `${x.refCode} ${x.text}` : x.text;
+}
+
+/** Next EV-n of the engagement (#122): removed items keep theirs, so a number is never reused. */
+function nextEvidenceCode(app: AppDatabase, engagementId: string): string {
+	const row = app.sqlite
+		.prepare(
+			`SELECT max(CAST(substr(ref_code, 4) AS INTEGER)) AS n FROM evidence_item
+			  WHERE engagement_id = ? AND ref_code LIKE 'EV-%'`
+		)
+		.get(engagementId) as { n: number | null };
+	return `EV-${(row.n ?? 0) + 1}`;
+}
+
+/** Planned evidence named by its id or its EV code (#122), within the engagement. */
+export function resolveEvidence(app: AppDatabase, engagementId: string, ref: string): string {
+	const v = str(ref);
+	const row = app.sqlite
+		.prepare(
+			`SELECT id FROM evidence_item WHERE engagement_id = ? AND deleted = 0 AND (id = ? OR upper(ref_code) = upper(?))`
+		)
+		.get(engagementId, v, v) as { id: string } | undefined;
+	if (!row) throw new NotFoundError(`Planned evidence ${v} not found in this engagement.`);
+	return row.id;
 }
 
 function evidenceRow(app: AppDatabase, engagementId: string, id: string): Row {

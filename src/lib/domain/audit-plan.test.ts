@@ -121,7 +121,7 @@ describe('audit plan export (#50)', () => {
 			'| 2026-11-17 | 10:00 | Access and identity interview | Interview | 60 min | Head of IT (Ilze Kalniņa) | Art. 21(2)(i), Art. 21(2)(j) |'
 		);
 		expect(m).toContain('### Access and identity interview (2026-11-17)');
-		expect(m).toContain('- Leaver list for 2026 \\| with dates');
+		expect(m).toMatch(/- EV-\d+ Leaver list for 2026 \\\| with dates/);
 		expect(m).toContain('First version.');
 		for (const banned of [
 			'High',

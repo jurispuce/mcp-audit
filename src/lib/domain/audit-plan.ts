@@ -5,7 +5,7 @@ import { planWords } from '#lib/reports/i18n.ts';
 import { markdownToDocx, markdownToPdf } from '#lib/reports/render.ts';
 import { listArtifacts, registerGeneratedArtifact, type Artifact } from './artifacts';
 import { getEngagement, listMembers, listScopes } from './engagements';
-import { listEvents, listEvidence } from './planning';
+import { evidenceLabel, listEvents, listEvidence } from './planning';
 import { listSelected } from './selection';
 import { listUsers } from './users';
 import type { Actor } from './write';
@@ -144,7 +144,7 @@ export function buildAuditPlan(
 		},
 		sections: {
 			'What to prepare': events
-				.map((x) => ({ x, items: toPrepare.filter((v) => v.eventId === x.id).map((v) => v.text) }))
+				.map((x) => ({ x, items: toPrepare.filter((v) => v.eventId === x.id).map((v) => evidenceLabel(v)) }))
 				.filter((s) => s.items.length)
 				.map(({ x, items }) => ({ values: { 'event title': x.title, date: x.date ?? words.noDate }, items }))
 		}

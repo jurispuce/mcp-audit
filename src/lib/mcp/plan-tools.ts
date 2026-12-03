@@ -106,6 +106,7 @@ export function registerPlanTools(
 							.filter((v) => v.eventId === x.id)
 							.map((v) => ({
 								id: v.id,
+								ref: v.refCode,
 								text: v.text,
 								kind: v.kind,
 								criticality: v.criticality,
@@ -261,13 +262,13 @@ export function registerPlanTools(
 		{
 			title: 'Plan evidence',
 			description:
-				'Add or update planned evidence on events, matched by id, else by event and text. Phrase each item as something concrete to receive. Criticality left out takes the highest linked risk level of its requirements. Scope is a scope name or id; leave it out for all scopes. internal_requirements: the internal requirements (INT codes such as INT-201, or ids) the item tests; INT codes named in the text are linked too. Link them rather than only naming them.',
+				'Add or update planned evidence on events, matched by id or EV code (such as EV-12), else by event and text. Phrase each item as something concrete to receive. Criticality left out takes the highest linked risk level of its requirements. Scope is a scope name or id; leave it out for all scopes. internal_requirements: the internal requirements (INT codes such as INT-201, or ids) the item tests; INT codes named in the text are linked too. Link them rather than only naming them.',
 			inputSchema: {
 				engagement_id: engagementId,
 				items: z
 					.array(
 						z.object({
-							id: z.string().optional(),
+							id: z.string().optional().describe('Id or EV code of the item to update.'),
 							event_id: z.string().min(1),
 							text: z.string().min(1),
 							kind: z.enum(EVIDENCE_KINDS).optional(),
@@ -293,7 +294,7 @@ export function registerPlanTools(
 						items.map((it) => {
 							const existing = listEvidence(app, e.id).find((x) =>
 								it.id
-									? x.id === it.id
+									? x.id === it.id || x.refCode.toUpperCase() === it.id.toUpperCase()
 									: x.eventId === it.event_id && x.text.toLowerCase() === it.text.toLowerCase()
 							);
 							if (it.id && !existing)
@@ -325,6 +326,7 @@ export function registerPlanTools(
 								: addEvidence(app, actor, e.id, it.event_id, input);
 							return {
 								id: saved.id,
+								ref: saved.refCode,
 								event_id: saved.eventId,
 								criticality: saved.criticality,
 								internal_requirements: saved.internalRefs,

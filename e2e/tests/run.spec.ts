@@ -175,3 +175,25 @@ test('planned evidence not needed: removed with a reason and a note that keeps t
 	await expect(row).toHaveCount(0);
 	await expect(page.getByTestId('note')).toContainText('Ask how leavers are found in the access review');
 });
+
+test('planned evidence has an EV code to mention in notes; on a wide screen the notes sit beside it (#122)', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/run/events/${e.events[0]!.id}`);
+	const row = page.getByTestId('evidence-Leaver list for 2026 with account disable dates');
+	const code = (await row.getByTestId('evidence-ref').textContent())!.trim();
+	expect(code).toMatch(/^EV-\d+$/);
+
+	const evidence = await page.getByRole('heading', { name: 'Planned evidence' }).boundingBox();
+	const notes = await page.getByRole('heading', { name: 'Notes', exact: true }).boundingBox();
+	expect(notes!.x).toBeGreaterThan(evidence!.x + 300);
+
+	const note = page.getByLabel('Note', { exact: true });
+	await note.click();
+	await note.pressSequentially(`Leaver list shown on screen, ${code}`);
+	await note.press('Enter');
+	await expect(page.getByTestId('note').first()).toContainText(code);
+	await expect(page.getByTestId('note').first().locator('.au-muted')).toHaveText(code);
+});

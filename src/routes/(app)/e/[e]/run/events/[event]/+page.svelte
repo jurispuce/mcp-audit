@@ -61,7 +61,7 @@
 
 <svelte:head><title>{ev.title} · Run · {page.data.instance}</title></svelte:head>
 
-<div class="au-event">
+<div class="au-event au-event--run">
 	<a class="au-btn au-btn--ghost au-btn--small" href="{base}/run/events">All events</a>
 	<header class="au-stack">
 		<div class="au-row au-between">
@@ -115,309 +115,319 @@
 		{/if}
 	{/if}
 
-	<section class="au-section" aria-labelledby="evidence-title">
-		<div class="au-row au-between au-wrap">
-			<h3 class="au-section__title" id="evidence-title">Planned evidence</h3>
-			{#if data.evidence.length}<span class="au-muted" data-testid="evidence-counts"
-					>{toObtain.length} to obtain at this event, {received.length} already received</span
-				>{/if}
-		</div>
-		{#if data.evidence.length === 0}
-			<div class="au-empty">
-				<p>
-					No evidence planned for this event. Plan it on <a href="{base}/plan/events?event={ev.id}"
-						>Plan, Events</a
-					>.
-				</p>
+	<!-- Wide screens: notes beside the planned evidence, in view while it scrolls (#122). -->
+	<div class="au-event__work">
+		<section class="au-section" aria-labelledby="evidence-title">
+			<div class="au-row au-between au-wrap">
+				<h3 class="au-section__title" id="evidence-title">Planned evidence</h3>
+				{#if data.evidence.length}<span class="au-muted" data-testid="evidence-counts"
+						>{toObtain.length} to obtain at this event, {received.length} already received</span
+					>{/if}
 			</div>
-		{/if}
-		{#snippet evidenceRow(x: (typeof data.evidence)[number])}
-			{@const links = linksOf(x.id)}
-			<li class="au-evidence" data-testid="evidence-{x.text}" data-status={x.status}>
-				<span
-					class="au-check"
-					class:au-check--on={x.status === 'received'}
-					class:au-check--part={x.status === 'partial' || x.status === 'promised'}
-					aria-hidden="true"
-				>
-					{#if x.status === 'received'}<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" /></svg
-						>{:else if x.status === 'partial' || x.status === 'promised'}<svg viewBox="0 0 24 24"
-							><path d="M6 12h12" /></svg
-						>{/if}
-				</span>
-				<span class="au-evidence__text">
-					<a class="au-titlelink" href="?item=evidence_item:{x.id}" data-sveltekit-reset="false">{x.text}</a>
-					<span class="au-muted">
-						{x.requirementRefs.join(', ') || 'No requirement'}{links.length
-							? ` · linked: ${links.map((l) => `${l.artifactTitle} (${where(l.locator)}${l.status === 'proposed' ? ', proposed' : ''})`).join('; ')}`
-							: ''}{x.status === 'promised'
-							? ` · promised${x.promisedBy ? ` by ${x.promisedBy}` : ''}${x.promisedDue ? `, due ${x.promisedDue}` : ''}`
-							: ''}
-					</span>
-					<span class="au-crit au-crit--{x.criticality}"
-						>{x.criticality.charAt(0).toUpperCase() + x.criticality.slice(1)} criticality</span
+			{#if data.evidence.length === 0}
+				<div class="au-empty">
+					<p>
+						No evidence planned for this event. Plan it on <a href="{base}/plan/events?event={ev.id}"
+							>Plan, Events</a
+						>.
+					</p>
+				</div>
+			{/if}
+			{#snippet evidenceRow(x: (typeof data.evidence)[number])}
+				{@const links = linksOf(x.id)}
+				<li class="au-evidence" data-testid="evidence-{x.text}" data-status={x.status}>
+					<span
+						class="au-check"
+						class:au-check--on={x.status === 'received'}
+						class:au-check--part={x.status === 'partial' || x.status === 'promised'}
+						aria-hidden="true"
 					>
-					{#each links.filter((l) => l.status === 'proposed') as l (l.id)}
-						<span class="au-row au-wrap au-proposed-link" data-testid="proposed-link">
-							{#if proposed.length > 1}
-								<label class="au-check-row">
-									<input
-										type="checkbox"
-										form="select-links"
-										name="ids"
-										value={l.id}
-										bind:group={selectedLinks}
-										aria-label="Select link {l.artifactTitle} to {x.text}"
-									/>
-									Select
-								</label>
-							{/if}
-							<span class="au-badge au-badge--ai">Proposed</span>
-							<span
-								><a href="?item=artifact:{l.artifactId}" data-sveltekit-reset="false">{l.artifactTitle}</a>, {where(
-									l.locator
-								)} · {l.sufficiency === 'supports'
-									? 'supports'
-									: l.sufficiency === 'partial'
-										? 'partly supports'
-										: 'contradicts'}</span
-							>
-							{#if l.excerpt}<span class="au-muted au-proposed-link__excerpt">{l.excerpt}</span>{/if}
-							<form method="POST" action="?/confirmLink" use:enhance={keep}>
-								<input type="hidden" name="id" value={l.id} /><button
-									class="au-btn au-btn--small au-btn--primary"
-									type="submit"
-									aria-label="Accept link {l.artifactTitle} to {x.text}">Accept</button
-								>
-							</form>
-							<form method="POST" action="?/removeLink" use:enhance={keep}>
-								<input type="hidden" name="id" value={l.id} />
-								<input type="hidden" name="proposed" value="true" />
-								<button
-									class="au-btn au-btn--small au-btn--ghost"
-									type="submit"
-									aria-label="Reject link {l.artifactTitle} to {x.text}">Reject</button
-								>
-							</form>
-						</span>
-					{/each}
-					{#if promising === x.id}
-						<form
-							method="POST"
-							action="?/status"
-							class="au-row au-wrap"
-							use:enhance={() =>
-								async ({ update, result: r }) => {
-									await update({ reset: false });
-									if (r.type === 'success') promising = null;
-								}}
+						{#if x.status === 'received'}<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" /></svg
+							>{:else if x.status === 'partial' || x.status === 'promised'}<svg viewBox="0 0 24 24"
+								><path d="M6 12h12" /></svg
+							>{/if}
+					</span>
+					<span class="au-evidence__text">
+						<a class="au-titlelink" href="?item=evidence_item:{x.id}" data-sveltekit-reset="false"
+							>{#if x.refCode}<span class="au-ref" data-testid="evidence-ref">{x.refCode}</span>
+							{/if}{x.text}</a
 						>
-							<input type="hidden" name="id" value={x.id} />
-							<input type="hidden" name="base_version" value={x.version} />
-							<input type="hidden" name="status" value="promised" />
-							<span class="au-field"
-								><label for="pby-{x.id}">Promised by</label><input
-									id="pby-{x.id}"
-									name="promised_by"
-									defaultValue={x.promisedBy ?? ''}
-								/></span
-							>
-							<span class="au-field"
-								><label for="pdue-{x.id}">Due</label><input
-									id="pdue-{x.id}"
-									name="promised_due"
-									type="date"
-									defaultValue={x.promisedDue ?? ''}
-								/></span
-							>
-							<button class="au-btn au-btn--small au-btn--primary" type="submit">Save promise</button>
-						</form>
-					{/if}
-					{#if x.rewrite}
-						{@const p = x.rewrite}
-						<span class="au-rewrite" data-testid="rewrite-proposal">
-							<span class="au-row au-wrap">
-								<span class="au-badge au-badge--ai">Proposed by AI</span>
-								<strong>{p.action === 'not_needed' ? 'Not needed' : 'Reworded'}</strong>
-							</span>
-							<span>{p.explanation}</span>
-							{#if p.action === 'rewrite'}
-								<dl class="au-rewrite__changes">
-									{#if p.text}<dt>Text</dt>
-										<dd>{p.text}</dd>{/if}
-									{#if p.kind}<dt>Kind</dt>
-										<dd>{KIND_NAMES[p.kind] ?? p.kind}</dd>{/if}
-									{#if p.requirement_ids}<dt>Requirements</dt>
-										<dd>{refs(p.requirement_ids)}</dd>{/if}
-									{#if p.internal_ids}<dt>Internal requirements</dt>
-										<dd>{refs(p.internal_ids)}</dd>{/if}
-								</dl>
-							{:else if p.note}
-								<span class="au-muted">Note to keep: {p.note}</span>
-							{/if}
-							<span class="au-row au-wrap">
-								<form method="POST" action="?/acceptRewrite" use:enhance={keep}>
-									<input type="hidden" name="id" value={x.id} />
-									<button
+						<span class="au-muted">
+							{x.requirementRefs.join(', ') || 'No requirement'}{links.length
+								? ` · linked: ${links.map((l) => `${l.artifactTitle} (${where(l.locator)}${l.status === 'proposed' ? ', proposed' : ''})`).join('; ')}`
+								: ''}{x.status === 'promised'
+								? ` · promised${x.promisedBy ? ` by ${x.promisedBy}` : ''}${x.promisedDue ? `, due ${x.promisedDue}` : ''}`
+								: ''}
+						</span>
+						<span class="au-crit au-crit--{x.criticality}"
+							>{x.criticality.charAt(0).toUpperCase() + x.criticality.slice(1)} criticality</span
+						>
+						{#each links.filter((l) => l.status === 'proposed') as l (l.id)}
+							<span class="au-row au-wrap au-proposed-link" data-testid="proposed-link">
+								{#if proposed.length > 1}
+									<label class="au-check-row">
+										<input
+											type="checkbox"
+											form="select-links"
+											name="ids"
+											value={l.id}
+											bind:group={selectedLinks}
+											aria-label="Select link {l.artifactTitle} to {x.text}"
+										/>
+										Select
+									</label>
+								{/if}
+								<span class="au-badge au-badge--ai">Proposed</span>
+								<span
+									><a href="?item=artifact:{l.artifactId}" data-sveltekit-reset="false">{l.artifactTitle}</a>, {where(
+										l.locator
+									)} · {l.sufficiency === 'supports'
+										? 'supports'
+										: l.sufficiency === 'partial'
+											? 'partly supports'
+											: 'contradicts'}</span
+								>
+								{#if l.excerpt}<span class="au-muted au-proposed-link__excerpt">{l.excerpt}</span>{/if}
+								<form method="POST" action="?/confirmLink" use:enhance={keep}>
+									<input type="hidden" name="id" value={l.id} /><button
 										class="au-btn au-btn--small au-btn--primary"
 										type="submit"
-										aria-label="Accept the proposal for {x.text}">Accept</button
+										aria-label="Accept link {l.artifactTitle} to {x.text}">Accept</button
 									>
 								</form>
-								<form method="POST" action="?/rejectRewrite" use:enhance={keep}>
-									<input type="hidden" name="id" value={x.id} />
+								<form method="POST" action="?/removeLink" use:enhance={keep}>
+									<input type="hidden" name="id" value={l.id} />
+									<input type="hidden" name="proposed" value="true" />
 									<button
 										class="au-btn au-btn--small au-btn--ghost"
 										type="submit"
-										aria-label="Reject the proposal for {x.text}">Reject</button
+										aria-label="Reject link {l.artifactTitle} to {x.text}">Reject</button
 									>
 								</form>
 							</span>
-						</span>
-					{/if}
-					{#if discarding === x.id}
-						{@const preview = data.notNeeded[x.id]}
-						<form
-							method="POST"
-							action="?/notNeeded"
-							class="au-stack au-not-needed"
-							data-testid="not-needed-form"
-							use:enhance={() =>
-								async ({ update, result: r }) => {
-									await update({ reset: false });
-									if (r.type === 'success') discarding = null;
-								}}
-						>
-							<input type="hidden" name="id" value={x.id} />
-							<span class="au-field"
-								><label for="nn-reason-{x.id}">Why it is not needed (optional)</label><input
-									id="nn-reason-{x.id}"
-									name="reason"
-								/></span
+						{/each}
+						{#if promising === x.id}
+							<form
+								method="POST"
+								action="?/status"
+								class="au-row au-wrap"
+								use:enhance={() =>
+									async ({ update, result: r }) => {
+										await update({ reset: false });
+										if (r.type === 'success') promising = null;
+									}}
 							>
-							<label class="au-check-row"
-								><input type="checkbox" name="add_note" bind:checked={withNote} /> Add a note to this event</label
-							>
-							{#if withNote}
+								<input type="hidden" name="id" value={x.id} />
+								<input type="hidden" name="base_version" value={x.version} />
+								<input type="hidden" name="status" value="promised" />
 								<span class="au-field"
-									><label for="nn-note-{x.id}">Note to add</label><textarea
-										id="nn-note-{x.id}"
-										name="note"
-										rows="3">{x.text}</textarea
-									></span
+									><label for="pby-{x.id}">Promised by</label><input
+										id="pby-{x.id}"
+										name="promised_by"
+										defaultValue={x.promisedBy ?? ''}
+									/></span
 								>
-							{/if}
-							{#if preview?.links || preview?.uncovered.length}
-								<p class="au-muted" data-testid="not-needed-warning">
-									{#if preview.links}Its {preview.links === 1
-											? 'document link goes'
-											: `${preview.links} document links go`} with it.{/if}
-									{#if preview.uncovered.length}{preview.uncovered.join(', ')}
-										{preview.uncovered.length === 1 ? 'then has' : 'then have'} no other planned evidence.{/if}
-								</p>
-							{/if}
-							<span class="au-row au-wrap">
-								<button class="au-btn au-btn--small au-btn--danger" type="submit">Mark not needed</button>
+								<span class="au-field"
+									><label for="pdue-{x.id}">Due</label><input
+										id="pdue-{x.id}"
+										name="promised_due"
+										type="date"
+										defaultValue={x.promisedDue ?? ''}
+									/></span
+								>
+								<button class="au-btn au-btn--small au-btn--primary" type="submit">Save promise</button>
+							</form>
+						{/if}
+						{#if x.rewrite}
+							{@const p = x.rewrite}
+							<span class="au-rewrite" data-testid="rewrite-proposal">
+								<span class="au-row au-wrap">
+									<span class="au-badge au-badge--ai">Proposed by AI</span>
+									<strong>{p.action === 'not_needed' ? 'Not needed' : 'Reworded'}</strong>
+								</span>
+								<span>{p.explanation}</span>
+								{#if p.action === 'rewrite'}
+									<dl class="au-rewrite__changes">
+										{#if p.text}<dt>Text</dt>
+											<dd>{p.text}</dd>{/if}
+										{#if p.kind}<dt>Kind</dt>
+											<dd>{KIND_NAMES[p.kind] ?? p.kind}</dd>{/if}
+										{#if p.requirement_ids}<dt>Requirements</dt>
+											<dd>{refs(p.requirement_ids)}</dd>{/if}
+										{#if p.internal_ids}<dt>Internal requirements</dt>
+											<dd>{refs(p.internal_ids)}</dd>{/if}
+									</dl>
+								{:else if p.note}
+									<span class="au-muted">Note to keep: {p.note}</span>
+								{/if}
+								<span class="au-row au-wrap">
+									<form method="POST" action="?/acceptRewrite" use:enhance={keep}>
+										<input type="hidden" name="id" value={x.id} />
+										<button
+											class="au-btn au-btn--small au-btn--primary"
+											type="submit"
+											aria-label="Accept the proposal for {x.text}">Accept</button
+										>
+									</form>
+									<form method="POST" action="?/rejectRewrite" use:enhance={keep}>
+										<input type="hidden" name="id" value={x.id} />
+										<button
+											class="au-btn au-btn--small au-btn--ghost"
+											type="submit"
+											aria-label="Reject the proposal for {x.text}">Reject</button
+										>
+									</form>
+								</span>
+							</span>
+						{/if}
+						{#if discarding === x.id}
+							{@const preview = data.notNeeded[x.id]}
+							<form
+								method="POST"
+								action="?/notNeeded"
+								class="au-stack au-not-needed"
+								data-testid="not-needed-form"
+								use:enhance={() =>
+									async ({ update, result: r }) => {
+										await update({ reset: false });
+										if (r.type === 'success') discarding = null;
+									}}
+							>
+								<input type="hidden" name="id" value={x.id} />
+								<span class="au-field"
+									><label for="nn-reason-{x.id}">Why it is not needed (optional)</label><input
+										id="nn-reason-{x.id}"
+										name="reason"
+									/></span
+								>
+								<label class="au-check-row"
+									><input type="checkbox" name="add_note" bind:checked={withNote} /> Add a note to this event</label
+								>
+								{#if withNote}
+									<span class="au-field"
+										><label for="nn-note-{x.id}">Note to add</label><textarea
+											id="nn-note-{x.id}"
+											name="note"
+											rows="3">{x.text}</textarea
+										></span
+									>
+								{/if}
+								{#if preview?.links || preview?.uncovered.length}
+									<p class="au-muted" data-testid="not-needed-warning">
+										{#if preview.links}Its {preview.links === 1
+												? 'document link goes'
+												: `${preview.links} document links go`} with it.{/if}
+										{#if preview.uncovered.length}{preview.uncovered.join(', ')}
+											{preview.uncovered.length === 1 ? 'then has' : 'then have'} no other planned evidence.{/if}
+									</p>
+								{/if}
+								<span class="au-row au-wrap">
+									<button class="au-btn au-btn--small au-btn--danger" type="submit">Mark not needed</button>
+									<button
+										class="au-btn au-btn--small au-btn--ghost"
+										type="button"
+										onclick={() => (discarding = null)}>Cancel</button
+									>
+								</span>
+							</form>
+						{:else}
+							<span class="au-row au-wrap au-evidence__actions">
+								<AiAction
+									action="clarify_evidence"
+									label="Clarify with AI"
+									context={{ evidence_item_id: x.id }}
+								/>
 								<button
 									class="au-btn au-btn--small au-btn--ghost"
 									type="button"
-									onclick={() => (discarding = null)}>Cancel</button
+									aria-label="Not needed: {x.text}"
+									onclick={() => {
+										discarding = x.id;
+										withNote = false;
+									}}>Not needed</button
 								>
 							</span>
-						</form>
-					{:else}
-						<span class="au-row au-wrap au-evidence__actions">
-							<AiAction
-								action="clarify_evidence"
-								label="Clarify with AI"
-								context={{ evidence_item_id: x.id }}
-							/>
-							<button
-								class="au-btn au-btn--small au-btn--ghost"
-								type="button"
-								aria-label="Not needed: {x.text}"
-								onclick={() => {
-									discarding = x.id;
-									withNote = false;
-								}}>Not needed</button
+						{/if}
+					</span>
+					<span class="au-stack au-evidence__state">
+						<span class="au-badge {STATUS_TONE[x.status]}">{statusLabel.get(x.status)}</span>
+						<form method="POST" action="?/status" use:enhance={keep}>
+							<input type="hidden" name="id" value={x.id} />
+							<input type="hidden" name="base_version" value={x.version} />
+							<input type="hidden" name="promised_by" value={x.promisedBy ?? ''} />
+							<input type="hidden" name="promised_due" value={x.promisedDue ?? ''} />
+							<label class="au-visually-hidden" for="st-{x.id}">Status of {x.text}</label>
+							<select
+								id="st-{x.id}"
+								name="status"
+								onchange={(e) => {
+									if (e.currentTarget.value === 'promised') promising = x.id;
+									e.currentTarget.form?.requestSubmit();
+								}}
 							>
-						</span>
-					{/if}
-				</span>
-				<span class="au-stack au-evidence__state">
-					<span class="au-badge {STATUS_TONE[x.status]}">{statusLabel.get(x.status)}</span>
-					<form method="POST" action="?/status" use:enhance={keep}>
-						<input type="hidden" name="id" value={x.id} />
-						<input type="hidden" name="base_version" value={x.version} />
-						<input type="hidden" name="promised_by" value={x.promisedBy ?? ''} />
-						<input type="hidden" name="promised_due" value={x.promisedDue ?? ''} />
-						<label class="au-visually-hidden" for="st-{x.id}">Status of {x.text}</label>
-						<select
-							id="st-{x.id}"
-							name="status"
-							onchange={(e) => {
-								if (e.currentTarget.value === 'promised') promising = x.id;
-								e.currentTarget.form?.requestSubmit();
-							}}
-						>
-							{#each data.statuses as [v, l] (v)}<option value={v} selected={x.status === v}>{l}</option
-								>{/each}
-						</select>
-						<button class="au-visually-hidden" type="submit">Save status</button>
-					</form>
-				</span>
-			</li>
-		{/snippet}
-		{#if toObtain.length || !received.length}
-			{#if received.length}<h4 class="au-section__title">To obtain at this event</h4>{/if}
-			<ul class="au-list au-evidence-rows" aria-label="Planned evidence">
-				{#each toObtain as x (x.id)}
-					{@render evidenceRow(x)}
-				{/each}
-			</ul>
-		{/if}
-		{#if received.length}
-			<details class="au-received" data-testid="already-received" open={toObtain.length === 0}>
-				<summary>Already received ({received.length})</summary>
-				<ul class="au-list au-evidence-rows" aria-label="Already received">
-					{#each received as x (x.id)}
+								{#each data.statuses as [v, l] (v)}<option value={v} selected={x.status === v}>{l}</option
+									>{/each}
+							</select>
+							<button class="au-visually-hidden" type="submit">Save status</button>
+						</form>
+					</span>
+				</li>
+			{/snippet}
+			{#if toObtain.length || !received.length}
+				{#if received.length}<h4 class="au-section__title">To obtain at this event</h4>{/if}
+				<ul class="au-list au-evidence-rows" aria-label="Planned evidence">
+					{#each toObtain as x (x.id)}
 						{@render evidenceRow(x)}
 					{/each}
 				</ul>
-			</details>
-		{/if}
-	</section>
+			{/if}
+			{#if received.length}
+				<details class="au-received" data-testid="already-received" open={toObtain.length === 0}>
+					<summary>Already received ({received.length})</summary>
+					<ul class="au-list au-evidence-rows" aria-label="Already received">
+						{#each received as x (x.id)}
+							{@render evidenceRow(x)}
+						{/each}
+					</ul>
+				</details>
+			{/if}
+		</section>
 
-	<section class="au-section" aria-labelledby="notes-title">
-		<h3 class="au-section__title" id="notes-title">Notes</h3>
-		{#if data.notes.length}
-			<ol class="au-list" aria-label="Notes">
-				{#each data.notes as n (n.id)}
-					<li class="au-note" data-testid="note">
-						<span class="au-note__time">{offset(n.at)}</span>
-						<span class="au-note__body">
-							{#if n.type !== 'note'}<span
-									class="au-badge {n.type === 'issue' ? 'au-badge--danger' : 'au-badge--warn'}"
-									>{n.type === 'issue' ? 'Suspected issue' : 'Promise'}</span
-								>{/if}
-							<span>{n.text}</span>
-							{#if n.mentions.length}<span class="au-muted">{n.mentions.map((m) => m.label).join(' · ')}</span
-								>{/if}
-						</span>
-						<form method="POST" action="?/removeNote" use:enhance={keep}>
-							<input type="hidden" name="id" value={n.id} />
-							<button
-								class="au-btn au-btn--small au-btn--ghost"
-								type="submit"
-								aria-label="Remove note {n.text}">Remove</button
-							>
-						</form>
-					</li>
-				{/each}
-			</ol>
-		{/if}
-		<NoteComposer options={data.mentions} error={result?.values?.action === 'note' ? result.message : null} />
-	</section>
+		<section class="au-section au-event__notes" aria-labelledby="notes-title">
+			<h3 class="au-section__title" id="notes-title">Notes</h3>
+			{#if data.notes.length}
+				<ol class="au-list" aria-label="Notes">
+					{#each data.notes as n (n.id)}
+						<li class="au-note" data-testid="note">
+							<span class="au-note__time">{offset(n.at)}</span>
+							<span class="au-note__body">
+								{#if n.type !== 'note'}<span
+										class="au-badge {n.type === 'issue' ? 'au-badge--danger' : 'au-badge--warn'}"
+										>{n.type === 'issue' ? 'Suspected issue' : 'Promise'}</span
+									>{/if}
+								<span>{n.text}</span>
+								{#if n.mentions.length}<span class="au-muted"
+										>{n.mentions.map((m) => m.label).join(' · ')}</span
+									>{/if}
+							</span>
+							<form method="POST" action="?/removeNote" use:enhance={keep}>
+								<input type="hidden" name="id" value={n.id} />
+								<button
+									class="au-btn au-btn--small au-btn--ghost"
+									type="submit"
+									aria-label="Remove note {n.text}">Remove</button
+								>
+							</form>
+						</li>
+					{/each}
+				</ol>
+			{/if}
+			<NoteComposer
+				options={data.mentions}
+				error={result?.values?.action === 'note' ? result.message : null}
+			/>
+		</section>
+	</div>
 
 	<section class="au-section" aria-labelledby="files-title">
 		<h3 class="au-section__title" id="files-title">Files, photos and transcripts</h3>

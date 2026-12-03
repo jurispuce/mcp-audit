@@ -6,7 +6,7 @@ import { listArtifacts, registerGeneratedArtifact, type Artifact } from './artif
 import { getEngagement, listMembers, listScopes } from './engagements';
 import { listNotes } from './execution';
 import { unitCards } from './findings';
-import { getEvent, listEvents, listEvidence } from './planning';
+import { evidenceLabel, getEvent, listEvents, listEvidence } from './planning';
 import { listSelected } from './selection';
 import { listUsers } from './users';
 import type { Actor } from './write';
@@ -117,21 +117,21 @@ export function buildPostEventReport(
 			'Received during the event': evidence
 				.filter((x) => x.status === 'received')
 				.map((x) => ({
-					'evidence item': x.text,
+					'evidence item': evidenceLabel(x),
 					role: providers,
 					'document / record / screen shown / explanation': words.form[x.kind] ?? x.kind
 				})),
 			'Still outstanding': evidence
 				.filter((x) => ['planned', 'missing', 'partial'].includes(x.status))
 				.map((x) => ({
-					'evidence item': x.text,
+					'evidence item': evidenceLabel(x),
 					'requirement reference': x.requirementRefs.join(', '),
 					'not yet provided / partly provided':
 						x.status === 'partial' ? words.partlyProvided : words.notProvided
 				})),
 			'Agreed follow-ups': [
 				...promised.map((x) => ({
-					promise: x.text,
+					promise: evidenceLabel(x),
 					role: x.promisedBy ?? '',
 					'date or "no date agreed"': x.promisedDue ?? words.noDateAgreed
 				})),

@@ -280,8 +280,14 @@ export function resolveMention(app: AppDatabase, engagementId: string, m: Mentio
 		case 'evidence_item': {
 			const items = listEvidence(app, engagementId);
 			if (items.some((x) => x.id === m.id)) return m;
+			// By its EV code (#122), alone or followed by its text, else by its text.
+			const code = items.find(
+				(y) =>
+					y.refCode && (lower === y.refCode.toLowerCase() || lower.startsWith(`${y.refCode.toLowerCase()} `))
+			);
+			if (code) return known('evidence_item', code.id, code.refCode);
 			const x = items.find((y) => y.text.toLowerCase() === lower);
-			return x ? known('evidence_item', x.id, x.text) : m;
+			return x ? known('evidence_item', x.id, x.refCode || x.text) : m;
 		}
 	}
 	return m;
@@ -316,11 +322,12 @@ export function mentionOptions(app: AppDatabase, engagementId: string, eventId: 
 		...listPeople(app, e.auditeeId)
 			.filter((p) => p.status === 'confirmed')
 			.map((p) => ({ type: 'person' as const, id: p.id, label: p.role, hint: p.name ?? 'Role' })),
+		// Planned evidence by its EV code (#122), with its text as the hint.
 		...listEvidence(app, e.id, { eventId }).map((x) => ({
 			type: 'evidence_item' as const,
 			id: x.id,
-			label: x.text,
-			hint: 'Planned evidence'
+			label: x.refCode || x.text,
+			hint: x.refCode ? x.text : 'Planned evidence'
 		}))
 	];
 }
@@ -412,6 +419,16 @@ export function addNote(
 			}
 			return m;
 		});
+		// An EV code typed in the text mentions that planned evidence (#122), like INT codes (#117).
+		const codes = [...new Set([...input.text.matchAll(/\bEV-\d+\b/gi)].map((c) => c[0].toUpperCase()))];
+		if (codes.length) {
+			const items = listEvidence(app, engagementId);
+			for (const code of codes) {
+				const x = items.find((y) => y.refCode.toUpperCase() === code);
+				if (x && !mentions.some((m) => m.type === 'evidence_item' && m.id === x.id))
+					mentions.push({ type: 'evidence_item', id: x.id, label: x.refCode });
+			}
+		}
 		const type = input.type ?? 'note';
 		const row = createEntity(app, actor, noteDefinition, {
 			engagement_id: engagementId,

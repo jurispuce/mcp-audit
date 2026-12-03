@@ -18,7 +18,7 @@ You run inside mcp-audit as one action started by an auditor on an event. You ca
 1. Images (screenshots, photos) were described before this run, as their text, marked as written by AI (#119): read them with `get_artifact_text` like any document, and treat what they show as evidence only as far as the description goes.
    `get_event_status`: planned evidence (status, links), notes, participants. `list_artifacts` and `get_artifact_text` for the engagement's documents: those captured at this event, and those received earlier (on Set-up, Documents), which may already answer planned evidence.
 2. From the notes and materials, record what is not yet recorded with `upsert_notes`:
-   - promises (what, who, by when; `due` only when a date was said), mentioning the planned evidence;
+   - promises (what, who, by when; `due` only when a date was said), mentioning the planned evidence by its EV code;
    - suspected issues, mentioning the requirement;
    - documents mentioned but not received (an `artifact` mention with an empty `id`).
 3. For each planned evidence item, link material that addresses it with `link_evidence`:
