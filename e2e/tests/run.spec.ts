@@ -225,9 +225,10 @@ test('notes: edit text and type, mark a suspected issue false positive with a re
 	await expect(row.getByTestId('note-closed')).toHaveCount(0);
 
 	await row.getByRole('button', { name: 'Edit note No review of admin accounts' }).click();
-	await page.getByLabel('Note text').fill('Admin accounts reviewed quarterly');
-	await page.getByLabel('Type').selectOption('note');
-	await page.getByRole('button', { name: 'Save note' }).click();
+	const edit = page.getByTestId('edit-note');
+	await edit.getByLabel('Note text').fill('Admin accounts reviewed quarterly');
+	await edit.getByLabel('Type').selectOption('note');
+	await edit.getByRole('button', { name: 'Save note' }).click();
 	await expect(row).toContainText('Admin accounts reviewed quarterly');
 	await expect(row).not.toContainText('Suspected issue');
 });

@@ -3,7 +3,7 @@ import { addMentionedDocument, listArtifacts, type Artifact } from './artifacts'
 import { engagementGuard, getEngagement } from './engagements';
 import { NotFoundError, ValidationError } from './errors';
 import { requireHuman } from './guards';
-import { internalRefs, listInternal, whereWritten } from './internal';
+import { internalRefs, listInternal, whereWritten, type InternalRequirement } from './internal';
 import { listPeople } from './people';
 import {
 	evidenceDefinition,
@@ -727,15 +727,19 @@ export function suspectedIssueIndex(
  */
 export function issueIndexes(
 	app: AppDatabase,
-	engagementId: string
+	engagementId: string,
+	/** The engagement's planned evidence and internal requirements, when the caller has read them already. */
+	read: { evidence?: EvidenceItem[]; internal?: InternalRequirement[] } = {}
 ): { open: (requirementId: string) => Note[]; falsePositives: (requirementId: string) => Note[] } {
 	const notes = listNotes(app, engagementId, { type: 'issue' }).filter(
 		(n) => !n.resolution || n.resolution === 'false_positive'
 	);
 	if (notes.length === 0) return { open: () => [], falsePositives: () => [] };
-	const evidenceReqs = new Map(listEvidence(app, engagementId).map((x) => [x.id, x.requirementIds]));
+	const evidenceReqs = new Map(
+		(read.evidence ?? listEvidence(app, engagementId)).map((x) => [x.id, x.requirementIds])
+	);
 	const internalReqs = new Map(
-		listInternal(app, engagementId).map((r) => [r.id, r.implements.map((l) => l.other.id)])
+		(read.internal ?? listInternal(app, engagementId)).map((r) => [r.id, r.implements.map((l) => l.other.id)])
 	);
 	const open = new Map<string, Note[]>();
 	const closed = new Map<string, Note[]>();
