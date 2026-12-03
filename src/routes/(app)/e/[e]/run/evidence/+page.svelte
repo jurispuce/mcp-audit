@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { enhance } from '$app/forms';
 	import FormMessage from '#lib/components/FormMessage.svelte';
+	import LinkEditor from '#lib/components/run/LinkEditor.svelte';
 
 	/** Run, Evidence (#132): all planned evidence across events, filterable; the filter lives in the address. */
 	let { data, form } = $props();
@@ -152,6 +153,7 @@
 							{#if l.status === 'proposed'}<span class="au-badge au-badge--ai">Proposed</span>{/if}
 							<a href="?item=artifact:{l.artifactId}" data-sveltekit-reset="false">{l.title}</a>
 							<span class="au-muted">{where(l.sufficiency)}</span>
+							<LinkEditor link={l} name="{l.title} to {x.refCode}" action={act('editLink')} />
 							{#if l.status === 'proposed'}
 								<form method="POST" action={act('confirmLink')} use:enhance={keep}>
 									<input type="hidden" name="id" value={l.id} />

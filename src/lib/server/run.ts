@@ -5,6 +5,7 @@ import { addEvidenceAndLink, linkToMany } from '#lib/domain/evidence-review.ts';
 import {
 	acceptAllLinks,
 	confirmLink,
+	editLink,
 	listLinks,
 	removeLink,
 	type Sufficiency
@@ -75,6 +76,31 @@ export const linkActions = {
 			return { success: `${x.refCode} added and linked.` };
 		} catch (e) {
 			return formFailure(e, { ...values, action: 'linkNew' });
+		}
+	},
+	// Change a link's sufficiency, where and excerpt (#141); a proposed one may be accepted with it.
+	editLink: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		const values = formValues(data, ['locator', 'excerpt', 'sufficiency']);
+		try {
+			const l = editLink(
+				appDatabase(),
+				uiActor(locals),
+				String(params.e),
+				String(data.get('id')),
+				Number(data.get('base_version')),
+				{
+					locator: values.locator || null,
+					excerpt: values.excerpt || null,
+					sufficiency: (values.sufficiency || 'supports') as Sufficiency
+				},
+				{ accept: data.get('accept') === 'true' }
+			);
+			return {
+				success: l.status === 'confirmed' ? 'Link saved.' : 'Proposed link saved; it still waits for review.'
+			};
+		} catch (e) {
+			return formFailure(e, { ...values, action: 'editLink' });
 		}
 	},
 	confirmLink: async ({ request, locals, params }: RequestEvent) => {

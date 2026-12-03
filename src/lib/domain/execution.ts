@@ -914,6 +914,55 @@ export function updateLink(
 	return linkOf(app, engagementId, id);
 }
 
+/**
+ * Edit an evidence link (#141): sufficiency, where and excerpt, as a new version of the same link. A
+ * proposed link may be accepted with the changes. For a confirmed link, the planned evidence's status
+ * follows its confirmed links again: any that supports (or contradicts) makes it received, only partial
+ * ones partly received. People only.
+ */
+export function editLink(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	id: string,
+	baseVersion: number,
+	input: Partial<Pick<LinkInput, 'locator' | 'excerpt' | 'sufficiency'>>,
+	options: { accept?: boolean } = {}
+): EvidenceLink {
+	requireHuman(actor, 'Editing an evidence link');
+	const l = linkOf(app, engagementId, id);
+	return app.sqlite.transaction(() => {
+		updateEntity(
+			app,
+			actor,
+			evidenceLinkDefinition,
+			id,
+			baseVersion,
+			{ ...input, ...(options.accept ? { status: 'confirmed' } : {}) },
+			options.accept && l.status === 'proposed' ? 'Edited and accepted' : 'Link edited'
+		);
+		const after = linkOf(app, engagementId, id);
+		if (after.status === 'confirmed') {
+			const confirmed = listLinks(app, engagementId, { evidenceItemId: after.evidenceItemId }).filter(
+				(x) => x.status === 'confirmed'
+			);
+			const to = confirmed.some((x) => x.sufficiency !== 'partial') ? 'received' : 'partial';
+			const item = listEvidence(app, engagementId).find((x) => x.id === after.evidenceItemId)!;
+			if (item.status !== to)
+				updateEntity(
+					app,
+					actor,
+					evidenceDefinition,
+					item.id,
+					item.version,
+					{ status: to },
+					'Evidence link edited'
+				);
+		}
+		return after;
+	})();
+}
+
 export function removeLink(app: AppDatabase, actor: Actor, engagementId: string, id: string): void {
 	const l = linkOf(app, engagementId, id);
 	deleteEntity(

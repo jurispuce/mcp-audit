@@ -371,6 +371,9 @@ export interface EvidenceRow {
 		title: string;
 		status: 'proposed' | 'confirmed';
 		sufficiency: string;
+		locator: string | null;
+		excerpt: string | null;
+		version: number;
 	}[];
 	waiting: boolean;
 }
@@ -397,7 +400,10 @@ export function evidenceRegister(
 				artifactId: l.artifactId,
 				title: l.artifactTitle,
 				status: l.status,
-				sufficiency: l.sufficiency
+				sufficiency: l.sufficiency,
+				locator: l.locator,
+				excerpt: l.excerpt,
+				version: l.version
 			}
 		]);
 	const q = str(filter.q).toLowerCase();
