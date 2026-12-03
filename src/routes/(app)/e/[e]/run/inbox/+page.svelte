@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import ArtifactLinker from '#lib/components/run/ArtifactLinker.svelte';
+	import NewVersionOffer from '#lib/components/run/NewVersionOffer.svelte';
 	let { data, form } = $props();
 	const base = $derived(`/e/${data.engagement.id}`);
 	const ORIGIN: Record<string, string> = {
@@ -28,6 +29,11 @@
 						>{ORIGIN[a.origin] ?? a.origin}{a.eventTitle ? ` · ${a.eventTitle}` : ''}</span
 					>
 				</div>
+				{#if data.earlier[a.id]}<NewVersionOffer
+						artifactId={a.id}
+						name={a.title}
+						earlier={data.earlier[a.id]!}
+					/>{/if}
 				<div class="au-row au-wrap">
 					{#if data.picker.events.length}<ArtifactLinker
 							artifactId={a.id}

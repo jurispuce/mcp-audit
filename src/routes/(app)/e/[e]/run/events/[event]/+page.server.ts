@@ -28,7 +28,14 @@ import { bulkMessage, reviewProposalItems } from '#lib/domain/proposals.ts';
 import { addNoteWithImages } from '#lib/domain/note-images.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { formFailure, formValues, uiActor } from '#lib/server/http.ts';
-import { captureAction, linkActions, pickerData, receiveActions } from '#lib/server/run.ts';
+import {
+	captureAction,
+	earlierVersions,
+	linkActions,
+	pickerData,
+	receiveActions,
+	versionActions
+} from '#lib/server/run.ts';
 import {
 	acceptEventProposals,
 	acceptRewrite,
@@ -60,6 +67,7 @@ export const load: PageServerLoad = ({ params }) => {
 				// What an image shows, once described (#119).
 				description: imageDescription(a)
 			})),
+			earlier: earlierVersions(params.e),
 			imagesToDescribe: imagesToDescribe(app, params.e, { eventId: event.id }).length,
 			images: describableImages(app, params.e, { eventId: event.id }).length,
 			links: listLinks(app, params.e, { eventId: event.id }),
@@ -84,6 +92,7 @@ export const load: PageServerLoad = ({ params }) => {
 export const actions: Actions = {
 	...linkActions,
 	...receiveActions,
+	...versionActions,
 	capture: captureAction,
 	held: async ({ request, locals, params }) => {
 		const held = (await request.formData()).get('held') === 'true';

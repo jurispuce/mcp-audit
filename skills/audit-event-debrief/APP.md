@@ -52,7 +52,7 @@ When the task is to process the files captured at an event, follow the steps in 
 
 - Every file has text: images were described before the run (their description is their text, marked as written by AI).
 - Recognise what each file is with `recognise_documents` when it has no kind.
-- A rule document of the auditee (policy, procedure, instruction or standard) that has no internal requirements yet: extract them with `upsert_internal_requirements` as on Set-up, Documents (artifact_id, section, a quote copied exactly, the selected requirements each implements). A file that looks like a newer version of a document the engagement has is not extracted: say so.
+- A rule document of the auditee (policy, procedure, instruction or standard) that has no internal requirements yet: extract them with `upsert_internal_requirements` as on Set-up, Documents (artifact_id, section, a quote copied exactly, the selected requirements each implements). A file that looks like a newer version of a document the engagement has (`looks_like_new_version_of` in `list_artifacts`, or by its content) is not extracted: name the earlier document, so the auditor confirms it with Make it the new version.
 - For the internal requirements you proposed, draft follow-up planned evidence that tests them with `upsert_evidence_items` (`internal_requirements` by INT code), on the follow-up event the task names.
 - Propose links from each file to the planned evidence of the event it shows with `link_evidence`.
 - Summary per file: what it is, what you proposed, what you skipped and why.

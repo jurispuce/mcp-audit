@@ -6,6 +6,7 @@ import {
 	ARTIFACT_KINDS,
 	getArtifact,
 	getArtifactText,
+	likelyEarlierVersions,
 	listArtifacts,
 	receiveMentionedText,
 	registerTextArtifact
@@ -460,13 +461,16 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 		{
 			title: 'List documents',
 			description:
-				"The engagement's documents and other artifacts with ids, kind (null when not set), proposed_kind (recognised, waiting for the auditor), what recognition noted, state (received or mentioned) and whether their text could be read. A document with replaced_by set is an earlier version; read the newer one. Documents with an event_id were captured at a meeting.",
+				"The engagement's documents and other artifacts with ids, kind (null when not set), proposed_kind (recognised, waiting for the auditor), what recognition noted, state (received or mentioned) and whether their text could be read. A document with replaced_by set is an earlier version; read the newer one. looks_like_new_version_of names an earlier document a file probably replaces (same name once versions and dates are left out, different content): the auditor confirms it in the app. Documents with an event_id were captured at a meeting.",
 			inputSchema: { engagement_id: engagementId },
 			annotations: { readOnlyHint: true }
 		},
 		({ engagement_id }) =>
-			run(() => ({
-				artifacts: listArtifacts(app, engagement(engagement_id).id).map((a) => ({
+			run(() => {
+				const id = engagement(engagement_id).id;
+				const earlier = likelyEarlierVersions(app, id);
+				return {
+				artifacts: listArtifacts(app, id).map((a) => ({
 					id: a.id,
 					title: a.displayName,
 					filename: a.filename,
@@ -481,9 +485,13 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 					approval_date: a.approvalDate,
 					language: a.language,
 					replaces: a.supersedesId,
-					replaced_by: a.replacedBy?.id ?? null
+					replaced_by: a.replacedBy?.id ?? null,
+					looks_like_new_version_of: earlier.has(a.id)
+						? { id: earlier.get(a.id)!.id, title: earlier.get(a.id)!.displayName }
+						: null
 				}))
-			}))
+				};
+			})
 	);
 
 	server.registerTool(
