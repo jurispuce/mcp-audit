@@ -6,6 +6,7 @@
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import ArtifactLinker from '#lib/components/run/ArtifactLinker.svelte';
 	import ReceiveMentioned from '#lib/components/run/ReceiveMentioned.svelte';
+	import LinkEditor from '#lib/components/run/LinkEditor.svelte';
 	import NoteComposer from '#lib/components/run/NoteComposer.svelte';
 
 	let { data, form } = $props();
@@ -282,6 +283,7 @@
 										aria-label="Accept link {l.artifactTitle} to {x.text}">Accept</button
 									>
 								</form>
+								<LinkEditor link={l} name="{l.artifactTitle} to {x.text}" />
 								<form method="POST" action="?/removeLink" use:enhance={keep}>
 									<input type="hidden" name="id" value={l.id} />
 									<input type="hidden" name="proposed" value="true" />
@@ -792,6 +794,7 @@
 										>
 									</form>
 								{/if}
+								<LinkEditor link={l} name="{l.artifactTitle} to {l.evidenceText}" />
 								<form method="POST" action="?/removeLink" use:enhance={keep}>
 									<input type="hidden" name="id" value={l.id} />
 									<input type="hidden" name="proposed" value={l.status === 'proposed'} />

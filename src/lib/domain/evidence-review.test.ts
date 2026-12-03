@@ -22,6 +22,7 @@ import {
 import {
 	addEvidenceLink,
 	addNote,
+	editLink,
 	confirmLink,
 	inbox,
 	listLinks,
@@ -461,5 +462,56 @@ describe('Run, Evidence (#132)', () => {
 		expect(ids({ q: 'incident' })).toEqual([b.id]);
 		expect(ids({ sort: 'ref' })).toEqual([a.id, b.id, c.id]);
 		expect(evidenceRegister(app, e.id, { status: 'open' }).counts).toMatchObject({ received: 0, planned: 2 });
+	});
+});
+
+describe('editing an evidence link (#141)', () => {
+	it('changes sufficiency, where and excerpt as a new version; the item status follows the confirmed links', async () => {
+		const a = gapList();
+		const doc = await upload('register.txt');
+		const l = addEvidenceLink(app, human, e.id, {
+			artifactId: doc.id,
+			evidenceItemId: a.id,
+			sufficiency: 'supports'
+		});
+		expect(item(a.id)!.status).toBe('received');
+		const edited = editLink(app, human, e.id, l.id, l.version, { sufficiency: 'partial', locator: 'p. 3-8' });
+		expect(edited).toMatchObject({
+			id: l.id,
+			sufficiency: 'partial',
+			locator: 'p. 3-8',
+			status: 'confirmed'
+		});
+		expect(item(a.id)!.status).toBe('partial');
+		editLink(app, human, e.id, l.id, edited.version, { sufficiency: 'supports' });
+		expect(item(a.id)!.status).toBe('received');
+		expect(getItemHistory(app, 'evidence_link', l.id).map((h) => h.note)).toContain('Link edited');
+		expect(() => editLink(app, ai, e.id, l.id, l.version + 2, { sufficiency: 'partial' })).toThrow(
+			ForbiddenError
+		);
+	});
+
+	it('a proposed link is saved as proposed, or accepted with the changes', async () => {
+		const a = gapList();
+		const doc = await upload('register.txt');
+		const l = addEvidenceLink(app, ai, e.id, {
+			artifactId: doc.id,
+			evidenceItemId: a.id,
+			sufficiency: 'supports'
+		});
+		const kept = editLink(app, human, e.id, l.id, l.version, { sufficiency: 'partial' });
+		expect(kept.status).toBe('proposed');
+		expect(item(a.id)!.status).toBe('planned');
+		const accepted = editLink(
+			app,
+			human,
+			e.id,
+			l.id,
+			kept.version,
+			{ sufficiency: 'partial' },
+			{ accept: true }
+		);
+		expect(accepted.status).toBe('confirmed');
+		expect(item(a.id)!.status).toBe('partial');
 	});
 });

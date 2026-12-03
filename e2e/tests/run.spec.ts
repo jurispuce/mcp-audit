@@ -357,3 +357,29 @@ test('a mentioned document arrives: add its file or its text, and it is received
 	await dora.getByRole('button', { name: 'Add as text' }).click();
 	await expect(page.getByRole('status')).toContainText('DORA clause answer received as text');
 });
+
+test('edit an evidence link: from supports to partly supports, and the evidence follows (#141)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/run/events/${e.events[0]!.id}`);
+	await page
+		.locator('input[name="files"]:not([capture])')
+		.setInputFiles([{ name: 'register.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\n1,2\n') }]);
+	const file = page.getByTestId('artifact-register.csv');
+	await file.getByRole('button', { name: 'Link to evidence' }).click();
+	await file.getByRole('checkbox', { name: /Leaver list for 2026 with account disable dates$/ }).check();
+	await file.getByRole('button', { name: 'Link', exact: true }).click();
+	const evidence = page.getByTestId('evidence-Leaver list for 2026 with account disable dates');
+	await expect(evidence).toHaveAttribute('data-status', 'received');
+
+	await file.getByRole('button', { name: /^Edit link register\.csv to Leaver list/ }).click();
+	const form = file.getByTestId('edit-link');
+	await form.getByLabel('Sufficiency').selectOption('partial');
+	await form.getByLabel('Where (section, page, row, time)').fill('rows 2-41');
+	await form.getByRole('button', { name: 'Save link' }).click();
+	await expect(page.getByRole('status')).toContainText('Link saved.');
+	await expect(file.getByTestId('link')).toContainText('Partly supports');
+	await expect(file.getByTestId('link')).toContainText('rows 2-41');
+	await expect(evidence).toHaveAttribute('data-status', 'partial');
+});
