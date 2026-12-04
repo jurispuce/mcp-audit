@@ -6,6 +6,7 @@
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import ArtifactLinker from '#lib/components/run/ArtifactLinker.svelte';
 	import ReceiveMentioned from '#lib/components/run/ReceiveMentioned.svelte';
+	import NewVersionOffer from '#lib/components/run/NewVersionOffer.svelte';
 	import LinkEditor from '#lib/components/run/LinkEditor.svelte';
 	import NoteComposer from '#lib/components/run/NoteComposer.svelte';
 
@@ -822,6 +823,11 @@
 							</span>
 						</div>
 					{/each}
+					{#if data.earlier[a.id]}<NewVersionOffer
+							artifactId={a.id}
+							name={a.title}
+							earlier={data.earlier[a.id]!}
+						/>{/if}
 					{#if a.state === 'received' && data.evidence.length}
 						<ArtifactLinker artifactId={a.id} picker={data.picker} eventId={ev.id} />
 					{:else if a.state === 'mentioned'}

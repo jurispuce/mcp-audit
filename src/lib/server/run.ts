@@ -1,5 +1,12 @@
 import type { RequestEvent } from '@sveltejs/kit';
-import { receiveMentionedFile, receiveMentionedText, uploadArtifacts } from '#lib/domain/artifacts.ts';
+import {
+	likelyEarlierVersions,
+	receiveMentionedFile,
+	receiveMentionedText,
+	uploadArtifacts,
+	type UploadResult
+} from '#lib/domain/artifacts.ts';
+import { makeNewVersion, recheckMessage } from '#lib/domain/document-versions.ts';
 import { ValidationError } from '#lib/domain/errors.ts';
 import { addEvidenceAndLink, linkToMany } from '#lib/domain/evidence-review.ts';
 import {
@@ -141,6 +148,56 @@ export const linkActions = {
 	}
 };
 
+/**
+ * What to tell the auditor about each file of an upload besides "added": already here (same SHA-256),
+ * could not be taken in, or looks like a new version of an earlier document (#146).
+ */
+export function uploadNotes(results: UploadResult[]): string[] {
+	return results.flatMap((r) =>
+		r.duplicateOf
+			? [`${r.filename} is already here as ${r.duplicateOf.displayName}.`]
+			: r.error
+				? [`${r.filename}: ${r.error}`]
+				: r.likelyVersionOf
+					? [
+							`${r.filename} looks like a new version of ${r.likelyVersionOf.displayName}: use Make it the new version if it is.`
+						]
+					: []
+	);
+}
+
+/** Earlier documents the engagement's files look like new versions of (#146), by file id, for the screens. */
+export function earlierVersions(engagementId: string): Record<string, { id: string; name: string }> {
+	return Object.fromEntries(
+		[...likelyEarlierVersions(appDatabase(), engagementId)].map(([id, a]) => [
+			id,
+			{ id: a.id, name: a.displayName }
+		])
+	);
+}
+
+/** Make an uploaded file the new version of the earlier document it looks like (#146). */
+export const versionActions = {
+	makeNewVersion: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		try {
+			const { artifact, old, recheck } = makeNewVersion(
+				appDatabase(),
+				uiActor(locals),
+				String(params.e),
+				String(data.get('id')),
+				String(data.get('old'))
+			);
+			const checked = recheckMessage(recheck);
+			return {
+				success: `${artifact.displayName} is now the new version of ${old.displayName}.${checked ? ` ${checked}` : ''}`
+			};
+		} catch (e) {
+			return formFailure(e);
+		}
+	}
+};
+
 /** Upload files or a photo taken on the phone, attached to an event. */
 export async function captureAction({ request, locals, params }: RequestEvent) {
 	const data = await request.formData();
@@ -162,11 +219,9 @@ export async function captureAction({ request, locals, params }: RequestEvent) {
 			{ eventId: params.event ? String(params.event) : null }
 		);
 		const added = results.filter((r) => r.artifact).length;
-		const dup = results
-			.filter((r) => r.duplicateOf)
-			.map((r) => `${r.filename} is already here as ${r.duplicateOf!.displayName}.`);
+		const notes = uploadNotes(results);
 		return {
-			success: `${added} ${added === 1 ? 'file' : 'files'} added.${dup.length ? ` ${dup.join(' ')}` : ''}`
+			success: `${added} ${added === 1 ? 'file' : 'files'} added.${notes.length ? ` ${notes.join(' ')}` : ''}`
 		};
 	} catch (e) {
 		return formFailure(e);

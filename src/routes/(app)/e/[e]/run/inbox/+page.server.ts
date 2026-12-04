@@ -1,7 +1,7 @@
 import { inbox } from '#lib/domain/execution.ts';
 import { listEvents } from '#lib/domain/planning.ts';
 import { appDatabase } from '#lib/server/db.ts';
-import { captureAction, linkActions, pickerData } from '#lib/server/run.ts';
+import { captureAction, earlierVersions, linkActions, pickerData, versionActions } from '#lib/server/run.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ params }) => {
@@ -17,8 +17,9 @@ export const load: PageServerLoad = ({ params }) => {
 			eventId: a.eventId,
 			eventTitle: a.eventId ? (events.get(a.eventId) ?? null) : null
 		})),
-		picker: pickerData(params.e)
+		picker: pickerData(params.e),
+		earlier: earlierVersions(params.e)
 	};
 };
 
-export const actions: Actions = { ...linkActions, capture: captureAction };
+export const actions: Actions = { ...linkActions, ...versionActions, capture: captureAction };

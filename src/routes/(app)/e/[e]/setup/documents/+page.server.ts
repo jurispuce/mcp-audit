@@ -32,7 +32,7 @@ import {
 import { listSelected } from '#lib/domain/selection.ts';
 import { confirmAllKinds, confirmKind, documentFindings, rejectKind } from '#lib/domain/recognition.ts';
 import { loadConfig } from '#lib/server/config.ts';
-import { receiveActions } from '#lib/server/run.ts';
+import { earlierVersions, receiveActions, uploadNotes, versionActions } from '#lib/server/run.ts';
 import { bulkMessage, reviewProposalItems } from '#lib/domain/proposals.ts';
 import { linkReceivedDocuments } from '#lib/domain/received-documents.ts';
 import { appDatabase } from '#lib/server/db.ts';
@@ -43,6 +43,8 @@ export const load: PageServerLoad = ({ params }) => {
 	const app = appDatabase();
 	return {
 		documents: listArtifacts(app, params.e),
+		// Files that look like a new version of an earlier document (#146).
+		earlier: earlierVersions(params.e),
 		internal: listInternal(app, params.e),
 		carryOver: carryOverCandidates(app, params.e).length,
 		// Documents of earlier engagements whose rules are carried over: they can get a new version here.
@@ -73,6 +75,7 @@ const META = ['title', 'kind', 'version_label', 'approval_date', 'language'];
 
 export const actions: Actions = {
 	...receiveActions,
+	...versionActions,
 	upload: async ({ request, locals, params }) => {
 		const data = await request.formData();
 		const files = data.getAll('files').filter((f): f is File => f instanceof File && f.size > 0);
@@ -92,13 +95,7 @@ export const actions: Actions = {
 				)
 			);
 			const added = results.filter((r) => r.artifact).length;
-			const notes = results.flatMap((r) =>
-				r.duplicateOf
-					? [`${r.filename} is already here as ${r.duplicateOf.displayName}.`]
-					: r.error
-						? [`${r.filename}: ${r.error}`]
-						: []
-			);
+			const notes = uploadNotes(results);
 			// Planned evidence the new documents answer is proposed as links right away (#83).
 			const linkable = linkReceivedDocuments(appDatabase(), uiActor(locals), params.e).length;
 			return {

@@ -13,14 +13,17 @@ import {
 	filePath,
 	getArtifact,
 	getArtifactText,
+	likelyEarlierVersions,
 	listArtifacts,
+	receiveMentionedText,
 	registerTextArtifact,
 	removeArtifact,
 	sha256,
 	updateArtifact,
-	uploadArtifacts
+	uploadArtifacts,
+	versionStem
 } from './artifacts';
-import { uploadNewVersion } from './document-versions';
+import { makeNewVersion, uploadNewVersion } from './document-versions';
 import { createEngagement, getEngagement, updateEngagement } from './engagements';
 import { ForbiddenError, ValidationError } from './errors';
 import { assertCanReadRequirement, assertItemReadable } from './guards';
@@ -424,5 +427,102 @@ describe('internal requirements and client isolation (#42)', () => {
 		// Codes keep counting for the auditee.
 		expect(addInternal(app, human, now.id, { title: 'New rule' }).refCode).toBe('INT-3');
 		expect(getEngagement(app, now.id).carryOverInternal).toBe(true);
+	});
+});
+
+describe('checksums and likely new versions on upload (#146)', () => {
+	it('reduces names to a version stem without versions, dates and markers', () => {
+		const same = [
+			'Access Control Policy v1.2.docx',
+			'access_control_policy_v2.pdf',
+			'Access-Control-Policy 2026-03-01 FINAL.docx',
+			'Access Control Policy (1).docx',
+			'access control policy rev 3 signed.pdf',
+			'Access Control Policy 2025.docx'
+		].map(versionStem);
+		expect(new Set(same)).toEqual(new Set(['accesscontrolpolicy']));
+		expect(versionStem('Risku pārvaldības kārtība red. 2.docx')).toBe('riskupārvaldībaskārtība');
+		expect(versionStem('v1.pdf')).toBe('');
+		expect(versionStem('Backup procedure.docx')).not.toBe(versionStem('Access Control Policy.docx'));
+	});
+
+	it('flags a file whose name matches an earlier document and whose content differs; never images', async () => {
+		const e = engagement();
+		await uploadArtifacts(app, human, files, e.id, [
+			{ name: 'Access Control Policy v1.txt', type: 'text/plain', bytes: text('MFA for admins.') },
+			{ name: 'Screenshot 2026-11-18 at 10.00.png', type: 'image/png', bytes: text('png-1') }
+		]);
+		const results = await uploadArtifacts(app, human, files, e.id, [
+			{ name: 'Access_Control_Policy_v2.txt', type: 'text/plain', bytes: text('MFA for everyone.') },
+			{ name: 'Screenshot 2026-11-19 at 11.00.png', type: 'image/png', bytes: text('png-2') },
+			{ name: 'Backup procedure.txt', type: 'text/plain', bytes: text('Daily backups.') },
+			{ name: 'copy of policy.txt', type: 'text/plain', bytes: text('MFA for admins.') }
+		]);
+		expect(results.map((r) => r.likelyVersionOf?.displayName ?? null)).toEqual([
+			'Access Control Policy v1.txt',
+			null,
+			null,
+			null
+		]);
+		expect(results[3]!.duplicateOf?.displayName).toBe('Access Control Policy v1.txt');
+		// The earlier one is not offered as a version of the later one.
+		const v1 = listArtifacts(app, e.id).find((a) => a.filename === 'Access Control Policy v1.txt')!;
+		expect(likelyEarlierVersions(app, e.id).has(v1.id)).toBe(false);
+	});
+
+	it('Make it the new version links it as Upload new version does and rechecks internal requirements', async () => {
+		const e = engagement();
+		const [r1] = await uploadArtifacts(app, human, files, e.id, [
+			{ name: 'policy-2025.txt', type: 'text/plain', bytes: text('4.3 MFA is enforced for administrators.') }
+		]);
+		const v1 = updateArtifact(app, human, r1!.artifact!.id, r1!.artifact!.version, {
+			kind: 'policy',
+			language: 'en'
+		});
+		const mfa = addInternal(app, human, e.id, {
+			title: 'MFA for administrators',
+			section: '4.3',
+			quote: 'MFA is enforced for administrators.',
+			artifactId: v1.id,
+			implements: [{ requirementId: nis2('i').id, coverage: 'full' }]
+		});
+		const [r2] = await uploadArtifacts(app, human, files, e.id, [
+			{
+				name: 'policy-2026.txt',
+				type: 'text/plain',
+				bytes: text('4.3 MFA is enforced for administrators. Staff use it too.')
+			}
+		]);
+		expect(r2!.likelyVersionOf?.id).toBe(v1.id);
+		expect(() => makeNewVersion(app, human, e.id, r2!.artifact!.id, r2!.artifact!.id)).toThrow(/itself/);
+		const { artifact, old, recheck } = makeNewVersion(app, human, e.id, r2!.artifact!.id, v1.id);
+		expect(artifact).toMatchObject({ supersedesId: v1.id, kind: 'policy', language: 'en' });
+		expect(old.id).toBe(v1.id);
+		expect(getArtifact(app, v1.id).replacedBy?.id).toBe(artifact.id);
+		expect(recheck).toEqual({ unchanged: 1, needsReview: 0 });
+		expect(getInternal(app, e.id, mfa.id).artifactId).toBe(artifact.id);
+		expect(getHistory(app, 'artifact', artifact.id)[0]!.note).toBe('New version of policy-2025.txt');
+		expect(likelyEarlierVersions(app, e.id).size).toBe(0);
+		// Refused once done: the same pair again, or a second successor.
+		expect(() => makeNewVersion(app, human, e.id, artifact.id, v1.id)).toThrow(/already the new version/);
+		const [r3] = await uploadArtifacts(app, human, files, e.id, [
+			{ name: 'policy-2027.txt', type: 'text/plain', bytes: text('Something else.') }
+		]);
+		expect(r3!.likelyVersionOf?.id).toBe(artifact.id);
+		expect(() => makeNewVersion(app, human, e.id, r3!.artifact!.id, v1.id)).toThrow(/already replaced/);
+	});
+
+	it('text with content already in the engagement is refused with where it is', async () => {
+		const e = engagement();
+		await uploadArtifacts(app, human, files, e.id, [
+			{ name: 'answer.txt', type: 'text/plain', bytes: text('Backups are tested monthly.') }
+		]);
+		const m = addMentionedDocument(app, human, e.id, 'Backup test answer');
+		expect(() =>
+			receiveMentionedText(app, human, files, e.id, m.id, { text: 'Backups are tested monthly.' })
+		).toThrow('This content is already in the engagement as answer.txt; use that document instead.');
+		expect(() =>
+			registerTextArtifact(app, ai, files, e.id, { title: 'Again', text: 'Backups are tested monthly.' })
+		).toThrow('This content is already in the engagement as answer.txt.');
 	});
 });

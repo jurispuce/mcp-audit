@@ -210,3 +210,39 @@ test('a banner names the new version with requirements to review; carry-over tak
 	await expect(before).toContainText('backup-v1.txt § 2.1');
 	await expect(page.getByTestId('document-backup-v1.txt')).not.toContainText('Replaced by');
 });
+
+test('a file that looks like a new version is offered as one; Make it the new version links it (#146)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	const file = (name: string, text: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+	await page.goto(`/e/${e.id}/setup/documents`);
+	await page
+		.getByLabel('Upload documents')
+		.setInputFiles(file('Backup Policy 2025.txt', 'Backups are kept for 30 days.'));
+	await page.getByRole('button', { name: 'Upload', exact: true }).click();
+	await expect(page.getByText('1 document added.')).toBeVisible();
+	await page
+		.getByLabel('Upload documents')
+		.setInputFiles(file('backup_policy_2026_final.txt', 'Backups are kept for 90 days.'));
+	await page.getByRole('button', { name: 'Upload', exact: true }).click();
+	await expect(
+		page.getByText(
+			'backup_policy_2026_final.txt looks like a new version of Backup Policy 2025.txt: use Make it the new version if it is.'
+		)
+	).toBeVisible();
+	const offer = page.getByTestId('document-backup_policy_2026_final.txt').getByTestId('new-version-offer');
+	await expect(offer).toContainText('Looks like a new version of Backup Policy 2025.txt');
+	await offer
+		.getByRole('button', {
+			name: 'Make backup_policy_2026_final.txt the new version of Backup Policy 2025.txt'
+		})
+		.click();
+	await expect(
+		page.getByText('backup_policy_2026_final.txt is now the new version of Backup Policy 2025.txt.')
+	).toBeVisible();
+	await expect(page.getByTestId('document-backup_policy_2026_final.txt')).toContainText(
+		'replaces Backup Policy 2025.txt'
+	);
+	await expect(page.getByTestId('new-version-offer')).toHaveCount(0);
+});

@@ -218,6 +218,12 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 			out.received_at = input.received_at == null ? null : Number(input.received_at);
 			out.text_status = str(input.text_status || 'none');
 		}
+		// An uploaded file is made the new version of an earlier document afterwards, once (#146).
+		if (existing && 'supersedes_id' in input) {
+			if (existing.supersedes_id && existing.supersedes_id !== input.supersedes_id)
+				throw new ValidationError('This document is already a new version of another one.');
+			out.supersedes_id = optional(input.supersedes_id);
+		}
 		if ('state' in input || !existing) out.state = input.state === 'mentioned' ? 'mentioned' : 'received';
 		if ('title' in input) out.title = optional(input.title);
 		if ('kind' in input) {
@@ -559,6 +565,78 @@ export function pageOf(
 	};
 }
 
+// ---- Likely earlier versions (#146)
+
+const IMAGE_FILE = /\.(png|jpe?g|gif|webp|heic|heif|bmp|tiff?)$/i;
+
+/**
+ * A document name with what changes between versions removed: extension, dates, years, version and
+ * revision numbers, "(1)", and words such as final, draft or copy. Two files whose names reduce to
+ * the same stem are probably versions of one document. Empty when too little is left to compare.
+ */
+export function versionStem(name: string | null): string {
+	if (!name) return '';
+	const stem = name
+		.toLowerCase()
+		.replace(/\.[a-z0-9]{1,5}$/, '')
+		.replace(/\(\d+\)/g, ' ')
+		.replace(/[_\-.,\s]+/g, ' ')
+		.replace(/\b(19|20)\d{2} ?\d{2} ?\d{2}\b/g, ' ')
+		.replace(/\b\d{1,2} \d{1,2} (19|20)\d{2}\b/g, ' ')
+		.replace(/\b(v|ver|version|versija|rev|revision|red|redakcija|ed|edition) ?\d+( \d+)*\b/g, ' ')
+		.replace(/\b(19|20)\d{2}\b/g, ' ')
+		.replace(
+			/\b(final|draft|copy|kopija|updated|update|latest|new|signed|clean|projekts|galīgā|jaunā)\b/g,
+			' '
+		)
+		.replace(/[^\p{L}\p{N}]+/gu, '');
+	return stem.length >= 4 ? stem : '';
+}
+
+function isImage(a: Artifact): boolean {
+	return (a.mimeType ?? '').startsWith('image/') || IMAGE_FILE.test(a.filename ?? '');
+}
+
+/**
+ * For each received document of the engagement that replaces nothing, the earlier document it is
+ * probably a new version of: a received document of this engagement, or one whose internal
+ * requirements are carried over (#76), that is not replaced yet, has different content, and whose
+ * file name or title has the same version stem. The newest such document; images are never matched
+ * (screenshots share names but are not versions of one another). A suggestion only: nothing is linked.
+ */
+export function likelyEarlierVersions(app: AppDatabase, engagementId: string): Map<string, Artifact> {
+	const own = listArtifacts(app, engagementId);
+	const carried = (
+		app.sqlite
+			.prepare(
+				`SELECT DISTINCT a.id FROM artifact a
+				   JOIN source s ON s.artifact_id = a.id AND s.deleted = 0 AND s.type = 'internal'
+				   JOIN engagement here ON here.id = ?
+				  WHERE a.deleted = 0 AND a.engagement_id <> here.id
+				    AND here.carry_over_internal = 1 AND s.auditee_id = here.auditee_id`
+			)
+			.all(engagementId) as { id: string }[]
+	).map((r) => getArtifact(app, r.id));
+	const usable = (a: Artifact) =>
+		a.state === 'received' && !!a.fileHash && a.kind !== 'generated_report' && !isImage(a);
+	const stems = (a: Artifact) => new Set([versionStem(a.filename), versionStem(a.title)].filter(Boolean));
+	// Upload order: documents carried over from an earlier engagement come before every own one.
+	const candidates = [...carried.map((c) => ({ c, order: -1 })), ...own.map((c, order) => ({ c, order }))]
+		.filter(({ c }) => usable(c) && !c.replacedBy)
+		.map((x) => ({ ...x, stems: stems(x.c) }));
+	const out = new Map<string, Artifact>();
+	own.forEach((a, order) => {
+		if (!usable(a) || a.supersedesId || a.replacedBy) return;
+		const mine = stems(a);
+		if (!mine.size) return;
+		const match = candidates
+			.filter((x) => x.order < order && x.c.fileHash !== a.fileHash && [...x.stems].some((s) => mine.has(s)))
+			.sort((x, y) => y.order - x.order)[0];
+		if (match) out.set(a.id, match.c);
+	});
+	return out;
+}
+
 // ---- Commands
 
 export interface UploadFile {
@@ -571,6 +649,8 @@ export interface UploadResult {
 	filename: string;
 	artifact: Artifact | null;
 	duplicateOf: Artifact | null;
+	/** An earlier document this file looks like a new version of (#146); the auditor decides. */
+	likelyVersionOf?: Artifact | null;
 	error: string | null;
 }
 
@@ -645,6 +725,10 @@ export async function uploadArtifacts(
 			error: null
 		});
 	}
+	if (!extra.supersedesId && results.some((r) => r.artifact)) {
+		const earlier = likelyEarlierVersions(app, engagementId);
+		for (const r of results) if (r.artifact) r.likelyVersionOf = earlier.get(r.artifact.id) ?? null;
+	}
 	return results;
 }
 
@@ -708,6 +792,17 @@ export function carriedOverArtifact(
 		)
 		.get(engagementId, artifactId) as { id: string } | undefined;
 	return row ? getArtifact(app, row.id) : null;
+}
+
+/** Content already in the engagement (same SHA-256) is refused with where it is (#146). */
+function refuseDuplicate(app: AppDatabase, engagementId: string, hash: string, hint = ''): void {
+	const dup = app.sqlite
+		.prepare('SELECT id FROM artifact WHERE engagement_id = ? AND file_hash = ? AND deleted = 0')
+		.get(engagementId, hash) as { id: string } | undefined;
+	if (dup)
+		throw new ValidationError(
+			`This content is already in the engagement as ${getArtifact(app, dup.id).displayName}${hint}.`
+		);
 }
 
 /** A document named in an interview but not received yet: no file, state mentioned. */
@@ -804,6 +899,7 @@ export function receiveMentionedText(
 	const text = String(input.text ?? '');
 	if (!text.trim()) throw new ValidationError('Write or paste the text.', { text: 'Required' });
 	const bytes = new TextEncoder().encode(text);
+	refuseDuplicate(app, engagementId, sha256(bytes), '; use that document instead');
 	const hash = storeFile(filesDir, bytes);
 	const now = new Date();
 	return app.sqlite.transaction(() => {
@@ -856,6 +952,7 @@ export function registerTextArtifact(
 	const old = input.supersedesId
 		? assertReplaceable(app, engagementId, input.supersedesId, sha256(bytes))
 		: null;
+	if (!old) refuseDuplicate(app, engagementId, sha256(bytes));
 	const hash = storeFile(filesDir, bytes);
 	const now = new Date();
 	return app.sqlite.transaction(() => {

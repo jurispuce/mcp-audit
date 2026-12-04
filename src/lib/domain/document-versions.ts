@@ -1,5 +1,6 @@
 import type { AppDatabase } from '#lib/db/client.ts';
 import {
+	artifactDefinition,
 	assertReplaceable,
 	carriedOverArtifact,
 	getArtifact,
@@ -236,6 +237,50 @@ export async function uploadNewVersion(
 	if (!r?.artifact) throw new ValidationError(r?.error ?? 'The file could not be added.');
 	const recheck = recheckInternal(app, actor, engagementId, r.artifact.id);
 	return { artifact: getEngagementArtifact(app, engagementId, r.artifact.id), recheck };
+}
+
+/**
+ * Make a document already uploaded the new version of an earlier one (#146), for a file that was
+ * taken in on its own and then found (or suggested) to replace a document: the same result as
+ * Upload new version, including the recheck of the internal requirements taken from the old one.
+ */
+export function makeNewVersion(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	newId: string,
+	oldId: string
+): { artifact: Artifact; old: Artifact; recheck: RecheckSummary } {
+	const now = getEngagementArtifact(app, engagementId, newId);
+	if (now.state !== 'received' || !now.fileHash)
+		throw new ValidationError('Only a received document with a file can be a new version.');
+	if (now.supersedesId)
+		throw new ValidationError(
+			`${now.displayName} is already the new version of ${getArtifact(app, now.supersedesId).displayName}.`
+		);
+	if (now.replacedBy)
+		throw new ValidationError(`${now.displayName} was replaced by ${now.replacedBy.displayName} already.`);
+	if (oldId === now.id) throw new ValidationError('A document cannot be a new version of itself.');
+	const old = assertReplaceable(app, engagementId, oldId);
+	if (old.fileHash === now.fileHash)
+		throw new ValidationError(`This is the same file as ${old.displayName}; nothing changed.`);
+	return app.sqlite.transaction(() => {
+		updateEntity(
+			app,
+			actor,
+			artifactDefinition,
+			now.id,
+			now.version,
+			{
+				supersedes_id: old.id,
+				...(now.kind || !old.kind ? {} : { kind: old.kind }),
+				...(now.language || !old.language ? {} : { language: old.language })
+			},
+			`New version of ${old.displayName}`
+		);
+		const recheck = recheckInternal(app, actor, engagementId, now.id);
+		return { artifact: getEngagementArtifact(app, engagementId, now.id), old, recheck };
+	})();
 }
 
 /** register_artifact with `replaces`: store the text as the new version, then recheck. */
