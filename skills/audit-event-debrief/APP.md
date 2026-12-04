@@ -1,6 +1,6 @@
 ---
 name: audit-event-debrief
-description: In-app instructions for Process event materials and Clarify with AI.
+description: In-app instructions for Process event materials, Process uploaded files and Clarify with AI.
 ---
 
 # Process event materials and Clarify with AI (in the app)
@@ -45,3 +45,14 @@ When the task is to clarify one planned evidence item, follow these steps instea
    - not evidence to obtain (a question, task or reminder for the auditor, such as a gap list to raise): action `not_needed`, with a short `note` that keeps the point for the event.
 3. The `explanation` always says what exactly to ask for, from whom (a role of the event), and what good evidence looks like. Write in the language of the item.
 4. Make one proposal. Summary: one or two sentences on what you proposed and why.
+
+## Process uploaded files
+
+When the task is to process the files captured at an event, follow the steps in the task:
+
+- Every file has text: images were described before the run (their description is their text, marked as written by AI).
+- Recognise what each file is with `recognise_documents` when it has no kind.
+- A rule document of the auditee (policy, procedure, instruction or standard) that has no internal requirements yet: extract them with `upsert_internal_requirements` as on Set-up, Documents (artifact_id, section, a quote copied exactly, the selected requirements each implements). A file that looks like a newer version of a document the engagement has is not extracted: say so.
+- For the internal requirements you proposed, draft follow-up planned evidence that tests them with `upsert_evidence_items` (`internal_requirements` by INT code), on the follow-up event the task names.
+- Propose links from each file to the planned evidence of the event it shows with `link_evidence`.
+- Summary per file: what it is, what you proposed, what you skipped and why.

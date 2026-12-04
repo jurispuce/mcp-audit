@@ -109,6 +109,22 @@ export const ACTION_TOOLS: Record<AiAction, string[]> = {
 		'propose_evidence_rewrite',
 		'get_requirement'
 	],
+	// Any file captured at an event (#139): images described first, then documents recognised, rule
+	// documents' internal requirements extracted with follow-up evidence drafted, and links proposed.
+	process_files: [
+		'get_event_status',
+		'list_events',
+		'list_artifacts',
+		'get_artifact_text',
+		'recognise_documents',
+		'search_requirements',
+		'get_requirement',
+		'list_internal_requirements',
+		'upsert_internal_requirements',
+		'upsert_events',
+		'upsert_evidence_items',
+		'link_evidence'
+	],
 	clarify_evidence: [
 		'get_event_status',
 		'get_requirement',
@@ -181,6 +197,13 @@ export function taskText(
 			return `Draft the audit plan. Check coverage first, then propose events grouping the selected requirements (upsert_events) and the evidence to collect at each (upsert_evidence_items, with internal_requirements for the internal requirements an item tests), so that every requirement is covered. Fit the events into the fieldwork time below, with dates and start times.${opts.planningBrief ? `\n\n${opts.planningBrief}` : ''}`;
 		case 'process_event':
 			return `Process the materials of event ${ctx.event_id}. Read its status, notes and the documents captured for it, then propose evidence links with locators (link_evidence) and record any promises or issues you find as notes (upsert_notes). Then tick off what was received: for each planned evidence item still planned, promised or missing, where the notes show it was received, partly received or is missing and no document or screenshot shows it, propose that status with propose_evidence_rewrite (action status), citing the note's time and text.`;
+		case 'process_files':
+			return `Process the files captured at event ${ctx.event_id}; their images were just described, so every file has text to read. Read the event with get_event_status and its files with list_artifacts (those with event_id ${ctx.event_id}) and get_artifact_text. For each file, by what it is:
+1. If it has no kind and none proposed, record its kind with recognise_documents (with a one-line reason and the external rules and sites it names).
+2. If it is a rule document (policy, procedure, instruction or standard of the auditee) and list_internal_requirements shows none taken from it yet, extract its internal requirements with upsert_internal_requirements (pass artifact_id, the section and a quote copied exactly), mapped to the engagement's selected requirements they implement where that is clear. If it looks like a newer version of a document the engagement already has, do not extract: say so in your summary, so the auditor uploads it as a new version.
+3. For the internal requirements you proposed, draft follow-up planned evidence that tests them with upsert_evidence_items (internal_requirements by INT code): one concrete thing to obtain per item, ${ctx.followup_event_id ? `on event ${ctx.followup_event_id}` : 'on a follow-up event: use one titled "Follow-up" if list_events has it, else draft one with upsert_events titled "Follow-up after <this event title>" with the same participants'}.
+4. Propose links with link_evidence from each file to the planned evidence of this event it shows (one file can show several), with locator and sufficiency.
+End with a summary per file: what it is, what you proposed (kind, how many internal requirements, follow-up items, links) and what you skipped and why.`;
 		case 'clarify_evidence':
 			return `Clarify planned evidence item ${ctx.evidence_item_id} of event ${ctx.event_id}: the auditor finds it unclear. Read the event with get_event_status, the item's requirements with get_requirement and the internal requirements it tests (list_internal_requirements), and look at the documents already linked or received where they help. Then make one proposal with propose_evidence_rewrite. If the item is something the auditee can show (a record, document, demonstration or answer), propose a rewrite: one concrete thing to obtain, worded so the auditee knows what to bring, with the requirements and internal requirements it really tests, and an explanation of what exactly to ask for, from whom, and what good evidence looks like. If it is not evidence to obtain (a question, task or reminder for the auditor), propose not_needed with a short note that keeps the point for the event. Write in the language of the item.`;
 		case 'propose_findings':
@@ -301,6 +324,7 @@ async function runJob(app: AppDatabase, jobId: string, signal: AbortSignal, deps
 		if (
 			job.engagementId &&
 			(job.action === 'describe_images' ||
+				job.action === 'process_files' ||
 				job.action === 'process_event' ||
 				job.action === 'recognise_documents')
 		) {

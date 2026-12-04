@@ -27,6 +27,8 @@ export interface JobStep {
 export interface JobContext {
 	engagement_id?: string;
 	event_id?: string;
+	/** process_files (#139): where follow-up evidence for new internal requirements goes, when chosen. */
+	followup_event_id?: string;
 	/** clarify_evidence (#121): the planned evidence item to clarify. */
 	evidence_item_id?: string;
 	artifact_id?: string;
@@ -175,6 +177,14 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 			const ev = str(input.event_id);
 			if (ev) ctx.event_id = getEvent(app, ctx.engagement_id!, ev).id;
 			if (str(input.artifact_id)) ctx.artifact_id = str(input.artifact_id);
+			break;
+		}
+		case 'process_files': {
+			const ev = str(input.event_id);
+			if (!ev) throw new ValidationError('Choose the event whose files to process.');
+			ctx.event_id = getEvent(app, ctx.engagement_id!, ev).id;
+			const f = str(input.followup_event_id);
+			if (f) ctx.followup_event_id = getEvent(app, ctx.engagement_id!, f).id;
 			break;
 		}
 		case 'clarify_evidence': {

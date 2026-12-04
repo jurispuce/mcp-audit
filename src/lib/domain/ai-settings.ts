@@ -60,6 +60,11 @@ export const AI_ACTIONS = {
 		skill: 'audit-event-debrief',
 		scope: 'engagement'
 	},
+	process_files: {
+		label: 'Process uploaded files',
+		skill: 'audit-event-debrief',
+		scope: 'engagement'
+	},
 	clarify_evidence: {
 		label: 'Clarify with AI',
 		skill: 'audit-event-debrief',

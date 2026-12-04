@@ -214,6 +214,50 @@ const SCRIPTS = {
 			})
 		]
 	],
+	// Process uploaded files (#139): an internal requirement from the event's file, a follow-up item that
+	// tests it, and a link from the file to the event's first open item.
+	process_files: [
+		({ ctx }) => [
+			toolCall('get_event_status', { engagement_id: ctx.engagement_id, event_id: ctx.event_id }),
+			toolCall('list_artifacts', { engagement_id: ctx.engagement_id })
+		],
+		({ ctx, results }) => {
+			const file = (results[1]?.artifacts ?? []).find((a) => a.event_id === ctx.event_id);
+			if (!file) return null;
+			const item = results[0]?.evidence?.find((x) => !x.links?.length);
+			return [
+				toolCall('upsert_internal_requirements', {
+					engagement_id: ctx.engagement_id,
+					artifact_id: file.id,
+					requirements: [{ title: 'Leavers are disabled on their last day', section: '2' }]
+				}),
+				...(item
+					? [
+							toolCall('link_evidence', {
+								engagement_id: ctx.engagement_id,
+								links: [{ artifact_id: file.id, evidence_item_id: item.id, sufficiency: 'supports' }]
+							})
+						]
+					: [])
+			];
+		},
+		({ ctx, results }) => {
+			const ref = results[0]?.internal_requirements?.[0]?.ref;
+			if (!ref || !ctx.followup_event_id) return null;
+			return [
+				toolCall('upsert_evidence_items', {
+					engagement_id: ctx.engagement_id,
+					items: [
+						{
+							event_id: ctx.followup_event_id,
+							text: 'Leaver list showing last day and disable date',
+							internal_requirements: [ref]
+						}
+					]
+				})
+			];
+		}
+	],
 	// Describe images on an event (#124): link the first image described to the first open item.
 	describe_images: [
 		({ ctx }) => [toolCall('get_event_status', { engagement_id: ctx.engagement_id, event_id: ctx.event_id })],

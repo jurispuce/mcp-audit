@@ -17,7 +17,7 @@ import { failInterruptedJobs, getJob, listJobs } from '#lib/domain/jobs.ts';
 import { findRequirement, getSourceByCode, linksOf } from '#lib/domain/library.ts';
 import { uploadLibraryDocuments } from '#lib/domain/library-documents.ts';
 import { listPeople } from '#lib/domain/people.ts';
-import { listEvents } from '#lib/domain/planning.ts';
+import { listEvents, listEvidence } from '#lib/domain/planning.ts';
 import { seedTestData } from '#lib/domain/seed.ts';
 import type { Actor } from '#lib/domain/write.ts';
 import { fakeLlmFetch } from '../../../e2e/fake-llm.mjs';
@@ -480,6 +480,34 @@ describe('Describe images (#119)', () => {
 		expect(j.status).toBe('failed');
 		expect(j.error).toContain('The model fake-tools cannot read images.');
 		expect(getArtifact(app, shot.id).description).toBeNull();
+	});
+
+	it('Process uploaded files: an internal requirement from the file, follow-up evidence that tests it, and a link (#139)', async () => {
+		const [ev, later] = listEvents(app, e.id).filter((x) => x.evidence.total > 0);
+		const [r] = await uploadArtifacts(
+			app,
+			human,
+			path.join(dir, 'files'),
+			e.id,
+			[
+				{
+					name: 'leaver-procedure.txt',
+					type: 'text/plain',
+					bytes: new TextEncoder().encode('2 Leavers are disabled on their last day.')
+				}
+			],
+			{ eventId: ev!.id }
+		);
+		const job = await run('process_files', { event_id: ev!.id, followup_event_id: later!.id });
+		expect(job.status).toBe('succeeded');
+		const int = listInternal(app, e.id).find((x) => x.title === 'Leavers are disabled on their last day')!;
+		expect(int).toMatchObject({ status: 'proposed', artifactId: r!.artifact!.id });
+		const followUp = listEvidence(app, e.id).find(
+			(x) => x.text === 'Leaver list showing last day and disable date'
+		)!;
+		expect(followUp).toMatchObject({ eventId: later!.id, internalIds: [int.id], proposed: true });
+		expect(listLinks(app, e.id, { artifactId: r!.artifact!.id })).toMatchObject([{ status: 'proposed' }]);
+		expect(taskText('process_files', { engagement_id: e.id, event_id: ev!.id })).toContain('Follow-up after');
 	});
 
 	it('run for an event, it goes on to propose links from the images to its planned evidence (#124)', async () => {
