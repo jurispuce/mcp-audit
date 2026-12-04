@@ -323,12 +323,17 @@ export const findingValueDefinition: EntityDefinition = registerEntity({
 	label: (row) => String(row.label)
 });
 
-/** The default scale (docs/data-model.md). Missing evidence gives the first value, never a non-conformity. */
+/**
+ * The default scale (docs/data-model.md). Missing evidence gives the first value, never a non-conformity.
+ * An opportunity for improvement and an observation (#145) are not non-conformities.
+ */
 export const DEFAULT_FINDING_SCALE = [
 	{ code: 'na', label: 'No reasonable assurance', tone: 'neutral', is_nonconformity: false },
 	{ code: 'c', label: 'Conformity', tone: 'ok', is_nonconformity: false },
 	{ code: 'cp', label: 'Conformity with positive note', tone: 'ok', is_nonconformity: false },
 	{ code: 'cn', label: 'Conformity with auditor note', tone: 'info', is_nonconformity: false },
+	{ code: 'ofi', label: 'Opportunity for improvement', tone: 'info', is_nonconformity: false },
+	{ code: 'obs', label: 'Observation', tone: 'warn', is_nonconformity: false },
 	{ code: 'minor', label: 'Minor non-conformity', tone: 'warn', is_nonconformity: true },
 	{ code: 'major', label: 'Major non-conformity', tone: 'danger', is_nonconformity: true }
 ] as const;

@@ -429,7 +429,12 @@ export function registerRunTools(
 			inputSchema: {
 				engagement_id: engagementId,
 				unit_id: z.string().min(1),
-				value: z.string().min(1).describe('Finding value code, for example na, c, cp, cn, minor, major.'),
+				value: z
+					.string()
+					.min(1)
+					.describe(
+						'Finding value code, for example na, c, cp, cn, ofi, obs, minor, major. Prefer obs or ofi to a non-conformity unless obtained evidence shows the requirement is not met.'
+					),
 				rationale: z.string().min(1).max(5000),
 				evidence_item_ids: z.array(z.string()).optional(),
 				confidence: z.enum(['high', 'medium', 'low']).optional()

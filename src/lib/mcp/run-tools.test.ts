@@ -131,6 +131,8 @@ describe('conclusion tools (#60)', () => {
 			'c',
 			'cp',
 			'cn',
+			'ofi',
+			'obs',
 			'minor',
 			'major'
 		]);

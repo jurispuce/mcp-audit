@@ -382,6 +382,12 @@ export function saveDraft(
  * AI proposes a finding for a unit. A suspected issue on the requirement blocks proposing conformity;
  * an approved finding is locked.
  */
+/**
+ * Values that may be proposed while a suspected issue is open: no reasonable assurance, and an
+ * observation or opportunity for improvement (#145), which record a concern without calling it a breach.
+ */
+const OPEN_ISSUE_VALUES = new Set(['na', 'obs', 'ofi']);
+
 export function proposeFinding(
 	app: AppDatabase,
 	actor: Actor,
@@ -392,9 +398,9 @@ export function proposeFinding(
 	const card = unitCard(app, engagementId, unitId);
 	const scale = findingScaleOf(app, engagementId);
 	const value = input.findingValueId ? scale.find((v) => v.id === input.findingValueId) : null;
-	if (value && !value.isNonconformity && value.code !== 'na' && card.suspectedIssues.length)
+	if (value && !value.isNonconformity && !OPEN_ISSUE_VALUES.has(value.code) && card.suspectedIssues.length)
 		throw new ValidationError(
-			`A suspected issue is recorded for ${card.refCode}: "${card.suspectedIssues[0]!.text}". Conformity cannot be proposed while it is open; propose another value or leave it to the auditor.`
+			`A suspected issue is recorded for ${card.refCode}: "${card.suspectedIssues[0]!.text}". Conformity cannot be proposed while it is open; propose an observation, another value, or leave it to the auditor.`
 		);
 	const existing = card.finding;
 	if (existing) {

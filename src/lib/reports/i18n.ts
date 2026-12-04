@@ -201,6 +201,8 @@ export interface FindingsWords {
 	minor: string;
 	positiveNote: string;
 	auditorNote: string;
+	observation: string;
+	improvement: string;
 	summary: (n: {
 		units: number;
 		requirements: number;
@@ -208,6 +210,8 @@ export interface FindingsWords {
 		nc: number;
 		na: number;
 		conform: number;
+		obs: number;
+		ofi: number;
 	}) => string;
 	scopesAll: (scopes: string) => string;
 	perScope: (refs: string) => string;
@@ -225,8 +229,10 @@ const FINDINGS_EN: FindingsWords = {
 	minor: 'Minor',
 	positiveNote: 'positive note',
 	auditorNote: 'auditor note',
+	observation: 'Observation',
+	improvement: 'Opportunity for improvement',
 	summary: (n) =>
-		`The audit assessed ${n.requirements} requirements of ${n.auditee} in ${n.units} assessment units. ${n.conform} were found to conform, ${n.nc} are non-conformities and ${n.na} could not be given reasonable assurance.`,
+		`The audit assessed ${n.requirements} requirements of ${n.auditee} in ${n.units} assessment units. ${n.conform} were found to conform, ${n.obs} are observations, ${n.ofi} are opportunities for improvement, ${n.nc} are non-conformities and ${n.na} could not be given reasonable assurance.`,
 	scopesAll: (s) =>
 		`${s}; every requirement was assessed once for the whole organisation unless listed per scope.`,
 	perScope: (r) => `Assessed per scope: ${r}.`,
@@ -244,8 +250,10 @@ const FINDINGS_LV: FindingsWords = {
 	minor: 'Nebūtiska',
 	positiveNote: 'pozitīva piezīme',
 	auditorNote: 'auditora piezīme',
+	observation: 'Novērojums',
+	improvement: 'Uzlabojumu iespēja',
 	summary: (n) =>
-		`Audits novērtēja ${n.requirements} prasības organizācijā ${n.auditee}, ${n.units} novērtējuma vienībās. Atbilstība konstatēta ${n.conform} gadījumos, neatbilstības: ${n.nc}, pietiekama pārliecība nav gūta: ${n.na}.`,
+		`Audits novērtēja ${n.requirements} prasības organizācijā ${n.auditee}, ${n.units} novērtējuma vienībās. Atbilstība konstatēta ${n.conform} gadījumos, novērojumi: ${n.obs}, uzlabojumu iespējas: ${n.ofi}, neatbilstības: ${n.nc}, pietiekama pārliecība nav gūta: ${n.na}.`,
 	scopesAll: (s) =>
 		`${s}; katra prasība novērtēta vienreiz visai organizācijai, ja vien nav norādīts pa tvērumiem.`,
 	perScope: (r) => `Novērtēts pa tvērumiem: ${r}.`,
@@ -282,6 +290,7 @@ const FINDINGS_LINES_LV: Record<string, string> = {
 		'**Pierādījumi:** {{what was examined and what it showed, with references}}',
 	'**Why this classification:** {{one or two sentences}}':
 		'**Klasifikācijas pamatojums:** {{one or two sentences}}',
+	'## Observations and opportunities for improvement': '## Novērojumi un uzlabojumu iespējas',
 	'## Conformities with notes': '## Atbilstība ar piezīmēm',
 	'## Requirements without reasonable assurance': '## Prasības bez pietiekamas pārliecības',
 	'| Requirement | Scope | What was missing |': '| Prasība | Tvērums | Kas trūka |',

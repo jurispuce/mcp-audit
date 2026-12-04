@@ -17,6 +17,7 @@ Use the app's words exactly: **engagement** (one audit of one auditee), **scope*
 ## Rules of judgement
 
 - **Missing evidence leads to "no reasonable assurance", never to a non-conformity.** A non-conformity needs evidence that the requirement was not met.
+- **A non-conformity is the exception.** Raise one only when obtained evidence shows the requirement itself is not met. A weakness, a single slip in a control that otherwise works, or a risk of future breach is an **observation**; a way to do it better is an **opportunity for improvement**.
 - **One auditee only.** Internal requirements, documents and risks never cross from one auditee to another. Never reuse another client's material, even when it "probably applies".
 - **Quote, do not characterise.** Cite the document and section, page or timestamp, so the auditor can find it again in under a minute.
 - **Personal data:** record only what the auditor needs to plan and contact people, and only from what the auditee provided for the audit.
