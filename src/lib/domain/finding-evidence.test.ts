@@ -1,0 +1,106 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { AppDatabase } from '#lib/db/client.ts';
+import { createTestDatabase } from '#lib/db/test-db.ts';
+import { listArtifacts } from './artifacts';
+import { findingScaleOf, type Engagement } from './engagements';
+import { listLinks } from './execution';
+import { addFindingEvidence } from './finding-evidence';
+import { approveFinding, saveDraft, unitCard, unitCards } from './findings';
+import { listEvents, listEvidence } from './planning';
+import { seedTestData } from './seed';
+import type { Actor } from './write';
+
+let app: AppDatabase;
+let dir: string;
+let files: string;
+let e: Engagement;
+let human: Actor;
+const previous = process.env.DATA_DIR;
+const bytes = (t: string) => new TextEncoder().encode(t);
+
+beforeEach(async () => {
+	dir = mkdtempSync(path.join(tmpdir(), 'mcpa-fev-'));
+	process.env.DATA_DIR = dir;
+	files = path.join(dir, 'files');
+	app = createTestDatabase();
+	const seeded = await seedTestData(app, { TEST_SEED_ENABLED: 'true', DATA_DIR: dir });
+	e = seeded.engagement;
+	human = { userId: seeded.users.find((u) => u.role === 'admin')!.id, channel: 'ui' };
+});
+afterEach(() => {
+	app.close();
+	rmSync(dir, { recursive: true, force: true });
+	process.env.DATA_DIR = previous;
+});
+
+describe('evidence added while deciding a finding (#179)', () => {
+	it('stores a note and a screenshot as documents with IDs, linked as confirmed to the planned evidence', async () => {
+		const c = unitCards(app, e.id).find((x) => x.evidence.length)!;
+		const item = c.evidence[0]!;
+		const obs = findingScaleOf(app, e.id).find((v) => v.code === 'obs')!;
+		saveDraft(app, human, e.id, c.unitId, { findingValueId: obs.id, rationale: 'x' });
+		const r = await addFindingEvidence(app, human, files, e.id, c.unitId, {
+			note: 'The CTO showed the baseline in the MDM console; 2 of 40 laptops lack it.',
+			files: [{ name: 'mdm.png', type: 'image/png', bytes: bytes('png mdm') }],
+			itemIds: [item.id],
+			sufficiency: 'partial'
+		});
+		expect(r.artifacts.map((a) => a.registerCode)).toEqual([
+			expect.stringMatching(/^SYS-\d\d$/),
+			expect.stringMatching(/^SYS-\d\d$/)
+		]);
+		expect(r.artifacts[1]!.displayName).toMatch(/^Auditor's note on /);
+		const links = listLinks(app, e.id).filter(
+			(l) => l.evidenceItemId === item.id && r.artifacts.some((a) => a.id === l.artifactId)
+		);
+		expect(links.map((l) => [l.status, l.sufficiency])).toEqual([
+			['confirmed', 'partial'],
+			['confirmed', 'partial']
+		]);
+		expect(listEvidence(app, e.id).find((x) => x.id === item.id)!.status).toMatch(/partial|received/);
+		expect(
+			unitCard(app, e.id, c.unitId).evidence[0]!.links.some(
+				(l) => l.artifactCode === r.artifacts[0]!.registerCode
+			)
+		).toBe(true);
+	});
+
+	it('adds new planned evidence on the requirement’s held event, or a Findings review event, and names it in the finding', async () => {
+		const c = unitCards(app, e.id).find((x) => x.evidence.length)!;
+		const obs = findingScaleOf(app, e.id).find((v) => v.code === 'obs')!;
+		saveDraft(app, human, e.id, c.unitId, { findingValueId: obs.id, evidenceItemIds: [c.evidence[0]!.id] });
+		const before = listEvents(app, e.id).length;
+		const r = await addFindingEvidence(app, human, files, e.id, c.unitId, {
+			note: 'Baseline document received by email.',
+			newItem: 'Configuration baseline for laptops'
+		});
+		const added = listEvidence(app, e.id).find((x) => x.id === r.itemIds[0])!;
+		expect(added).toMatchObject({ text: 'Configuration baseline for laptops', status: 'received' });
+		expect(listEvents(app, e.id).length).toBeGreaterThanOrEqual(before);
+		const f = unitCard(app, e.id, c.unitId).finding!;
+		expect(f.evidenceItemIds).toEqual(expect.arrayContaining([c.evidence[0]!.id, added.id]));
+	});
+
+	it('refuses nothing to add, an approved finding, and a missing choice when the unit has planned evidence', async () => {
+		const c = unitCards(app, e.id).find((x) => x.evidence.length)!;
+		await expect(addFindingEvidence(app, human, files, e.id, c.unitId, { note: '  ' })).rejects.toThrow(
+			/Write a note or add a file/
+		);
+		await expect(addFindingEvidence(app, human, files, e.id, c.unitId, { note: 'x' })).rejects.toThrow(
+			/Choose the planned evidence/
+		);
+		const ai = { userId: human.userId, agent: 'Claude', channel: 'mcp' as const };
+		await expect(
+			addFindingEvidence(app, ai, files, e.id, c.unitId, { note: 'x', newItem: 'y' })
+		).rejects.toThrow();
+		const na = findingScaleOf(app, e.id).find((v) => v.code === 'na')!;
+		approveFinding(app, human, e.id, saveDraft(app, human, e.id, c.unitId, { findingValueId: na.id }).id);
+		await expect(
+			addFindingEvidence(app, human, files, e.id, c.unitId, { note: 'x', itemIds: [c.evidence[0]!.id] })
+		).rejects.toThrow(/approved and locked/);
+		expect(listArtifacts(app, e.id).some((a) => a.displayName.startsWith("Auditor's note"))).toBe(false);
+	});
+});

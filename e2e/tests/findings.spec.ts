@@ -97,6 +97,32 @@ test('missing evidence never makes a non-conformity; approve all drafts; conclus
 	expect((await download).suggestedFilename()).toMatch(/^findings-report-\d{4}-\d{2}-\d{2}\.pdf$/);
 });
 
+test('while deciding a finding, the auditor adds a note and a screenshot as evidence (#179)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/findings/matrix`);
+	const card = page.getByTestId('unit-Art. 21(2)(i) @ Head office');
+	await card.getByLabel('Finding').selectOption({ label: 'Observation' });
+	const add = card.getByTestId('add-evidence-Art. 21(2)(i)');
+	await add.getByText('Add evidence').click();
+	await add
+		.getByLabel('Note', { exact: true })
+		.fill('The Head of IT showed the leaver list on screen; 3 accounts open.');
+	await add.getByLabel('Files').setInputFiles({
+		name: 'leavers-screen.png',
+		mimeType: 'image/png',
+		buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 8, 9])
+	});
+	await add.getByRole('checkbox').first().check();
+	await add.getByLabel('How well').selectOption('contradicts');
+	await add.getByRole('button', { name: 'Add as evidence' }).click();
+	await expect(add.getByRole('status')).toContainText(/Added as evidence: SYS-\d\d, SYS-\d\d\./);
+	await card.getByText(/^Evidence:/).click();
+	await expect(card).toContainText("Auditor's note on Art. 21(2)(i)");
+	await expect(card).toContainText('leavers-screen.png: contradicts');
+});
+
 test('post-event report from the event screen, without suspected issues (#56)', async ({ page }) => {
 	const e = await sampleCopy(page.request);
 	await page.goto(`/e/${e.id}/run/events/${e.events[0]!.id}`);

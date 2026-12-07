@@ -14,6 +14,9 @@ import {
 } from '#lib/domain/findings.ts';
 import { bulkMessage, reviewProposalItems } from '#lib/domain/proposals.ts';
 import { listLimitations } from '#lib/domain/limitations.ts';
+import { addFindingEvidence } from '#lib/domain/finding-evidence.ts';
+import type { Sufficiency } from '#lib/domain/execution.ts';
+import { loadConfig } from './config';
 import { appDatabase } from './db';
 import { formFailure, uiActor } from './http';
 
@@ -110,6 +113,38 @@ export const findingActions = {
 			return { success: 'Approved. The finding is now a conclusion.' };
 		} catch (e) {
 			return formFailure(e, values);
+		}
+	},
+	// Evidence the auditor adds while deciding a finding (#179).
+	addEvidence: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		try {
+			const files = await Promise.all(
+				data
+					.getAll('files')
+					.filter((f): f is File => f instanceof File && f.size > 0)
+					.map(async (f) => ({ name: f.name, type: f.type, bytes: new Uint8Array(await f.arrayBuffer()) }))
+			);
+			const r = await addFindingEvidence(
+				appDatabase(),
+				uiActor(locals),
+				loadConfig().filesDir,
+				String(params.e),
+				String(data.get('unit')),
+				{
+					note: String(data.get('note') ?? ''),
+					files,
+					itemIds: data.getAll('item').map(String),
+					newItem: String(data.get('new_item') ?? ''),
+					sufficiency: (['supports', 'partial', 'contradicts'].includes(String(data.get('sufficiency')))
+						? String(data.get('sufficiency'))
+						: 'supports') as Sufficiency
+				}
+			);
+			const ids = r.artifacts.map((a) => a.registerCode ?? a.displayName).join(', ');
+			return { success: `Added as evidence: ${ids}.` };
+		} catch (e) {
+			return formFailure(e);
 		}
 	},
 	accept: async ({ request, locals, params }: RequestEvent) => {
