@@ -215,7 +215,9 @@ test('an admin asks the operator for more AI budget; auditors see no budget (#15
 		expect(mail.text).toContain('Annex A findings next week');
 	}
 	await expect(section.getByTestId('budget-request-blocked')).toContainText('Ask again after a day.');
-	await expect(section.getByTestId('budget-requests')).toContainText('asked for $25.00: Annex A findings next week');
+	await expect(section.getByTestId('budget-requests')).toContainText(
+		'asked for $25.00: Annex A findings next week'
+	);
 
 	await loginAs(page, AUDITOR);
 	await page.goto('/');
