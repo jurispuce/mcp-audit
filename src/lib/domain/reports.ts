@@ -3,7 +3,10 @@ import { eventWords, findingsWords } from '#lib/reports/i18n.ts';
 import { markdownToDocx, markdownToPdf } from '#lib/reports/render.ts';
 import { fillTemplate, readTemplate } from '#lib/reports/template.ts';
 import { listArtifacts, registerGeneratedArtifact, type Artifact } from './artifacts';
-import { getEngagement, listMembers, listScopes } from './engagements';
+import { findingScaleOf, getEngagement, listMembers, listScopes } from './engagements';
+import { ValidationError } from './errors';
+import { listLimitations } from './limitations';
+import { makeSpreadsheet } from '#lib/reports/xlsx.ts';
 import { listLinks, listNotes } from './execution';
 import { unitCards } from './findings';
 import { evidenceLabel, getEvent, listEvents, listEvidence, testsLine } from './planning';
@@ -183,74 +186,253 @@ export interface FindingsReport extends ReportDocument {
 	drafts: number;
 	units: number;
 	draft: boolean;
+	/** The results matrix for the spreadsheet annex, when it has more than MATRIX_ROWS rows (#165). */
+	matrix: { file: string; rows: string[][] } | null;
+	/** The non-conformities as the corrective action plan describes them (#165). */
+	cap: { finding: string; grade: string; requirement: string; statement: string; evidence: string }[];
 }
 
 export function buildFindingsReport(
 	app: AppDatabase,
 	engagementId: string,
-	options: { includeDrafts?: boolean } = {},
+	options: FindingsReportOptions = {},
 	today = new Date()
 ): FindingsReport {
 	const e = getEngagement(app, engagementId);
 	const { words, lines, translated } = findingsWords(e.reportLanguage);
+	const basis = e.reportBasis;
 	const cards = unitCards(app, engagementId);
-	const included = cards.filter(
-		(c) =>
-			c.finding &&
-			c.finding.value &&
-			(c.finding.status === 'approved' || (options.includeDrafts && c.finding.status === 'draft'))
-	);
+	const isIncluded = (c: (typeof cards)[number]) =>
+		!!c.finding?.value &&
+		(c.finding.status === 'approved' || (!!options.includeDrafts && c.finding.status === 'draft'));
+	const included = cards.filter(isIncluded);
 	const draftCount = cards.filter((c) => c.finding?.status === 'draft').length;
 	const isDraft = !!options.includeDrafts && included.some((c) => c.finding!.status !== 'approved');
 	const mark = (c: (typeof cards)[number]) => (c.finding!.status === 'approved' ? '' : words.draftMark);
-	const selected = listSelected(app, engagementId);
+	const scale = findingScaleOf(app, engagementId, { all: true });
 	const scopes = listScopes(app, engagementId);
 	const multi = e.scopeMode === 'multiple' && scopes.length > 1;
 	const scopeOf = (c: (typeof cards)[number]) =>
 		c.scopeId ? c.scopeName : multi ? scopes.map((s) => s.name).join(', ') : c.scopeName;
+	const CONFORM = new Set(['c', 'cp', 'cn']);
+	/** The grade a value prints as (#165): every conformity as Conforms, Not verified as such. */
+	const grade = (code: string, label: string) =>
+		CONFORM.has(code) ? words.conforms : code === 'na' ? words.notVerified : label;
+	const markOf = (v: { code: string; mark: string | null }) => v.mark ?? v.code.toUpperCase();
+	const limitations = listLimitations(app, engagementId).filter((l) => !l.proposed);
+	const limitById = new Map(limitations.map((l) => [l.id, l]));
 
-	const bySource = new Map<string, string[]>();
-	for (const s of selected) bySource.set(s.sourceTitle, [...(bySource.get(s.sourceTitle) ?? []), s.refCode]);
-	const events = listEvents(app, engagementId).filter((x) => !x.proposed && x.status === 'held');
-	const byFormat = new Map<string, number>();
-	for (const x of events) byFormat.set(x.formatLabel, (byFormat.get(x.formatLabel) ?? 0) + 1);
-	const documents = listArtifacts(app, engagementId).filter(
-		(a) => a.kind !== 'generated_report' && a.state === 'received'
-	).length;
-	const perScope = selected.filter((s) => s.scopeHandling === 'per_scope').map((s) => s.refCode);
-
-	const nc = included.filter((c) => c.finding!.value!.isNonconformity);
-	const na = included.filter((c) => c.finding!.value!.code === 'na');
-	// Observations and opportunities for improvement (#145) have their own section and count.
-	const isImprove = (c: (typeof included)[number]) => ['obs', 'ofi'].includes(c.finding!.value!.code);
-	const improve = included.filter((c) => !c.finding!.value!.isNonconformity && isImprove(c));
-	const noted = included.filter(
-		(c) =>
-			!c.finding!.value!.isNonconformity &&
-			!isImprove(c) &&
-			c.finding!.value!.code !== 'na' &&
-			c.finding!.value!.code !== 'c' &&
-			c.finding!.rationale
-	);
-	const obs = improve.filter((c) => c.finding!.value!.code === 'obs').length;
-	const conform = included.length - nc.length - na.length - improve.length;
-	const scale = new Map<string, number>();
-	for (const c of included) scale.set(c.finding!.value!.label, (scale.get(c.finding!.value!.label) ?? 0) + 1);
-	const missingItems = listEvidence(app, engagementId).filter(
-		(x) => !x.proposed && ['missing', 'planned', 'promised'].includes(x.status)
-	).length;
-	const examined = (c: (typeof cards)[number]) =>
-		c.evidence
-			.filter((x) => c.finding!.evidenceItemIds.includes(x.id) || !c.finding!.evidenceItemIds.length)
-			.filter((x) => x.status === 'received' || x.status === 'partial')
-			.map(
+	// The evidence register (#163): the IDs of what each card's evidence rests on.
+	const events = listEvents(app, engagementId).filter((x) => !x.proposed);
+	const eventCode = new Map(events.map((x) => [x.id, x.registerCode]));
+	const itemEvent = new Map(listEvidence(app, engagementId).map((x) => [x.id, x.eventId]));
+	const evidenceOf = (c: (typeof cards)[number], onlyCited = true) => {
+		const cited = c.finding?.evidenceItemIds ?? [];
+		const items = c.evidence.filter(
+			(x) =>
+				(x.status === 'received' || x.status === 'partial') &&
+				(!onlyCited || !cited.length || cited.includes(x.id))
+		);
+		const ids = new Set<string>();
+		for (const x of items) {
+			for (const l of x.links) if (l.status === 'confirmed' && l.artifactCode) ids.add(l.artifactCode);
+			const ev = eventCode.get(itemEvent.get(x.id) ?? '');
+			if (ev) ids.add(ev);
+		}
+		return { ids: [...ids].sort(), items };
+	};
+	const shown = (c: (typeof cards)[number]) =>
+		evidenceOf(c)
+			.items.map(
 				(x) =>
 					`${x.text}${x.links
 						.filter((l) => l.status === 'confirmed')
-						.map((l) => ` (${l.artifactTitle}${l.locator ? `, ${l.locator}` : ''})`)
+						.map(
+							(l) =>
+								` (${[l.artifactCode, l.artifactTitle].filter(Boolean).join(' ')}${l.locator ? `, ${l.locator}` : ''})`
+						)
 						.join('')}`
 			)
-			.join('; ');
+			.join('; ') || words.none;
+
+	// Requirement rows R-01, R-02, … in selection order (#165), each with its finding's F code.
+	const rowId = new Map(cards.map((c, i) => [c.unitId, `R-${String(i + 1).padStart(2, '0')}`]));
+	const statusOf = (c: (typeof cards)[number]) =>
+		isIncluded(c)
+			? `${markOf(c.finding!.value!)} ${grade(c.finding!.value!.code, c.finding!.value!.label)}${mark(c)}`
+			: words.notConcluded;
+	const findingRef = (c: (typeof cards)[number]) => {
+		if (!isIncluded(c)) return '';
+		const v = c.finding!.value!;
+		if (v.code === 'na')
+			return (
+				c
+					.finding!.limitationIds.map((id) => limitById.get(id)?.refCode)
+					.filter(Boolean)
+					.join(', ') || words.none
+			);
+		return CONFORM.has(v.code) && v.code === 'c' ? '' : (c.finding!.refCode ?? '');
+	};
+
+	// The numbers on page one: requirements per printed grade, in scale order, then not concluded.
+	const counts = new Map<string, number>();
+	for (const v of scale) {
+		const g = grade(v.code, v.label);
+		if (!counts.has(g)) counts.set(g, 0);
+	}
+	for (const c of cards) {
+		const g = isIncluded(c) ? grade(c.finding!.value!.code, c.finding!.value!.label) : words.notConcluded;
+		counts.set(g, (counts.get(g) ?? 0) + 1);
+	}
+	const numbers = words.numbers(
+		cards.length,
+		[...counts].filter(([, n]) => n > 0).map(([g, n]) => words.part(n, g))
+	);
+
+	const severity = (c: (typeof cards)[number]) =>
+		scale.find((v) => v.id === c.finding!.value!.id)?.position ?? 0;
+	const PRIO: Record<string, number> = { high: 0, medium: 1, low: 2 };
+	const nc = included
+		.filter((c) => c.finding!.value!.isNonconformity)
+		.sort((a, b) => severity(b) - severity(a));
+	const improve = included
+		.filter((c) => ['obs', 'ofi'].includes(c.finding!.value!.code))
+		.sort((a, b) => severity(b) - severity(a));
+	const register = included
+		.filter((c) => !['c', 'na'].includes(c.finding!.value!.code))
+		.sort((a, b) => severity(b) - severity(a));
+	const strengths = included.filter((c) => c.finding!.value!.code === 'cp');
+	const head = (c: (typeof cards)[number]) =>
+		`${c.finding!.refCode ?? ''} · ${markOf(c.finding!.value!)} · ${c.refCode} ${c.title}${multi ? `, ${scopeOf(c)}` : ''}`;
+	const fact = (c: (typeof cards)[number]) => c.finding!.statement || c.finding!.rationale || '';
+	const bullet = (s: string) => `- ${esc(s)}`;
+
+	const top = [...nc, ...improve.filter((c) => c.finding!.value!.code === 'obs')].slice(0, 5);
+	const actions = [...nc, ...improve]
+		.filter((c) => c.finding!.priority)
+		.sort((a, b) => PRIO[a.finding!.priority!]! - PRIO[b.finding!.priority!]! || severity(b) - severity(a));
+	const summary = [
+		esc(basis.verdict || words.verdictMissing),
+		esc(numbers),
+		...(top.length
+			? [`**${words.topFindings}**`, top.map((c) => bullet(`${head(c)}: ${fact(c)}`)).join('\n')]
+			: []),
+		...(actions.length
+			? [
+					`**${words.priorityActions}**`,
+					actions
+						.map(
+							(c, i) =>
+								`${i + 1}. ${esc(`${words.priority[c.finding!.priority!]}: ${c.finding!.refCode ?? ''} ${c.finding!.recommendation || fact(c)}`)}`
+						)
+						.join('\n')
+				]
+			: []),
+		...(strengths.length
+			? [
+					`**${words.strengths}**`,
+					strengths.map((c) => bullet(`${c.refCode} ${c.title}: ${fact(c)}`)).join('\n')
+				]
+			: []),
+		esc(
+			words.limitationsLine(limitations.length ? limitations.map((l) => l.refCode).join(', ') : words.none)
+		),
+		esc(words.distributionLine(basis.distribution || words.notStated))
+	].join('\n\n');
+
+	// Part 2: objective, scopes, exclusions, criteria, the auditee's own documents.
+	const selected = listSelected(app, engagementId);
+	const bySource = new Map<string, string[]>();
+	for (const s of selected)
+		bySource.set(`${s.sourceTitle} (${s.sourceCode})`, [
+			...(bySource.get(`${s.sourceTitle} (${s.sourceCode})`) ?? []),
+			s.refCode
+		]);
+	const artifacts = listArtifacts(app, engagementId).filter((a) => a.kind !== 'generated_report');
+	const RULES = new Set(['policy', 'procedure', 'instruction', 'statement_of_applicability']);
+	const ruleDocs = artifacts.filter((a) => a.state === 'received' && a.kind && RULES.has(a.kind));
+	const part2 = [
+		`**${words.objective}:** ${esc(basis.objective || words.notStated)}`,
+		`**${words.scopes}:** ${esc(scopes.map((s) => s.name).join(', '))}`,
+		`**${words.exclusions}:** ${esc(basis.exclusions || words.notStated)}`,
+		`**${words.criteria}:**`,
+		[...bySource].map(([t, refs]) => bullet(`${t}: ${refs.join(', ')}`)).join('\n'),
+		`**${words.internalDocuments}:**`,
+		ruleDocs.length
+			? ruleDocs
+					.map((a) =>
+						bullet(
+							`${a.registerCode ? `${a.registerCode} ` : ''}${a.displayName}${a.versionLabel ? ` v${a.versionLabel}` : ''}${a.approvalDate ? `, ${a.approvalDate}` : ''}`
+						)
+					)
+					.join('\n')
+			: esc(words.none)
+	].join('\n\n');
+
+	// Part 3: when and where, the team and its independence, methods and sampling.
+	const held = events.filter((x) => x.status === 'held');
+	const byFormat = new Map<string, number>();
+	for (const x of held) byFormat.set(x.formatLabel, (byFormat.get(x.formatLabel) ?? 0) + 1);
+	const members = listMembers(app, engagementId);
+	const part3 = [
+		`**${words.gathered}:**`,
+		held.length
+			? held
+					.map((x) =>
+						bullet(
+							`${x.date ?? ''} ${x.formatLabel}${x.registerCode ? ` (${x.registerCode})` : ''}: ${x.title}; ${x.location || words.remote}`
+						)
+					)
+					.join('\n')
+			: esc(words.none),
+		`**${words.team}:** ${esc(members.map((m) => `${m.name} (${words.signOffRoles[m.role] ?? m.role})`).join(', '))}`,
+		`**${words.independence}:** ${esc(basis.independence || words.notStated)}`,
+		`**${words.method}:** ${[
+			basis.method ? esc(basis.method) : '',
+			esc(
+				words.methodCounts(
+					[...byFormat].map(([f, n]) => `${f} ${n}`).join(', '),
+					artifacts.filter((a) => a.state === 'received').length
+				)
+			)
+		]
+			.filter(Boolean)
+			.join(' ')}`
+	].join('\n\n');
+
+	// Part 5: the matrix, or above 100 rows totals by area with the matrix as a spreadsheet annex.
+	const inAnnex = cards.length > (options.matrixLimit ?? MATRIX_ROWS);
+	const areaOf = (c: (typeof cards)[number]) => `${c.sourceCode} ${c.refCode.split(/[.(]/)[0]}`;
+	const areas = new Map<string, Map<string, number>>();
+	for (const c of cards) {
+		const a = areas.get(areaOf(c)) ?? new Map<string, number>();
+		const g = isIncluded(c) ? grade(c.finding!.value!.code, c.finding!.value!.label) : words.notConcluded;
+		a.set(g, (a.get(g) ?? 0) + 1);
+		areas.set(areaOf(c), a);
+	}
+	const gradesUsed = [...counts].filter(([, n]) => n > 0).map(([g]) => g);
+	const totals = [
+		`| ${words.areaHeader} | ${gradesUsed.map(esc).join(' | ')} |`,
+		`| --- | ${gradesUsed.map(() => '---').join(' | ')} |`,
+		...[...areas].map(
+			([a, m]) => `| ${esc(a)} | ${gradesUsed.map((g) => String(m.get(g) ?? 0)).join(' | ')} |`
+		)
+	].join('\n');
+	const annexFile = options.matrixFile ?? 'results-matrix.xlsx';
+	const matrixRows = cards.map((c) => ({
+		'requirement id': rowId.get(c.unitId)!,
+		requirement: `${c.title}${multi ? `, ${scopeOf(c)}` : ''}`,
+		source: `${c.sourceCode} ${c.refCode}`,
+		'evidence ids': evidenceOf(c, false).ids.join(', ') || words.none,
+		status: statusOf(c),
+		'finding id': findingRef(c)
+	}));
+
+	// Part 7: every non-conformity as ISO 19011 describes it, with the auditee's answers or blanks.
+	const responses = options.responses ?? new Map<string, CapResponse>();
+	const capInfo = improve.length
+		? `\n\n${esc(words.forInformation)}\n\n${improve.map((c) => bullet(`${head(c)}: ${fact(c)}`)).join('\n')}`
+		: '';
 
 	const markdown = fillTemplate(readTemplate('audit-assurance-review', 'findings-report-template.md'), {
 		translations: lines,
@@ -260,116 +442,205 @@ export function buildFindingsReport(
 			auditee: e.auditeeName,
 			'start date': e.startDate,
 			'end date': e.endDate ?? words.noEndDate,
-			auditors: auditors(app, engagementId).names,
+			'report version': options.version ?? '1.0',
 			date: today.toISOString().slice(0, 10),
-			'sources and selected requirements': [...bySource]
-				.map(([t, refs]) => `${t}: ${refs.join(', ')}`)
-				.join('; '),
-			'scopes, and which requirements were assessed per scope': `${words.scopesAll(scopes.map((s) => s.name).join(', '))}${multi && perScope.length ? ` ${words.perScope(perScope.join(', '))}` : ''}`,
-			'events held, by format and count; documents reviewed, count': words.method(
-				[...byFormat].map(([f, n]) => `${f} ${n}`).join(', '),
-				documents
-			)
+			auditors: auditors(app, engagementId).names,
+			classification: basis.classification || words.notStated,
+			distribution: basis.distribution || words.notStated
 		},
 		blocks: {
-			Summary: esc(
-				words.summary({
-					units: included.length,
-					requirements: new Set(included.map((c) => c.requirementId)).size,
-					auditee: e.auditeeName,
-					nc: nc.length,
-					na: na.length,
-					conform,
-					obs,
-					ofi: improve.length - obs
-				})
-			),
-			'Non-conformities': esc(words.none),
-			'Observations and opportunities for improvement': esc(words.none),
-			'Conformities with notes': esc(words.none),
-			Limitations: esc(words.limitations(missingItems))
+			'1. Executive summary': summary,
+			'2. Objective, scope and criteria': part2,
+			'3. Method, team and evidence base': part3,
+			'4. Limitations': esc(limitations.length ? words.limitationsIntro : words.none),
+			'5. Results per requirement': inAnnex
+				? `${esc(words.matrixInAnnex(annexFile))}\n\n${totals}`
+				: esc(words.matrixIntro),
+			'7. Corrective action plan': `${esc(nc.length ? words.capIntro : words.none)}${capInfo}`,
+			'8. Conclusion': esc(basis.conclusion || words.conclusionMissing)
 		},
 		rows: {
-			Summary: [...scale].map(([label, n]) => ({ 'finding scale label': label, n: String(n) })),
-			'Requirements without reasonable assurance': na.map((c) => ({
-				'reference and title': `${c.refCode} ${c.title}${mark(c)}`,
-				scope: scopeOf(c),
-				'evidence not obtained':
-					c.evidence
-						.filter((x) => x.status !== 'received')
-						.map((x) => x.text)
-						.join('; ') || words.noneObtained
+			'0. Document control': (
+				options.changes ?? [
+					{ version: '1.0', date: today.toISOString().slice(0, 10), change: words.firstVersion }
+				]
+			).map((x) => ({ version: x.version, 'change date': x.date, change: x.change })),
+			'3. Method, team and evidence base': scale
+				.filter((v) => v.active)
+				.map((v) => ({ mark: markOf(v), grade: v.label, meaning: v.meaning ?? '' })),
+			'4. Limitations': limitations.map((l) => ({
+				'limitation id': l.refCode,
+				'what could not be verified': l.text,
+				why: l.reason ?? ''
 			})),
-			'Full results': included.map((c) => ({
-				'reference and title': `${c.refCode} ${c.title}`,
-				scope: scopeOf(c),
-				'finding label': `${c.finding!.value!.label}${mark(c)}`
-			}))
+			'5. Results per requirement': inAnnex ? [] : matrixRows,
+			'Annex A. Evidence register': [
+				...artifacts
+					.filter((a) => a.registerCode)
+					.map((a) => ({
+						'evidence id': a.registerCode!,
+						'evidence title': a.displayName,
+						'evidence version': a.versionLabel ?? '',
+						'evidence date': a.approvalDate ?? (a.receivedAt ? a.receivedAt.toISOString().slice(0, 10) : ''),
+						'evidence source': a.receivedFrom ?? ''
+					})),
+				...events
+					.filter((x) => x.registerCode && x.status === 'held')
+					.map((x) => ({
+						'evidence id': x.registerCode!,
+						'evidence title': `${x.formatLabel}: ${x.title}`,
+						'evidence version': '',
+						'evidence date': x.date ?? '',
+						'evidence source': x.participantsLine
+					}))
+			].sort((a, b) => a['evidence id'].localeCompare(b['evidence id'])),
+			'Annex B. Interviews': events
+				.filter((x) => x.registerCode?.startsWith('ITV-'))
+				.map((x) => ({
+					'interview id': x.registerCode!,
+					'interview date': x.date ?? '',
+					'interview roles': x.participantsLine,
+					'interview topics': x.requirements.map((r) => r.refCode).join(', ') || x.title
+				})),
+			'Annex C. Observations on site': events
+				.filter((x) => x.registerCode?.startsWith('OBV-'))
+				.map((x) => ({
+					'observation id': x.registerCode!,
+					'observation date': x.date ?? '',
+					'observation place': x.location ?? '',
+					'observation topics': x.requirements.map((r) => r.refCode).join(', ') || x.title
+				})),
+			'Annex D. Request status': listEvidence(app, engagementId)
+				.filter((x) => !x.proposed)
+				.map((x) => ({
+					'request id': x.refCode,
+					'planned evidence': x.text,
+					'request status': words.requestStatus[x.status] ?? x.status
+				})),
+			'Annex E. Abbreviations': [
+				...[...new Map(scale.filter((v) => v.active).map((v) => [markOf(v), grade(v.code, v.label)]))].map(
+					([m, g]) => ({
+						abbreviation: m,
+						'abbreviation meaning': g
+					})
+				),
+				...Object.entries(words.abbreviations).map(([k, v]) => ({
+					abbreviation: `${k}-nn`,
+					'abbreviation meaning': v
+				}))
+			],
+			'Annex F. Sign-off': members
+				.filter((m) => m.role === 'lead_auditor' || m.role === 'reviewer')
+				.map((m) => ({
+					'sign-off role': words.signOffRoles[m.role] ?? m.role,
+					'sign-off name': m.name,
+					'sign-off date': ''
+				}))
 		},
 		sections: {
-			'Non-conformities': nc.map((c) => ({
+			'6. Findings register': register.map((c) => ({
 				values: {
+					'finding id': c.finding!.refCode ?? '',
+					grade: `${markOf(c.finding!.value!)} ${c.finding!.value!.label}${mark(c)}`,
 					'requirement reference': c.refCode,
-					title: `${c.title}${mark(c)}`,
-					scope: scopeOf(c),
-					'Major | Minor':
-						c.finding!.value!.code === 'major'
-							? words.major
-							: c.finding!.value!.code === 'minor'
-								? words.minor
-								: c.finding!.value!.label,
-					'what the requirement asks, one or two sentences': c.text ?? c.title,
-					'the fact observed': c.finding!.rationale ?? '',
-					'what was examined and what it showed, with references': examined(c),
-					'one or two sentences': c.finding!.value!.label
+					title: `${c.title}${multi ? `, ${scopeOf(c)}` : ''}`,
+					'what the requirement asks': c.text ?? c.title,
+					'the evidence IDs and what each showed': `${evidenceOf(c).ids.join(', ')}${evidenceOf(c).ids.length ? ': ' : ''}${shown(c)}`,
+					'the fact found': fact(c),
+					'why this grade and not the neighbouring one':
+						(c.finding!.statement ? c.finding!.rationale : null) || words.none,
+					'advice, kept apart from the fact': c.finding!.recommendation || words.none,
+					'how soon to act': c.finding!.priority ? words.priority[c.finding!.priority] : words.notStated
 				},
 				items: []
 			})),
-			'Observations and opportunities for improvement': improve.map((c) => ({
-				values: {
-					'requirement reference': c.refCode,
-					title: `${c.title}${mark(c)}`,
-					scope: scopeOf(c),
-					'Observation | Opportunity for improvement':
-						c.finding!.value!.code === 'obs' ? words.observation : words.improvement,
-					'The observation or opportunity, two or three sentences, with the evidence it rests on.':
-						c.finding!.rationale ?? ''
-				},
-				items: []
-			})),
-			'Conformities with notes': noted.map((c) => ({
-				values: {
-					'requirement reference': c.refCode,
-					title: `${c.title}${mark(c)}`,
-					scope: scopeOf(c),
-					'positive note | auditor note':
-						c.finding!.value!.code === 'cp' ? words.positiveNote : words.auditorNote,
-					'The note, two or three sentences, with the evidence it rests on.': c.finding!.rationale ?? ''
-				},
-				items: []
-			}))
+			'7. Corrective action plan': nc.map((c) => {
+				const r = responses.get(c.finding!.id);
+				return {
+					values: {
+						'finding id': c.finding!.refCode ?? '',
+						grade: `${markOf(c.finding!.value!)} ${c.finding!.value!.label}${mark(c)}`,
+						'requirement reference': c.refCode,
+						title: `${c.title}${multi ? `, ${scopeOf(c)}` : ''}`,
+						'the requirement that is not met': c.text ?? c.title,
+						'the fact found': fact(c),
+						'the evidence IDs and what each showed': `${evidenceOf(c).ids.join(', ')}${evidenceOf(c).ids.length ? ': ' : ''}${shown(c)}`,
+						'accepted or disputed': r?.decision ?? '',
+						correction: r?.correction ?? '',
+						'root cause': r?.rootCause ?? '',
+						'corrective action': r?.action ?? '',
+						owner: r?.owner ?? '',
+						'due date': r?.dueDate ?? ''
+					},
+					items: []
+				};
+			})
 		}
 	});
-	// Sections with no entries keep the "None." block instead of an empty heading list.
-	const tidy = markdown
-		.replace(/(## (?:Non-conformities|Neatbilstības)\n\n)(?=## )/, `$1${esc(words.none)}\n\n`)
-		.replace(
-			/(## (?:Observations and opportunities for improvement|Novērojumi un uzlabojumu iespējas)\n\n)(?=## )/,
-			`$1${esc(words.none)}\n\n`
-		)
-		.replace(
-			/(## (?:Conformities with notes|Atbilstība ar piezīmēm)\n\n)(?=## )/,
-			`$1${esc(words.none)}\n\n`
-		);
 	return {
-		markdown: tidy,
+		markdown: tidyTables(markdown),
 		language: e.reportLanguage,
 		translated,
 		approved: cards.filter((c) => c.finding?.status === 'approved').length,
 		drafts: draftCount,
 		units: cards.length,
-		draft: isDraft
+		draft: isDraft,
+		matrix: inAnnex
+			? {
+					file: annexFile,
+					rows: [
+						['ID', 'Requirement', 'Source', 'Evidence', 'Status', 'Finding'],
+						...matrixRows.map((r) => [
+							r['requirement id'],
+							r.requirement,
+							r.source,
+							r['evidence ids'],
+							r.status,
+							r['finding id']
+						])
+					]
+				}
+			: null,
+		cap: nc.map((c) => ({
+			finding: c.finding!.refCode ?? '',
+			grade: `${markOf(c.finding!.value!)} ${c.finding!.value!.label}`,
+			requirement: `${c.refCode} ${c.title}`,
+			statement: fact(c),
+			evidence: evidenceOf(c).ids.join(', ')
+		}))
 	};
+}
+
+/** Above this many rows the results matrix is a spreadsheet annex (#165). */
+export const MATRIX_ROWS = 100;
+
+/** A table that has its header and no rows is dropped, so an empty annex reads as a heading alone. */
+function tidyTables(markdown: string): string {
+	return markdown.replace(/^(\|[^\n]*\|)\n(\| (?:-+ \| )*-+ \|)\n(?!\|)/gm, '').replace(/\| {2}\|/g, '| |');
+}
+
+/** The auditee's answer to one non-conformity (#166), as the report shows it. */
+export interface CapResponse {
+	decision: string;
+	correction: string;
+	rootCause: string;
+	action: string;
+	owner: string;
+	dueDate: string;
+}
+
+export interface FindingsReportOptions {
+	includeDrafts?: boolean;
+	/** The version this report is (#165, #166). */
+	version?: string;
+	/** The change log, oldest first. */
+	changes?: { version: string; date: string; change: string }[];
+	/** The auditee's answers per finding id (#166). */
+	responses?: Map<string, CapResponse>;
+	/** The name of the spreadsheet annex, when the matrix goes there. */
+	matrixFile?: string;
+	/** Above how many rows the matrix goes to the annex; MATRIX_ROWS unless a test asks otherwise. */
+	matrixLimit?: number;
 }
 
 export async function exportFindingsReport(
@@ -378,10 +649,24 @@ export async function exportFindingsReport(
 	filesDir: string,
 	engagementId: string,
 	format: ReportFormat,
-	options: { includeDrafts?: boolean } = {},
+	options: FindingsReportOptions = {},
 	today = new Date()
 ) {
-	const r = buildFindingsReport(app, engagementId, options, today);
+	const date = today.toISOString().slice(0, 10);
+	const base = options.includeDrafts ? 'findings-report-draft' : 'findings-report';
+	const matrixFile = `${base}-matrix-${date}.xlsx`;
+	const r = buildFindingsReport(app, engagementId, { ...options, matrixFile }, today);
+	if (r.matrix) {
+		const e = getEngagement(app, engagementId);
+		await registerGeneratedArtifact(app, actor, filesDir, engagementId, {
+			title: `${e.name}: results matrix (${date})`,
+			filename: matrixFile,
+			mimeType: XLSX,
+			bytes: await makeSpreadsheet({ Results: r.matrix.rows }),
+			text: r.matrix.rows.map((row) => row.join(' | ')).join('\n'),
+			language: r.language
+		});
+	}
 	return store(
 		app,
 		actor,
@@ -392,4 +677,168 @@ export async function exportFindingsReport(
 		r.draft ? 'findings-report-draft' : 'findings-report',
 		today
 	);
+}
+
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/**
+ * The corrective action plan template for the auditee (#165): every non-conformity as described in the
+ * report, with the columns they fill in, as a spreadsheet to send and get back.
+ */
+export async function exportCapTemplate(
+	app: AppDatabase,
+	actor: Actor,
+	filesDir: string,
+	engagementId: string,
+	options: { includeDrafts?: boolean } = {},
+	today = new Date()
+) {
+	const r = buildFindingsReport(app, engagementId, options, today);
+	if (!r.cap.length)
+		throw new ValidationError('There is no non-conformity in the report, so no action plan to fill in.');
+	const e = getEngagement(app, engagementId);
+	const date = today.toISOString().slice(0, 10);
+	const rows: (string | null)[][] = [
+		[
+			'Finding',
+			'Grade',
+			'Requirement',
+			'Statement',
+			'Evidence',
+			'Accepted or disputed',
+			'Correction',
+			'Root cause',
+			'Corrective action',
+			'Owner',
+			'Due date'
+		],
+		...r.cap.map((c) => [c.finding, c.grade, c.requirement, c.statement, c.evidence, '', '', '', '', '', ''])
+	];
+	return registerGeneratedArtifact(app, actor, filesDir, engagementId, {
+		title: `${e.name}: corrective action plan to fill in (${date})`,
+		filename: `corrective-action-plan-${date}.xlsx`,
+		mimeType: XLSX,
+		bytes: await makeSpreadsheet({ 'Action plan': rows }),
+		text: rows.map((row) => row.join(' | ')).join('\n'),
+		language: r.language
+	});
+}
+
+export interface ReportCheck {
+	key: 'verdict' | 'findings' | 'conformities' | 'scope' | 'advice' | 'control';
+	ok: boolean;
+	/** What the check asks, as the guide says it. */
+	label: string;
+	/** What fails, in words; empty when the check passes. */
+	problems: string[];
+	/** Where to fix it, relative to /e/:e. */
+	fix: string;
+}
+
+const ADVICE = /\b(should|recommend|we suggest|ieteicams|vajadzētu|jā(?:ievieš|nodrošin))/i;
+
+/**
+ * The six checks before the report goes out (#165), from "What a good audit report looks like": page
+ * one states the verdict and the counts; every finding has a requirement, evidence IDs, a statement and
+ * a grade; every conformity has evidence; scope, exclusions and limitations are written; advice is kept
+ * apart from fact; version, date, authors, distribution and sign-off are on the document.
+ */
+export function reportChecks(
+	app: AppDatabase,
+	engagementId: string,
+	options: { includeDrafts?: boolean } = {}
+): ReportCheck[] {
+	const e = getEngagement(app, engagementId);
+	const b = e.reportBasis;
+	const cards = unitCards(app, engagementId);
+	const included = cards.filter(
+		(c) =>
+			c.finding?.value &&
+			(c.finding.status === 'approved' || (!!options.includeDrafts && c.finding.status === 'draft'))
+	);
+	// Evidence behind a finding, as the report cites it: a confirmed document or what an interview,
+	// site visit or test showed (#163).
+	const eventCode = new Map(listEvents(app, engagementId).map((x) => [x.id, x.registerCode]));
+	const itemEvent = new Map(listEvidence(app, engagementId).map((x) => [x.id, x.eventId]));
+	const confirmedEvidence = (c: (typeof cards)[number]) => {
+		const cited = c.finding!.evidenceItemIds;
+		return c.evidence.some(
+			(x) =>
+				(!cited.length || cited.includes(x.id)) &&
+				(x.status === 'received' || x.status === 'partial') &&
+				(x.links.some((l) => l.status === 'confirmed') || !!eventCode.get(itemEvent.get(x.id) ?? ''))
+		);
+	};
+	const name = (c: (typeof cards)[number]) => `${c.finding!.refCode ?? ''} ${c.refCode}`.trim();
+	const graded = included.filter((c) => !['c', 'cp', 'cn', 'na'].includes(c.finding!.value!.code));
+	const conforms = included.filter((c) => ['c', 'cp', 'cn'].includes(c.finding!.value!.code));
+	const notVerified = included.filter((c) => c.finding!.value!.code === 'na');
+	const members = listMembers(app, engagementId);
+	const check = (key: ReportCheck['key'], label: string, problems: string[], fix: string): ReportCheck => ({
+		key,
+		label,
+		ok: problems.length === 0,
+		problems,
+		fix
+	});
+	return [
+		check(
+			'verdict',
+			'Page one states the verdict and the counts, and they match the matrix.',
+			[
+				...(!b.verdict ? ['The verdict is not written.'] : []),
+				...(cards.length - included.length
+					? [`${cards.length - included.length} of ${cards.length} requirements are not concluded yet.`]
+					: [])
+			],
+			''
+		),
+		check(
+			'findings',
+			'Every finding has a requirement, evidence IDs, a statement and a grade.',
+			graded.flatMap((c) => [
+				...(!c.finding!.statement ? [`${name(c)} has no statement.`] : []),
+				...(!confirmedEvidence(c) ? [`${name(c)} cites no confirmed evidence.`] : [])
+			]),
+			'/findings/matrix'
+		),
+		check(
+			'conformities',
+			'Every “conforms” has evidence behind it.',
+			conforms
+				.filter((c) => !confirmedEvidence(c))
+				.map((c) => `${name(c)} conforms without confirmed evidence.`),
+			'/findings/matrix'
+		),
+		check(
+			'scope',
+			'Scope, exclusions and limitations are written down.',
+			[
+				...(!b.objective ? ['The objective is not written.'] : []),
+				...(!b.exclusions ? ['The exclusions are not written (say “None” if nothing was left out).'] : []),
+				...notVerified
+					.filter((c) => !c.finding!.limitationIds.length)
+					.map((c) => `${name(c)} is Not verified without a limitation (approving it makes one).`)
+			],
+			''
+		),
+		check(
+			'advice',
+			'Recommendations sit apart from findings; owner and date are left for the auditee.',
+			graded
+				.filter((c) => ADVICE.test(c.finding!.statement ?? ''))
+				.map((c) => `${name(c)}: the statement gives advice; move it to the recommendation.`),
+			'/findings/matrix'
+		),
+		check(
+			'control',
+			'Version, date, authors, distribution and sign-off are on the document.',
+			[
+				...(!b.distribution ? ['The distribution is not written.'] : []),
+				...(!b.classification ? ['The classification is not written.'] : []),
+				...(!members.some((m) => m.role === 'lead_auditor') ? ['No lead auditor to sign off.'] : [])
+			],
+			''
+		)
+	];
 }

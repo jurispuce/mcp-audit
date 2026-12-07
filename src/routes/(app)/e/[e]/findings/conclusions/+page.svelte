@@ -36,8 +36,33 @@
 				>Export report as DOCX</button
 			>
 			<button class="au-btn" type="submit" name="format" value="pdf">Export report as PDF</button>
+			{#if r.nonconformities}<button class="au-btn" type="submit" formaction="?/exportCap"
+					>Export the action plan to fill in</button
+				>{/if}
 		</form>
 	</div>
+	<section class="au-item" aria-labelledby="checks-title" data-testid="report-checks">
+		<h3 class="au-section__title" id="checks-title">
+			Before you send it: {data.checks.filter((c) => c.ok).length} of {data.checks.length} checks pass
+		</h3>
+		<ul class="au-checks">
+			{#each data.checks as c (c.key)}
+				<li class:au-checks__fail={!c.ok} data-testid="check-{c.key}">
+					<span aria-hidden="true">{c.ok ? '✓' : '!'}</span>
+					<span
+						>{c.label}{#if !c.ok}
+							<ul>
+								{#each c.problems as p (p)}<li>{p}</li>{/each}
+							</ul>
+							{#if c.fix}<a href="{base}{c.fix}">Fix it</a>{:else}<a href={base}
+									>Fix it on Home, For the report</a
+								>{/if}
+						{/if}</span
+					>
+				</li>
+			{/each}
+		</ul>
+	</section>
 	<p class="au-muted">
 		{r.approved} of {r.units} assessment units are approved conclusions{r.drafts
 			? `; ${r.drafts} drafts are not in the report`

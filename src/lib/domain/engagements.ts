@@ -499,6 +499,10 @@ export interface ReportBasis {
 	distribution: string | null;
 	/** For example Confidential. */
 	classification: string | null;
+	/** Page one (#165): the overall verdict, in one sentence. */
+	verdict: string | null;
+	/** Part 8 (#165): the conformity opinion, and what happens next. */
+	conclusion: string | null;
 }
 
 export const REPORT_BASIS_FIELDS = [
@@ -507,7 +511,9 @@ export const REPORT_BASIS_FIELDS = [
 	'independence',
 	'method',
 	'distribution',
-	'classification'
+	'classification',
+	'verdict',
+	'conclusion'
 ] as const;
 
 export const REPORT_BASIS_LABELS: Record<(typeof REPORT_BASIS_FIELDS)[number], string> = {
@@ -516,7 +522,9 @@ export const REPORT_BASIS_LABELS: Record<(typeof REPORT_BASIS_FIELDS)[number], s
 	independence: 'Independence',
 	method: 'Method and sampling',
 	distribution: 'Distribution',
-	classification: 'Classification'
+	classification: 'Classification',
+	verdict: 'Verdict',
+	conclusion: 'Conclusion and next steps'
 };
 
 /** The independence statement offered until the team writes its own. */
@@ -530,7 +538,9 @@ export function emptyReportBasis(): ReportBasis {
 		independence: null,
 		method: null,
 		distribution: null,
-		classification: null
+		classification: null,
+		verdict: null,
+		conclusion: null
 	};
 }
 

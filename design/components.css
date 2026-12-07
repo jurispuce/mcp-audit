@@ -637,3 +637,10 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 .au-table--cost td.au-num, .au-table--cost th.au-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .au-table-scroll { overflow-x: auto; max-width: 100%; }
 .au-rail__cost--warn { color: var(--warn); font-weight: 600; }
+
+/* Before you send it (#165): the six report checks, each passing or with what fails. */
+.au-checks { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.au-checks > li { display: flex; gap: var(--space-2); align-items: flex-start; }
+.au-checks > li > span:first-child { flex: 0 0 1.25em; font-weight: 600; color: var(--ok, var(--accent)); }
+.au-checks__fail > span:first-child { color: var(--warn); }
+.au-checks ul { margin: var(--space-1) 0; padding-left: var(--space-4); color: var(--ink-muted); font-size: 14px; }

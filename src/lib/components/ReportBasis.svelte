@@ -40,7 +40,19 @@
 			rows: 3
 		},
 		{ key: 'distribution', label: 'Distribution', hint: 'Who may receive the report.', rows: 1 },
-		{ key: 'classification', label: 'Classification', hint: 'For example Confidential.', rows: 1 }
+		{ key: 'classification', label: 'Classification', hint: 'For example Confidential.', rows: 1 },
+		{
+			key: 'verdict',
+			label: 'Verdict',
+			hint: 'Page one: the overall verdict in one sentence, for management.',
+			rows: 2
+		},
+		{
+			key: 'conclusion',
+			label: 'Conclusion and next steps',
+			hint: 'The conformity opinion, and what happens next (the auditee’s action plan, follow-up).',
+			rows: 3
+		}
 	];
 	let editing = $state(false);
 	let msg = $state<{ ok: boolean; text: string } | null>(null);

@@ -5,15 +5,23 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AppDatabase } from '#lib/db/client.ts';
 import { createTestDatabase } from '#lib/db/test-db.ts';
 import { extractText, uploadArtifacts } from './artifacts';
-import { findingScaleOf, updateEngagement, type Engagement } from './engagements';
+import {
+	findingScaleOf,
+	getEngagement,
+	setReportBasis,
+	updateEngagement,
+	type Engagement
+} from './engagements';
 import { addEvidenceLink, addNote } from './execution';
 import { approveFinding, saveDraft, unitCards } from './findings';
 import { listEvents, listEvidence, updateEvidence } from './planning';
 import {
 	buildFindingsReport,
 	buildPostEventReport,
+	exportCapTemplate,
 	exportFindingsReport,
-	exportPostEventReport
+	exportPostEventReport,
+	reportChecks
 } from './reports';
 import { seedTestData } from './seed';
 import type { Actor } from './write';
@@ -89,8 +97,8 @@ describe('post-event report (#56)', () => {
 	});
 });
 
-describe('findings report (#59)', () => {
-	it('includes only approved findings unless a draft is asked for, which says DRAFT', async () => {
+describe('findings report in ten parts (#59, #165)', () => {
+	function conclude() {
 		const cards = unitCards(app, e.id);
 		const i = cards.find((c) => c.refCode === 'Art. 21(2)(i)')!;
 		const leavers = i.evidence[0]!;
@@ -100,19 +108,29 @@ describe('findings report (#59)', () => {
 			e.id,
 			leavers.id,
 			listEvidence(app, e.id).find((x) => x.id === leavers.id)!.version,
-			{ status: 'received' }
+			{
+				status: 'received'
+			}
 		);
 		const nc = saveDraft(app, human, e.id, i.unitId, {
 			findingValueId: value('major'),
-			rationale: 'Three leaver accounts were still active after 30 days.',
+			statement: 'Three leaver accounts were still active after 30 days.',
+			rationale: 'The control is absent for contractors.',
+			recommendation: 'Disable accounts on the last working day.',
+			priority: 'high',
 			evidenceItemIds: [leavers.id]
 		});
 		approveFinding(app, human, e.id, nc.id);
 		const a = cards.find((c) => c.refCode === 'Art. 21(2)(a)')!;
-		saveDraft(app, human, e.id, a.unitId, {
-			findingValueId: value('cp'),
-			rationale: 'Risk analysis is reviewed every quarter.'
-		});
+		approveFinding(
+			app,
+			human,
+			e.id,
+			saveDraft(app, human, e.id, a.unitId, {
+				findingValueId: value('cp'),
+				statement: 'Risk analysis is reviewed every quarter.'
+			}).id
+		);
 		const b = cards.find((c) => c.refCode === 'Art. 21(2)(b)')!;
 		approveFinding(
 			app,
@@ -123,64 +141,135 @@ describe('findings report (#59)', () => {
 				rationale: 'No incident log provided.'
 			}).id
 		);
-
-		const approvedOnly = buildFindingsReport(app, e.id);
-		expect(approvedOnly.markdown).toMatch(/^# Audit findings report\n/);
-		expect(approvedOnly.markdown).toContain('### Art. 21(2)(i) ');
-		expect(approvedOnly.markdown).toContain(': Major non-conformity');
-		expect(approvedOnly.markdown).toContain(
-			'**Finding:** Three leaver accounts were still active after 30 days.'
-		);
-		expect(approvedOnly.markdown).not.toContain('Risk analysis is reviewed');
-		expect(approvedOnly.markdown).toContain('## Conformities with notes\n\nNone.');
-		expect(approvedOnly.markdown).toMatch(/\| Art\. 21\(2\)\(b\) .*\| No reasonable assurance \|/);
-		expect(approvedOnly).toMatchObject({ approved: 2, drafts: 1, draft: false });
-
-		const draft = buildFindingsReport(app, e.id, { includeDrafts: true });
-		expect(draft.markdown).toMatch(/^# Audit findings report \(DRAFT\)/);
-		expect(draft.markdown).toContain('positive note');
-		expect(draft.markdown).toContain('Conformity with positive note (draft)');
-		const docx = await exportFindingsReport(app, human, path.join(dir, 'files'), e.id, 'docx', {
-			includeDrafts: true
+		const c = cards.find((x) => x.refCode === 'Art. 21(2)(c)')!;
+		saveDraft(app, human, e.id, c.unitId, {
+			findingValueId: value('obs'),
+			statement: 'The continuity plan was last tested in 2023.',
+			priority: 'medium'
 		});
-		expect(docx.filename).toMatch(/^findings-report-draft-.*\.docx$/);
+		return { nc };
+	}
+
+	it('has the ten parts in order, for management, process owners and the next auditor', () => {
+		conclude();
+		const md = buildFindingsReport(app, e.id).markdown;
+		const parts = [...md.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+		expect(parts).toEqual([
+			'0. Document control',
+			'1. Executive summary',
+			'2. Objective, scope and criteria',
+			'3. Method, team and evidence base',
+			'4. Limitations',
+			'5. Results per requirement',
+			'6. Findings register',
+			'7. Corrective action plan',
+			'8. Conclusion',
+			'Annex A. Evidence register',
+			'Annex B. Interviews',
+			'Annex C. Observations on site',
+			'Annex D. Request status',
+			'Annex E. Abbreviations',
+			'Annex F. Sign-off'
+		]);
+		expect(md).toMatch(/^# Audit report\n/);
+		expect(md).toContain('**Report version:** 1.0');
+		expect(md).toContain('| 1.0 | ');
+		// Page one: the verdict (not written yet), the numbers, top findings, priority actions, strengths.
+		expect(md).toContain('The lead auditor has not written the verdict yet.');
+		expect(md).toContain(
+			'Of 8 requirements: 1 not verified, 1 conforms, 1 major non-conformity, 5 not concluded.'
+		);
+		expect(md).toMatch(/\*\*Top findings\*\*\n\n- F-01 · MaN · Art\. 21\(2\)\(i\) .*: Three leaver accounts/);
+		expect(md).toContain('1. High: F-01 Disable accounts on the last working day.');
+		expect(md).toContain('**Strengths**');
+		expect(md).toContain('Risk analysis is reviewed every quarter.');
+		// The grading scale is defined before the findings.
+		expect(md.indexOf('### Grading scale')).toBeLessThan(md.indexOf('## 6. Findings register'));
+		expect(md).toContain('| NV | No reasonable assurance | Not verified: could not be assessed.');
+		// Not verified names the limitation made when it was approved; the draft observation is not in.
+		expect(md).toMatch(/\| L-1 \| Art\. 21\(2\)\(b\) .*not verified\. \| No incident log provided\. \|/);
+		expect(md).toMatch(/\| R-\d\d \| .* \| nis2 Art\. 21\(2\)\(b\) \| .* \| NV Not verified \| L-1 \|/);
+		expect(md).not.toContain('The continuity plan was last tested');
+		// The register: statement, why, recommendation and priority apart.
+		expect(md).toContain('### F-01 · MaN Major non-conformity · Art. 21(2)(i) ');
+		expect(md).toContain('**Statement:** Three leaver accounts were still active after 30 days.');
+		expect(md).toContain('**Why this grade:** The control is absent for contractors.');
+		expect(md).toContain('**Recommendation:** Disable accounts on the last working day.');
+		expect(md).toContain('**Priority:** High');
+		// The corrective action plan: the auditee's columns blank in v1.0.
+		expect(md).toContain('**Statement of the non-conformity:** Three leaver accounts');
+		expect(md).toContain('| Root cause | |');
+		expect(md).toContain('The lead auditor has not written the conclusion yet.');
+		expect(md).toMatch(/\| Lead auditor \| .+ \| \| \|/);
+	});
+
+	it('includes drafts only when asked, marked DRAFT, and lists observations for information in the plan', () => {
+		conclude();
+		const r = buildFindingsReport(app, e.id, { includeDrafts: true });
+		expect(r.markdown).toMatch(/^# Audit report \(DRAFT\)/);
+		expect(r.markdown).toContain('The continuity plan was last tested in 2023.');
+		expect(r.markdown).toMatch(
+			/Observations and opportunities for improvement, for information:\n\n- F-\d\d · O ·/
+		);
+		expect(r).toMatchObject({ approved: 3, drafts: 1, draft: true });
+	});
+
+	it('moves a long matrix to a spreadsheet annex with totals by area, and exports the action plan', async () => {
+		conclude();
+		const r = buildFindingsReport(app, e.id, { matrixLimit: 3, matrixFile: 'm.xlsx' });
+		expect(r.markdown).toContain('The full matrix is in the spreadsheet annex m.xlsx. Totals by area:');
+		expect(r.markdown).toMatch(/\| Area \| .*Conforms.* \|\n\| --- \|/);
+		expect(r.matrix!.rows[0]).toEqual(['ID', 'Requirement', 'Source', 'Evidence', 'Status', 'Finding']);
+		expect(r.matrix!.rows).toHaveLength(9);
+		const cap = await exportCapTemplate(app, human, path.join(dir, 'files'), e.id);
+		expect(cap.filename).toMatch(/^corrective-action-plan-.*\.xlsx$/);
+		expect(
+			(
+				await extractText(
+					readFileSync(path.join(dir, 'files', cap.fileHash!.slice(0, 2), cap.fileHash!)),
+					cap.filename!
+				)
+			).text
+		).toContain('Three leaver accounts');
 		const pdf = await exportFindingsReport(app, human, path.join(dir, 'files'), e.id, 'pdf');
 		const bytes = readFileSync(path.join(dir, 'files', pdf.fileHash!.slice(0, 2), pdf.fileHash!));
 		expect((await extractText(new Uint8Array(bytes), 'r.pdf')).text).toContain('Major non-conformity');
 	});
 
-	it('lists observations and opportunities for improvement in their own section and counts them (#145)', () => {
-		const cards = unitCards(app, e.id);
-		const a = cards.find((c) => c.refCode === 'Art. 21(2)(a)')!;
-		const b = cards.find((c) => c.refCode === 'Art. 21(2)(b)')!;
-		approveFinding(
-			app,
-			human,
-			e.id,
-			saveDraft(app, human, e.id, a.unitId, {
-				findingValueId: value('obs'),
-				rationale: 'The risk register was last reviewed 14 months ago.'
-			}).id
-		);
-		approveFinding(
-			app,
-			human,
-			e.id,
-			saveDraft(app, human, e.id, b.unitId, {
-				findingValueId: value('ofi'),
-				rationale: 'Incident tickets could be linked to the register automatically.'
-			}).id
-		);
-		const md = buildFindingsReport(app, e.id).markdown;
-		expect(md).toContain('## Observations and opportunities for improvement\n\n### Art. 21(2)(a) ');
-		expect(md).toContain(': Observation\n\nThe risk register was last reviewed 14 months ago.');
-		expect(md).toContain(': Opportunity for improvement\n\nIncident tickets could be linked');
-		expect(md).toContain('1 are observations, 1 are opportunities for improvement, 0 are non-conformities');
-		expect(md).toContain('## Non-conformities\n\nNone.');
-		expect(md).toContain('## Conformities with notes\n\nNone.');
-		updateEngagement(app, human, e.id, e.version, { report_language: 'lv' });
+	it('runs the six checks before sending, each saying what fails', () => {
+		conclude();
+		const before = Object.fromEntries(reportChecks(app, e.id).map((c) => [c.key, c]));
+		expect(before.verdict!.problems).toEqual([
+			'The verdict is not written.',
+			'5 of 8 requirements are not concluded yet.'
+		]);
+		expect(before.findings!.ok).toBe(true);
+		expect(before.conformities!.problems).toEqual([
+			'F-02 Art. 21(2)(a) conforms without confirmed evidence.'
+		]);
+		expect(before.scope!.problems).toContain('The objective is not written.');
+		expect(before.control!.problems).toContain('The distribution is not written.');
+		setReportBasis(app, human, e.id, {
+			objective: 'Annual review',
+			exclusions: 'None',
+			distribution: 'Board',
+			classification: 'Confidential',
+			verdict: 'The leaver process needs attention.'
+		});
+		const after = Object.fromEntries(reportChecks(app, e.id).map((c) => [c.key, c]));
+		expect(after.scope!.ok).toBe(true);
+		expect(after.control!.ok).toBe(true);
+		expect(buildFindingsReport(app, e.id).markdown).toContain('The leaver process needs attention.');
+	});
+
+	it('reads in Latvian with the same structure', () => {
+		conclude();
+		updateEngagement(app, human, e.id, getEngagement(app, e.id).version, { report_language: 'lv' });
 		const lv = buildFindingsReport(app, e.id).markdown;
-		expect(lv).toContain('## Novērojumi un uzlabojumu iespējas');
-		expect(lv).toContain(': Novērojums');
+		expect(lv).toMatch(/^# Audita ziņojums\n/);
+		expect(lv).toContain('## 1. Kopsavilkums vadībai');
+		expect(lv).toContain('## 7. Korektīvo darbību plāns');
+		expect(lv).toContain('| Pamatcēlonis | |');
+		expect(lv).toContain('**Stiprās puses**');
 	});
 });
