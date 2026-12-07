@@ -373,7 +373,7 @@ describe('findings and approval (#57, #58)', () => {
 		expect(getItemHistory(app, 'finding', p.id).map((h) => [h.channel, h.note])).toEqual([
 			['ui', 'Approved'],
 			['ui', 'Proposal accepted as draft'],
-			['ai', null]
+			['mcp', null]
 		]);
 		expect(() => saveAndApprove(app, human, e.id, b, { findingValueId: value('obs') })).toThrow(/locked/);
 
@@ -398,7 +398,7 @@ describe('findings and approval (#57, #58)', () => {
 		expect(getItemHistory(app, 'finding', q.id).map((h) => [h.channel, h.note])).toEqual([
 			['ui', 'Approved'],
 			['ui', null],
-			['ai', null]
+			['mcp', null]
 		]);
 	});
 
