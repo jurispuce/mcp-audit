@@ -23,7 +23,7 @@ import type { Actor } from '#lib/domain/write.ts';
 import { fakeLlmFetch } from '../../../e2e/fake-llm.mjs';
 import { makePdf } from '../../../tests/fixtures/make-docs';
 import type { FetchLike } from './llm';
-import { ACTION_TOOLS, cancelJob, skillInstructions, startJob, taskText } from './runner';
+import { ACTION_TOOLS, cancelJob, findingBatchesFor, skillInstructions, startJob, taskText } from './runner';
 
 let app: AppDatabase;
 let dir: string;
@@ -559,5 +559,28 @@ describe('Reword with AI (#151)', () => {
 		expect(f).toMatchObject({ status: 'proposed', value: { code: 'obs' } });
 		expect(f.rationale).toContain('Reworded for Observation');
 		expect(getItemHistory(app, 'finding', f.id).map((h) => h.channel)).toEqual(['ai', 'ui']);
+	});
+});
+
+describe('Propose findings on a long engagement (#168)', () => {
+	it('works through the units without a finding in batches, and a run again continues with the rest', async () => {
+		const job = { action: 'propose_findings' as const, context: { engagement_id: e.id } };
+		expect(findingBatchesFor(app, job, 3)!.map((b) => b.length)).toEqual([3, 3, 2]);
+		expect(findingBatchesFor(app, { ...job, context: { ...job.context, unit_id: 'u1' } })).toBeNull();
+		expect(taskText('propose_findings', { unit_ids: 'a,b' })).toMatch(/each of these assessment units.*a, b/);
+
+		// The fake model proposes for the first unit of each batch: eight units are one batch.
+		const first = await run('propose_findings');
+		expect(first.status).toBe('succeeded');
+		expect(first.summary).toMatch(
+			/^Findings proposed for 1 of the 8 units that had none\. 7 still have none/
+		);
+		expect(first.steps.some((s) => s.text === 'Units 1 to 8 of 8 without a finding.')).toBe(true);
+		expect(listFindings(app, e.id)).toHaveLength(1);
+
+		const again = await run('propose_findings');
+		expect(again.summary).toMatch(/^Findings proposed for 1 of the 7 units that had none/);
+		expect(listFindings(app, e.id)).toHaveLength(2);
+		expect(new Set(listFindings(app, e.id).map((f) => f.unitId)).size).toBe(2);
 	});
 });

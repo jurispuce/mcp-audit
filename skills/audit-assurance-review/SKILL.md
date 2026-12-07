@@ -13,7 +13,7 @@ Read `references/audit-rules.md` first. The report template is `assets/findings-
 
 ### 1. The units
 
-`list_assessment_units`: every requirement-by-scope unit with evidence counts, suspected issues and its current finding, plus the engagement's finding scale (codes such as `na`, `c`, `cp`, `cn`, `ofi`, `obs`, `minor`, `major`). Work on the units the auditor asked about, or all of them.
+`list_assessment_units`: every requirement-by-scope unit with evidence counts, suspected issues and its current finding, plus the engagement's finding scale (codes such as `na`, `c`, `cp`, `cn`, `ofi`, `obs`, `minor`, `major`). Work on the units the auditor asked about, or all of them. The list comes in pages (`total`, `next_offset`); to continue where an earlier session stopped, pass `without_finding: true` to see only the units with no finding yet, and work through them a page at a time.
 
 ### 2. The case for each unit
 

@@ -33,6 +33,8 @@ export interface JobContext {
 	evidence_item_id?: string;
 	artifact_id?: string;
 	unit_id?: string;
+	/** Propose findings for the engagement (#168): the units of one batch, set by the runner, comma-separated. */
+	unit_ids?: string;
 	/** propose_findings for one unit (#151): the value the auditor chose, whose rationale AI rewords. */
 	value_code?: string;
 	value_label?: string;

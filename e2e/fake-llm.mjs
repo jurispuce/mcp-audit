@@ -304,6 +304,18 @@ const SCRIPTS = {
 			];
 		}
 	],
+	// Propose findings for the engagement, in batches (#168): one proposal, for the batch's first unit.
+	propose_findings_batch: [
+		({ ctx }) => [
+			toolCall('propose_finding', {
+				engagement_id: ctx.engagement_id,
+				unit_id: ctx.unit_ids.split(',')[0],
+				value: 'na',
+				rationale: 'No evidence has been received yet, so there is no reasonable assurance.',
+				confidence: 'medium'
+			})
+		]
+	],
 	propose_findings: [
 		({ ctx }) =>
 			ctx.value_code
@@ -476,7 +488,8 @@ async function completion(body) {
 	}
 
 	const { action, ctx } = contextOf(messages);
-	const script = SCRIPTS[action];
+	// Propose findings for the engagement runs in batches (#168), with a script of its own.
+	const script = SCRIPTS[action === 'propose_findings' && ctx.unit_ids ? 'propose_findings_batch' : action];
 	if (!script) return { status: 200, json: reply(`No script for action "${action}".`) };
 	const results = toolResults(messages);
 	// Each script step makes one round of calls; the step is how many assistant turns came before.

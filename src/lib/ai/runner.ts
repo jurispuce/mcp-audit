@@ -3,6 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { AppDatabase } from '#lib/db/client.ts';
 import { AI_ACTIONS, resolveModel, webSearchFor, type AiAction } from '#lib/domain/ai-settings.ts';
 import { getEngagement } from '#lib/domain/engagements.ts';
+import { unitCards } from '#lib/domain/findings.ts';
 import { planningBrief } from '#lib/domain/plan-inputs.ts';
 import { linkReceivedDocuments } from '#lib/domain/received-documents.ts';
 import {
@@ -209,6 +210,8 @@ End with a summary per file: what it is, what you proposed (kind, how many inter
 		case 'propose_findings':
 			if (ctx.unit_id && ctx.value_code)
 				return `Reword the finding of assessment unit ${ctx.unit_id}: the auditor decided its value is "${ctx.value_code}" (${ctx.value_label}). Read the unit with get_assessment_unit (requirement, evidence, internal rules, suspected issues, and the current finding and rationale) and the evidence documents where you need them. Then call propose_finding once, with value "${ctx.value_code}" exactly, a rationale rewritten to support that value, and the evidence relied on. Do not change the value or argue for another one: the auditor decided. Keep the facts and citations of the current rationale that still hold and drop the reasoning that argues for a different value. For an observation or an opportunity for improvement, say why it is not a non-conformity; for a non-conformity, name the requirement that is not met and the obtained evidence that shows it. Write in the language of the current rationale. If the evidence is weak for this value, still write the rationale, and say plainly in your summary what is weak.`;
+			if (ctx.unit_ids)
+				return `Propose a finding for each of these assessment units, which have none yet: ${ctx.unit_ids.split(',').join(', ')}. For each, read it with get_assessment_unit (and the evidence documents where you need them) and call propose_finding, with rationale citing the evidence. Missing evidence means no reasonable assurance, never a non-conformity. Do not list the other units: the app gives you the next ones in a new conversation. End with a two-sentence summary of what you proposed and what the auditor should check.`;
 			return ctx.unit_id
 				? `Propose a finding for assessment unit ${ctx.unit_id}, with rationale citing the evidence. Missing evidence means no reasonable assurance, never a non-conformity.`
 				: 'Propose a finding for each assessment unit that has none yet, with rationale citing the evidence. Missing evidence means no reasonable assurance, never a non-conformity.';
@@ -223,6 +226,27 @@ End with a summary per file: what it is, what you proposed (kind, how many inter
 		case 'library_mapping':
 			return `Propose links from the requirements of source "${ctx.from_source}" to the source "${ctx.to_source}" with link_requirements. Give each link a one-line note; start it with "Low confidence:" where that applies. Do not invent links where nothing matches.`;
 	}
+}
+
+/** How many assessment units one conversation of Propose findings takes (#168). */
+export const FINDING_BATCH = 8;
+
+/**
+ * Propose findings for the whole engagement (#168): the units with no finding yet, in batches. Null for
+ * every other run, including Propose finding(s) and Reword with AI for one unit.
+ */
+export function findingBatchesFor(
+	app: AppDatabase,
+	job: { action: AiAction; context: JobContext },
+	size = FINDING_BATCH
+): string[][] | null {
+	if (job.action !== 'propose_findings' || job.context.unit_id || !job.context.engagement_id) return null;
+	const ids = unitCards(app, job.context.engagement_id)
+		.filter((c) => !c.finding)
+		.map((c) => c.unitId);
+	const out: string[][] = [];
+	for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
+	return out;
 }
 
 /** For Draft plan: the auditor's planning inputs and the schedule rules, in words (#79). */
@@ -365,105 +389,151 @@ async function runJob(app: AppDatabase, jobId: string, signal: AbortSignal, deps
 		const webSearch = webSearchFor(app, job.action);
 		const planningBrief = planBriefFor(app, job);
 		if (webSearch) addJobStep(app, jobId, { kind: 'info', text: 'Web search is on for this action.' });
-		const messages: ChatMessage[] = [
-			{ role: 'system', content: systemPrompt(app, job) },
-			{
-				role: 'user',
-				content: `Action: ${job.action}\nContext: ${JSON.stringify(described.length ? { ...job.context, described } : job.context)}\n\n${taskText(job.action, job.context, { webSearch, planningBrief, described })}`
-			}
-		];
-
-		for (let turn = 0; turn < MAX_TURNS; turn++) {
-			if (cancelled()) return stopCancelled();
-			addJobStep(app, jobId, {
-				kind: 'model',
-				text: turn === 0 ? 'Asking the model.' : 'Asking the model again.'
-			});
-			let res;
-			try {
-				res = await chat(
-					gateway,
-					// Generous: models that think before acting spend part of this on reasoning.
-					{
-						model: job.model,
-						messages,
-						tools,
-						max_tokens: 16_000,
-						...(webSearch ? { web_search_options: { search_context_size: 'medium' as const } } : {})
-					},
-					{ fetch: deps.fetch, signal }
-				);
-			} catch (e) {
-				if (cancelled()) return stopCancelled();
-				throw e;
-			}
-			// Sent back exactly as received, including any thinking blocks the gateway returned.
-			messages.push(res.message);
-			if (res.toolCalls.length === 0 && res.finishReason === 'content_filter') {
-				throw new LlmError(
-					"The model declined to continue (its provider's safety filter). Proposals made so far stay for review."
-				);
-			}
-			if (res.toolCalls.length === 0 && res.finishReason === 'length') {
-				throw new LlmError(
-					'The model ran out of output tokens before finishing. Try again, or use another model.'
-				);
-			}
-			if (res.toolCalls.length === 0) {
-				let summary = res.content?.trim() || 'The model finished without a summary.';
-				// After drafting, documents already received are linked to the rule evidence they hold (#83).
-				if (job.action === 'draft_plan' && job.context.engagement_id) {
-					const linked = linkReceivedDocuments(app, actor, job.context.engagement_id);
-					if (linked.length) {
-						const text = `${linked.length} planned evidence ${linked.length === 1 ? 'link' : 'links'} to documents already received proposed.`;
-						addJobStep(app, jobId, { kind: 'info', text });
-						summary = `${summary}\n\n${text}`;
-					}
+		/** One conversation with the model until it stops calling tools: its summary, or why it stopped. */
+		const converse = async (task: string): Promise<{ summary: string } | 'cancelled' | 'turns'> => {
+			const messages: ChatMessage[] = [
+				{ role: 'system', content: systemPrompt(app, job) },
+				{ role: 'user', content: task }
+			];
+			for (let turn = 0; turn < MAX_TURNS; turn++) {
+				if (cancelled()) return 'cancelled';
+				addJobStep(app, jobId, {
+					kind: 'model',
+					text: turn === 0 ? 'Asking the model.' : 'Asking the model again.'
+				});
+				let res;
+				try {
+					res = await chat(
+						gateway,
+						// Generous: models that think before acting spend part of this on reasoning.
+						{
+							model: job.model,
+							messages,
+							tools,
+							max_tokens: 16_000,
+							...(webSearch ? { web_search_options: { search_context_size: 'medium' as const } } : {})
+						},
+						{ fetch: deps.fetch, signal }
+					);
+				} catch (e) {
+					if (cancelled()) return 'cancelled';
+					throw e;
 				}
+				// Sent back exactly as received, including any thinking blocks the gateway returned.
+				messages.push(res.message);
+				if (res.toolCalls.length === 0 && res.finishReason === 'content_filter') {
+					throw new LlmError(
+						"The model declined to continue (its provider's safety filter). Proposals made so far stay for review."
+					);
+				}
+				if (res.toolCalls.length === 0 && res.finishReason === 'length') {
+					throw new LlmError(
+						'The model ran out of output tokens before finishing. Try again, or use another model.'
+					);
+				}
+				if (res.toolCalls.length === 0)
+					return { summary: res.content?.trim() || 'The model finished without a summary.' };
+				for (const call of res.toolCalls) {
+					if (cancelled()) return 'cancelled';
+					const name = call.function.name;
+					let content: string;
+					let ok = true;
+					let args: Record<string, unknown> = {};
+					try {
+						args = call.function.arguments ? JSON.parse(call.function.arguments) : {};
+						if (typeof args !== 'object' || args === null || Array.isArray(args)) throw new Error();
+					} catch {
+						ok = false;
+					}
+					if (!allowed.has(name)) {
+						ok = false;
+						content = `forbidden: the tool ${name} is not available to this action.`;
+					} else if (!ok) {
+						content = 'validation: the arguments are not a JSON object.';
+					} else if (job.engagementId && args.engagement_id && args.engagement_id !== job.engagementId) {
+						ok = false;
+						content = `forbidden: this action works only on engagement ${job.engagementId}.`;
+					} else if (!job.engagementId && args.engagement_id) {
+						ok = false;
+						content = 'forbidden: this action works only on the shared library.';
+					} else {
+						if (job.engagementId && takesEngagement.has(name)) args.engagement_id = job.engagementId;
+						const result = await client.callTool({ name, arguments: args });
+						ok = !result.isError;
+						content = textOf(result);
+					}
+					addJobStep(app, jobId, {
+						kind: 'tool',
+						text: ok
+							? `${titles.get(name) ?? name}`
+							: `${titles.get(name) ?? name}: ${content.slice(0, 200)}`,
+						ok
+					});
+					messages.push({ role: 'tool', tool_call_id: call.id, content });
+				}
+			}
+			return 'turns';
+		};
+		const taskFor = (ctx: JobContext) =>
+			`Action: ${job.action}\nContext: ${JSON.stringify(described.length ? { ...ctx, described } : ctx)}\n\n${taskText(job.action, ctx, { webSearch, planningBrief, described })}`;
+
+		// Propose findings for the whole engagement goes through the units without a finding in batches,
+		// each a conversation of its own, so a long list fits and a run again continues with the rest (#168).
+		const pending = findingBatchesFor(app, job);
+		if (pending) {
+			if (!pending.length) {
 				addJobStep(app, jobId, { kind: 'info', text: 'Finished.' });
-				finishJob(app, jobId, 'succeeded', { summary });
+				finishJob(app, jobId, 'succeeded', {
+					summary: 'Every assessment unit already has a finding, so there was nothing to propose.'
+				});
 				return;
 			}
-			for (const call of res.toolCalls) {
+			const total = pending.flat().length;
+			const summaries: string[] = [];
+			let from = 1;
+			for (const batch of pending) {
 				if (cancelled()) return stopCancelled();
-				const name = call.function.name;
-				let content: string;
-				let ok = true;
-				let args: Record<string, unknown> = {};
-				try {
-					args = call.function.arguments ? JSON.parse(call.function.arguments) : {};
-					if (typeof args !== 'object' || args === null || Array.isArray(args)) throw new Error();
-				} catch {
-					ok = false;
-				}
-				if (!allowed.has(name)) {
-					ok = false;
-					content = `forbidden: the tool ${name} is not available to this action.`;
-				} else if (!ok) {
-					content = 'validation: the arguments are not a JSON object.';
-				} else if (job.engagementId && args.engagement_id && args.engagement_id !== job.engagementId) {
-					ok = false;
-					content = `forbidden: this action works only on engagement ${job.engagementId}.`;
-				} else if (!job.engagementId && args.engagement_id) {
-					ok = false;
-					content = 'forbidden: this action works only on the shared library.';
-				} else {
-					if (job.engagementId && takesEngagement.has(name)) args.engagement_id = job.engagementId;
-					const result = await client.callTool({ name, arguments: args });
-					ok = !result.isError;
-					content = textOf(result);
-				}
+				const to = from + batch.length - 1;
 				addJobStep(app, jobId, {
-					kind: 'tool',
-					text: ok ? `${titles.get(name) ?? name}` : `${titles.get(name) ?? name}: ${content.slice(0, 200)}`,
-					ok
+					kind: 'info',
+					text: `Units ${from} to ${to} of ${total} without a finding.`
 				});
-				messages.push({ role: 'tool', tool_call_id: call.id, content });
+				const r = await converse(taskFor({ ...job.context, unit_ids: batch.join(',') }));
+				if (r === 'cancelled') return stopCancelled();
+				summaries.push(
+					r === 'turns'
+						? `Units ${from} to ${to}: the model did not finish within ${MAX_TURNS} rounds.`
+						: `Units ${from} to ${to}: ${r.summary}`
+				);
+				from = to + 1;
+			}
+			const left = findingBatchesFor(app, job)?.flat().length ?? 0;
+			const head = `Findings proposed for ${total - left} of the ${total} units that had none.${left ? ` ${left} still have none: run Propose findings again to continue with them.` : ''}`;
+			addJobStep(app, jobId, { kind: 'info', text: 'Finished.' });
+			finishJob(app, jobId, 'succeeded', { summary: [head, ...summaries].join('\n\n') });
+			return;
+		}
+
+		const r = await converse(taskFor(job.context));
+		if (r === 'cancelled') return stopCancelled();
+		if (r === 'turns') {
+			finishJob(app, jobId, 'failed', {
+				error: `The model did not finish within ${MAX_TURNS} rounds. Proposals made so far stay for review.`
+			});
+			return;
+		}
+		let summary = r.summary;
+		// After drafting, documents already received are linked to the rule evidence they hold (#83).
+		if (job.action === 'draft_plan' && job.context.engagement_id) {
+			const linked = linkReceivedDocuments(app, actor, job.context.engagement_id);
+			if (linked.length) {
+				const text = `${linked.length} planned evidence ${linked.length === 1 ? 'link' : 'links'} to documents already received proposed.`;
+				addJobStep(app, jobId, { kind: 'info', text });
+				summary = `${summary}\n\n${text}`;
 			}
 		}
-		finishJob(app, jobId, 'failed', {
-			error: `The model did not finish within ${MAX_TURNS} rounds. Proposals made so far stay for review.`
-		});
+		addJobStep(app, jobId, { kind: 'info', text: 'Finished.' });
+		finishJob(app, jobId, 'succeeded', { summary });
 	} catch (e) {
 		const message = e instanceof LlmError ? e.message : `Unexpected error: ${(e as Error).message}`;
 		addJobStep(app, jobId, { kind: 'info', text: message, ok: false });
