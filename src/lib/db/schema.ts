@@ -499,10 +499,16 @@ export const artifact = sqliteTable(
 		 * What an image shows, written by AI or a person (#119), with a header naming who. Versioned; it is
 		 * also the image's searchable text.
 		 */
-		description: text('description')
+		description: text('description'),
+		/**
+		 * The evidence register ID (#163): DOC-n for a document, SYS-n for a system record, export or
+		 * screenshot. Given at creation per engagement and never reused; reports cite evidence by it.
+		 */
+		registerCode: text('register_code')
 	},
 	(t) => [
 		index('artifact_engagement').on(t.engagementId),
+		uniqueIndex('artifact_register_code').on(t.engagementId, t.registerCode),
 		index('artifact_hash').on(t.fileHash),
 		index('artifact_supersedes').on(t.supersedesId)
 	]
@@ -547,9 +553,14 @@ export const event = sqliteTable(
 			.default('planned'),
 		/** 1 while an AI draft waits for a person to accept it. It stays editable. */
 		proposed: integer('proposed').notNull().default(0),
-		location: text('location')
+		location: text('location'),
+		/** The evidence register ID (#163): ITV-n for an interview, OBV-n for a site visit or walkthrough, SYS-n for a technical test. */
+		registerCode: text('register_code')
 	},
-	(t) => [index('event_engagement').on(t.engagementId)]
+	(t) => [
+		index('event_engagement').on(t.engagementId),
+		uniqueIndex('event_register_code').on(t.engagementId, t.registerCode)
+	]
 );
 
 /** Planned evidence: what the auditor expects to see at an event. */
@@ -668,6 +679,14 @@ export const finding = sqliteTable(
 		evidenceItemIds: text('evidence_item_ids', { mode: 'json' }).$type<string[]>().notNull().default([]),
 		/** JSON array of limitation ids (#162): why a Not verified finding could not be verified. */
 		limitationIds: text('limitation_ids', { mode: 'json' }).$type<string[]>().notNull().default([]),
+		/** F-01, F-02, … per engagement (#163), given at creation and never reused. */
+		refCode: text('ref_code'),
+		/** The fact found, verifiable by someone else (#163). */
+		statement: text('statement'),
+		/** Advice, kept apart from the fact (#163). Optional. */
+		recommendation: text('recommendation'),
+		/** How soon to act (#163): a second scale beside the grade. */
+		priority: text('priority', { enum: ['high', 'medium', 'low'] }),
 		confidence: text('confidence', { enum: ['high', 'medium', 'low'] }),
 		status: text('status', { enum: ['proposed', 'draft', 'approved'] }).notNull(),
 		approvedBy: text('approved_by'),
@@ -675,7 +694,11 @@ export const finding = sqliteTable(
 		/** The finding's own version at approval. */
 		approvedVersion: integer('approved_version')
 	},
-	(t) => [index('finding_engagement').on(t.engagementId), index('finding_unit').on(t.assessmentUnitId)]
+	(t) => [
+		index('finding_engagement').on(t.engagementId),
+		index('finding_unit').on(t.assessmentUnitId),
+		uniqueIndex('finding_ref_code').on(t.engagementId, t.refCode)
+	]
 );
 
 /** The file of a law or standard kept with the library, to import requirements from (#72). Shared: no client data. */

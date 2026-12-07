@@ -1,4 +1,5 @@
 import type { AppDatabase } from '#lib/db/client.ts';
+import { nextFindingCode } from './register-codes';
 import { engagementGuard, findingScaleOf, getEngagement, type FindingValue } from './engagements';
 import { ForbiddenError, NotFoundError, ValidationError } from './errors';
 import { issueIndexes, listLinks, type Note } from './execution';
@@ -37,18 +38,36 @@ export const findingDefinition: EntityDefinition = registerEntity({
 		'rationale',
 		'evidence_item_ids',
 		'limitation_ids',
+		'ref_code',
+		'statement',
+		'recommendation',
+		'priority',
 		'confidence',
 		'status',
 		'approved_by',
 		'approved_at',
 		'approved_version'
 	],
-	detailColumns: ['finding_value_id', 'rationale', 'confidence', 'status', 'approved_at'],
+	detailColumns: [
+		'ref_code',
+		'finding_value_id',
+		'statement',
+		'rationale',
+		'recommendation',
+		'priority',
+		'confidence',
+		'status',
+		'approved_at'
+	],
 	fieldLabels: {
 		finding_value_id: 'Finding',
 		rationale: 'Rationale',
 		evidence_item_ids: 'Evidence relied on',
 		limitation_ids: 'Limitations',
+		ref_code: 'Identifier',
+		statement: 'Statement',
+		recommendation: 'Recommendation',
+		priority: 'Priority',
 		confidence: 'Confidence',
 		status: 'Status',
 		approved_by: 'Approved by',
@@ -61,10 +80,13 @@ export const findingDefinition: EntityDefinition = registerEntity({
 		if (column === 'approved_at')
 			return value ? new Date(Number(value)).toISOString().slice(0, 16).replace('T', ' ') : '';
 		if (column === 'evidence_item_ids' || column === 'limitation_ids') return `${idList(value).length}`;
+		if (column === 'priority') return value ? String(value).replace(/^./, (c) => c.toUpperCase()) : '';
 		if (column === 'deleted') return Number(value) === 1 ? 'Yes' : 'No';
 		return value == null ? '' : String(value);
 	},
 	engagementOf: (app, row) => engagementGuard(app, row.engagement_id),
+	// F-01, F-02, … (#163), given once.
+	assign: (app, row) => ({ ref_code: nextFindingCode(app, String(row.engagement_id)) }),
 	/** Approval fields are set by a person in the app only (CLAUDE.md rule 3). */
 	humanOnly: ['approved_by', 'approved_at', 'approved_version'],
 	/** A finding is a judgement: AI writes leave it proposed. */
@@ -91,6 +113,19 @@ export const findingDefinition: EntityDefinition = registerEntity({
 			out.evidence_item_ids = JSON.stringify(idList(input.evidence_item_ids));
 		if ('limitation_ids' in input || !existing)
 			out.limitation_ids = JSON.stringify(idList(input.limitation_ids));
+		for (const col of ['statement', 'recommendation'] as const)
+			if (col in input) {
+				const t = str(input[col]);
+				if (t.length > 5000)
+					throw new ValidationError('Keep it under 5,000 characters.', { [col]: 'Too long' });
+				out[col] = t || null;
+			}
+		if ('priority' in input) {
+			const p = str(input.priority).toLowerCase() || null;
+			if (p && !(PRIORITIES as readonly string[]).includes(p))
+				throw new ValidationError('Priority is high, medium or low.', { priority: 'Invalid' });
+			out.priority = p;
+		}
 		if ('confidence' in input) {
 			const c = str(input.confidence) || null;
 			if (c && !(CONFIDENCE as readonly string[]).includes(c))
@@ -163,6 +198,7 @@ export interface UnitCard {
 			sufficiency: string;
 			status: string;
 			artifactTitle: string;
+			artifactCode: string | null;
 			locator: string | null;
 			excerpt: string | null;
 		}[];
@@ -183,6 +219,25 @@ export interface UnitCard {
 	finding: Finding | null;
 }
 
+/** How soon to act (#163): a scale of its own beside the grade. */
+export const PRIORITIES = ['high', 'medium', 'low'] as const;
+export type Priority = (typeof PRIORITIES)[number];
+
+/**
+ * The priority to propose for a finding (#163): high for a major non-conformity or a high-criticality
+ * requirement, low for an opportunity for improvement on a low-criticality one, otherwise medium. None
+ * for a conformity or Not verified.
+ */
+export function suggestedPriority(
+	valueCode: string | null | undefined,
+	criticality: string
+): Priority | null {
+	if (!valueCode || ['na', 'c', 'cp', 'cn'].includes(valueCode)) return null;
+	if (valueCode === 'major' || criticality === 'high') return 'high';
+	if (valueCode === 'ofi' && criticality === 'low') return 'low';
+	return 'medium';
+}
+
 export interface Finding {
 	id: string;
 	unitId: string;
@@ -191,6 +246,14 @@ export interface Finding {
 	evidenceItemIds: string[];
 	/** Why a Not verified finding could not be verified (#162). */
 	limitationIds: string[];
+	/** F-01, F-02, … (#163). */
+	refCode: string | null;
+	/** The fact found (#163). */
+	statement: string | null;
+	/** Advice, kept apart from the fact (#163). */
+	recommendation: string | null;
+	/** How soon to act (#163); null until set. */
+	priority: Priority | null;
 	confidence: string | null;
 	status: 'proposed' | 'draft' | 'approved';
 	approvedBy: string | null;
@@ -215,6 +278,10 @@ function toFinding(app: AppDatabase, r: Row, scale: FindingValue[]): Finding {
 		rationale: (r.rationale as string | null) ?? null,
 		evidenceItemIds: idList(r.evidence_item_ids),
 		limitationIds: idList(r.limitation_ids),
+		refCode: (r.ref_code as string | null) ?? null,
+		statement: (r.statement as string | null) ?? null,
+		recommendation: (r.recommendation as string | null) ?? null,
+		priority: (r.priority as Priority | null) ?? null,
 		confidence: (r.confidence as string | null) ?? null,
 		status: r.status as Finding['status'],
 		approvedBy,
@@ -271,6 +338,7 @@ function cardBuilder(app: AppDatabase, engagementId: string): (u: AssessmentUnit
 					sufficiency: l.sufficiency,
 					status: l.status,
 					artifactTitle: l.artifactTitle,
+					artifactCode: l.artifactCode,
 					locator: l.locator,
 					excerpt: l.excerpt
 				}))
@@ -343,6 +411,9 @@ export interface FindingInput {
 	evidenceItemIds?: string[];
 	/** Limitation ids (#162), for a Not verified finding. */
 	limitationIds?: string[];
+	statement?: string | null;
+	recommendation?: string | null;
+	priority?: string | null;
 	confidence?: string | null;
 }
 
@@ -352,6 +423,9 @@ const toRow = (input: FindingInput): Row => {
 	if (input.rationale !== undefined) out.rationale = input.rationale;
 	if (input.evidenceItemIds !== undefined) out.evidence_item_ids = JSON.stringify(input.evidenceItemIds);
 	if (input.limitationIds !== undefined) out.limitation_ids = JSON.stringify(input.limitationIds);
+	if (input.statement !== undefined) out.statement = input.statement;
+	if (input.recommendation !== undefined) out.recommendation = input.recommendation;
+	if (input.priority !== undefined) out.priority = input.priority;
 	if (input.confidence !== undefined) out.confidence = input.confidence;
 	return out;
 };
@@ -526,6 +600,9 @@ function differsFrom(f: Finding, input: FindingInput): boolean {
 	if (input.findingValueId !== undefined && (input.findingValueId || null) !== (f.value?.id ?? null))
 		return true;
 	if (input.rationale !== undefined && !sameText(input.rationale, f.rationale)) return true;
+	if (input.statement !== undefined && !sameText(input.statement, f.statement)) return true;
+	if (input.recommendation !== undefined && !sameText(input.recommendation, f.recommendation)) return true;
+	if (input.priority !== undefined && (input.priority || null) !== f.priority) return true;
 	if (input.evidenceItemIds !== undefined) {
 		const a = [...new Set(input.evidenceItemIds)].sort().join(',');
 		const b = [...new Set(f.evidenceItemIds)].sort().join(',');

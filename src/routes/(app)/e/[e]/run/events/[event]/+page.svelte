@@ -771,7 +771,8 @@
 				<li class="au-item" data-testid="artifact-{a.filename ?? a.title}">
 					<div class="au-row au-between au-wrap">
 						<a class="au-titlelink" href="?item=artifact:{a.id}" data-sveltekit-reset="false"
-							><strong>{a.title}</strong></a
+							>{#if a.registerCode}<span class="au-ref">{a.registerCode}</span>
+							{/if}<strong>{a.title}</strong></a
 						>
 						<span class="au-muted"
 							>{a.state === 'mentioned' ? 'Mentioned, not received' : (a.kind ?? 'File')}</span

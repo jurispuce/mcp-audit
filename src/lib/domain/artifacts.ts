@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { artifactPrefix, nextRegisterCode } from './register-codes';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { AppDatabase } from '#lib/db/client.ts';
@@ -145,7 +146,8 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 		'supersedes_id',
 		'proposed_kind',
 		'recognition',
-		'description'
+		'description',
+		'register_code'
 	],
 	detailColumns: [
 		'title',
@@ -165,6 +167,7 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 		kind: 'Kind',
 		proposed_kind: 'Recognised kind',
 		description: 'What the image shows',
+		register_code: 'Evidence ID',
 		version_label: 'Version',
 		approval_date: 'Approved on',
 		state: 'State',
@@ -193,6 +196,11 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 		return value == null ? '' : String(value);
 	},
 	engagementOf: (app, row) => engagementGuard(app, row.engagement_id),
+	// The evidence register ID (#163): DOC-nn or SYS-nn, given once.
+	assign: (app, row): Row => {
+		const prefix = artifactPrefix(row);
+		return prefix ? { register_code: nextRegisterCode(app, String(row.engagement_id), prefix) } : {};
+	},
 	// The item sheet shows the image and what it shows (#160).
 	extra: (_app, row) => artifactExtra(toArtifact(row), String(row.engagement_id)),
 	parse(input, existing) {
@@ -427,6 +435,8 @@ export interface Artifact {
 	recognition: Recognition | null;
 	/** What an image shows, with a header naming who described it (#119). */
 	description: string | null;
+	/** DOC-nn or SYS-nn (#163): how reports cite it. */
+	registerCode: string | null;
 	version: number;
 	createdAt: Date;
 }
@@ -458,6 +468,7 @@ function toArtifact(r: Row): Artifact {
 		proposedKind: (r.proposed_kind as string | null) ?? null,
 		recognition: parseRecognition(r.recognition),
 		description: (r.description as string | null) ?? null,
+		registerCode: (r.register_code as string | null) ?? null,
 		version: Number(r.current_version),
 		createdAt: new Date(Number(r.created_at))
 	};

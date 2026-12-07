@@ -44,6 +44,9 @@ export const findingActions = {
 		const values = {
 			finding_value_id: String(data.get('finding_value_id') ?? ''),
 			rationale: String(data.get('rationale') ?? ''),
+			statement: String(data.get('statement') ?? ''),
+			recommendation: String(data.get('recommendation') ?? ''),
+			priority: String(data.get('priority') ?? ''),
 			confidence: String(data.get('confidence') ?? ''),
 			evidence: data.getAll('evidence').map(String).join(','),
 			limitations: data.getAll('limitation').map(String).join(','),
@@ -59,6 +62,9 @@ export const findingActions = {
 				{
 					findingValueId: values.finding_value_id || null,
 					rationale: values.rationale || null,
+					...(data.has('statement') ? { statement: values.statement || null } : {}),
+					...(data.has('recommendation') ? { recommendation: values.recommendation || null } : {}),
+					...(data.has('priority') ? { priority: values.priority || null } : {}),
 					confidence: values.confidence || null,
 					evidenceItemIds: data.getAll('evidence').map(String),
 					limitationIds: data.getAll('limitation').map(String)
@@ -77,6 +83,9 @@ export const findingActions = {
 		const values = {
 			finding_value_id: String(data.get('finding_value_id') ?? ''),
 			rationale: String(data.get('rationale') ?? ''),
+			statement: String(data.get('statement') ?? ''),
+			recommendation: String(data.get('recommendation') ?? ''),
+			priority: String(data.get('priority') ?? ''),
 			evidence: data.getAll('evidence').map(String).join(','),
 			unit,
 			action: 'approve'
@@ -90,6 +99,9 @@ export const findingActions = {
 				{
 					findingValueId: values.finding_value_id || null,
 					rationale: values.rationale || null,
+					...(data.has('statement') ? { statement: values.statement || null } : {}),
+					...(data.has('recommendation') ? { recommendation: values.recommendation || null } : {}),
+					...(data.has('priority') ? { priority: values.priority || null } : {}),
 					evidenceItemIds: data.getAll('evidence').map(String),
 					limitationIds: data.getAll('limitation').map(String)
 				},

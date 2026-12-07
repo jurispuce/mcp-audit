@@ -1,4 +1,5 @@
 import type { AppDatabase } from '#lib/db/client.ts';
+import { eventPrefix, nextRegisterCode } from './register-codes';
 import {
 	engagementDefinition,
 	engagementGuard,
@@ -113,7 +114,8 @@ export const eventDefinition: EntityDefinition = registerEntity({
 		'requirement_ids',
 		'status',
 		'proposed',
-		'location'
+		'location',
+		'register_code'
 	],
 	detailColumns: [
 		'title',
@@ -137,7 +139,8 @@ export const eventDefinition: EntityDefinition = registerEntity({
 		requirement_ids: 'Requirements',
 		status: 'Status',
 		proposed: 'Review',
-		location: 'Location'
+		location: 'Location',
+		register_code: 'Evidence ID'
 	},
 	formatValue(column, value) {
 		if (column === 'format') return FORMAT_LABELS[value as EventFormat] ?? String(value ?? '');
@@ -146,6 +149,11 @@ export const eventDefinition: EntityDefinition = registerEntity({
 		if (column === 'participant_ids' || column === 'requirement_ids') return `${idList(value).length}`;
 		if (column === 'deleted') return Number(value) === 1 ? 'Yes' : 'No';
 		return value == null ? '' : String(value);
+	},
+	// The evidence register ID of what the event itself shows (#163): ITV-nn, OBV-nn or SYS-nn.
+	assign: (app, row): Row => {
+		const prefix = eventPrefix(row.format);
+		return prefix ? { register_code: nextRegisterCode(app, String(row.engagement_id), prefix) } : {};
 	},
 	engagementOf: (app, row) => engagementGuard(app, row.engagement_id),
 	/** A drafted event is a judgement: AI writes leave it proposed for a person to accept. */
@@ -396,6 +404,8 @@ export interface PlanEvent {
 	status: 'planned' | 'held';
 	proposed: boolean;
 	location: string | null;
+	/** ITV-nn, OBV-nn or SYS-nn (#163): how reports cite what the event showed. */
+	registerCode: string | null;
 	evidence: { total: number; received: number; open: number };
 	version: number;
 }
@@ -455,6 +465,7 @@ export function listEvents(app: AppDatabase, engagementId: string): PlanEvent[] 
 				status: r.status === 'held' ? 'held' : 'planned',
 				proposed: Number(r.proposed) === 1,
 				location: (r.location as string | null) ?? null,
+				registerCode: (r.register_code as string | null) ?? null,
 				evidence: { total: c?.total ?? 0, received: c?.received ?? 0, open: c?.open ?? 0 },
 				version: Number(r.current_version)
 			} satisfies PlanEvent;

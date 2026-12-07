@@ -253,6 +253,8 @@
 			<li>
 				<ItemCard
 					ref={[
+						// The evidence register ID reports cite (#163).
+						d.registerCode,
 						// A recognised kind shows as its own badge below, with Confirm and Reject.
 						d.kind
 							? kindLabel.get(d.kind)
