@@ -648,3 +648,35 @@ describe('AI cost of a run (#157)', () => {
 		expect(new Set(rows.map((r) => r.request_id)).size).toBe(rows.length);
 	});
 });
+
+describe('Read the answers with AI (#166)', () => {
+	it('reads a filled-in action plan into proposed answers', async () => {
+		const c = unitCards(app, e.id).find((x) => x.refCode === 'Art. 21(2)(i)')!;
+		const item = c.evidence[0]!;
+		const { updateEvidence } = await import('#lib/domain/planning.ts');
+		updateEvidence(
+			app,
+			human,
+			e.id,
+			item.id,
+			listEvidence(app, e.id).find((x) => x.id === item.id)!.version,
+			{
+				status: 'received'
+			}
+		);
+		const minor = findingScaleOf(app, e.id).find((v) => v.code === 'minor')!;
+		const { approveFinding } = await import('#lib/domain/findings.ts');
+		const f = saveDraft(app, human, e.id, c.unitId, { findingValueId: minor.id, evidenceItemIds: [item.id] });
+		approveFinding(app, human, e.id, f.id);
+		const [up] = await uploadArtifacts(app, human, path.join(dir, 'files'), e.id, [
+			{ name: 'plan.txt', type: 'text/plain', bytes: new TextEncoder().encode('F-01 accepted; disabled.') }
+		]);
+		await expect(run('read_responses', {})).rejects.toThrow(/Choose the filled-in action plan/);
+		const job = await run('read_responses', { artifact_id: up!.artifact!.id });
+		expect(job.status).toBe('succeeded');
+		const { listResponses } = await import('#lib/domain/responses.ts');
+		expect(listResponses(app, e.id)).toEqual([
+			expect.objectContaining({ proposed: true, owner: 'Head of IT', sourceArtifactId: up!.artifact!.id })
+		]);
+	});
+});

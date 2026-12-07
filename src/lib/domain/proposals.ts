@@ -16,6 +16,7 @@ import {
 } from './internal';
 import { isShowableImage, KIND_LABELS, listArtifacts, type Artifact } from './artifacts';
 import { acceptLimitation, listLimitations, rejectLimitation } from './limitations';
+import { acceptResponse, listResponses, rejectResponse } from './responses';
 import { acceptPerson, listPeople, rejectPerson } from './people';
 import { confirmKind, rejectKind } from './recognition';
 import {
@@ -53,7 +54,8 @@ const ENTITY: Record<ProposalType, string> = {
 	evidence_change: 'evidence_item',
 	link: 'evidence_link',
 	finding: 'finding',
-	limitation: 'limitation'
+	limitation: 'limitation',
+	response: 'cap_response'
 };
 
 export interface ProposalItem {
@@ -191,6 +193,18 @@ export function listProposals(app: AppDatabase, engagementId: string, type?: Pro
 				path: '/findings/limitations',
 				version: l.version
 			});
+	if (want('response')) {
+		const codes = new Map(listFindings(app, e.id).map((f) => [f.id, f.refCode ?? '']));
+		for (const r of listResponses(app, e.id).filter((r) => r.proposed))
+			out.push({
+				type: 'response',
+				id: r.id,
+				title: `${codes.get(r.findingId) ?? ''}: ${r.decision === 'disputed' ? 'disputed' : 'accepted'} by the auditee`,
+				detail: [r.correction, r.action, r.owner, r.dueDate].filter(Boolean).join(' · ') || r.disputeReason,
+				path: '/findings/responses',
+				version: r.version
+			});
+	}
 	if (want('internal'))
 		for (const r of internal().filter(
 			(r) => r.status === 'proposed' && !r.carriedOver && r.recheck !== 'needs_review'
@@ -352,6 +366,7 @@ const WAITING: Record<ProposalType, string> = {
 	        WHERE e.id = ? AND p.id = ? AND p.deleted = 0 AND p.status = 'proposed'`,
 	risk: `SELECT 1 FROM risk WHERE engagement_id = ? AND id = ? AND deleted = 0 AND proposed = 1`,
 	limitation: `SELECT 1 FROM limitation WHERE engagement_id = ? AND id = ? AND deleted = 0 AND proposed = 1`,
+	response: `SELECT 1 FROM cap_response WHERE engagement_id = ? AND id = ? AND deleted = 0 AND proposed = 1`,
 	internal: `SELECT 1 FROM requirement r JOIN source s ON s.id = r.source_id
 	            WHERE s.engagement_id = ? AND r.id = ? AND r.deleted = 0 AND s.deleted = 0
 	              AND r.origin = 'internal' AND r.status = 'proposed' AND coalesce(r.recheck, '') <> 'needs_review'`,
@@ -395,6 +410,9 @@ export function acceptProposalItem(
 			break;
 		case 'limitation':
 			acceptLimitation(app, actor, engagementId, id);
+			break;
+		case 'response':
+			acceptResponse(app, actor, engagementId, id);
 			break;
 		case 'internal':
 			acceptInternal(app, actor, engagementId, id);
@@ -443,6 +461,9 @@ export function rejectProposalItem(
 			break;
 		case 'limitation':
 			rejectLimitation(app, actor, engagementId, id);
+			break;
+		case 'response':
+			rejectResponse(app, actor, engagementId, id);
 			break;
 		case 'internal':
 			rejectInternal(app, actor, engagementId, id);

@@ -454,6 +454,59 @@ export const risk = sqliteTable(
 );
 
 /**
+ * The auditee's answer to one non-conformity (#166), from the corrective action plan they filled in or
+ * recorded by the auditor. One per finding; AI writes (read from an uploaded plan) stay proposed.
+ */
+export const capResponse = sqliteTable(
+	'cap_response',
+	{
+		...entityColumns(),
+		engagementId: text('engagement_id')
+			.notNull()
+			.references(() => engagement.id),
+		findingId: text('finding_id')
+			.notNull()
+			.references(() => finding.id),
+		decision: text('decision', { enum: ['accepted', 'disputed'] }).notNull(),
+		disputeReason: text('dispute_reason'),
+		correction: text('correction'),
+		rootCause: text('root_cause'),
+		action: text('action'),
+		owner: text('owner'),
+		dueDate: text('due_date'),
+		receivedOn: text('received_on'),
+		/** The filled-in plan it came from, when there is one. */
+		sourceArtifactId: text('source_artifact_id'),
+		/** For a disputed finding: whether the grade stands (upheld) or was changed, and why. */
+		disputeOutcome: text('dispute_outcome', { enum: ['upheld', 'changed'] }),
+		disputeNote: text('dispute_note'),
+		proposed: integer('proposed').notNull().default(0)
+	},
+	(t) => [index('cap_response_engagement').on(t.engagementId), index('cap_response_finding').on(t.findingId)]
+);
+
+/**
+ * A version of the findings report as issued (#166): 1.0 with the action plan to fill in, 1.1 after the
+ * auditee's answers, and so on. Each keeps its document and what changed; issuing is a person's act.
+ */
+export const reportVersion = sqliteTable(
+	'report_version',
+	{
+		...entityColumns(),
+		engagementId: text('engagement_id')
+			.notNull()
+			.references(() => engagement.id),
+		label: text('label').notNull(),
+		change: text('change').notNull(),
+		artifactId: text('artifact_id'),
+		issuedOn: text('issued_on').notNull(),
+		/** Why it was issued although a check before sending failed; a lead auditor's call. */
+		overrideReason: text('override_reason')
+	},
+	(t) => [uniqueIndex('report_version_label').on(t.engagementId, t.label)]
+);
+
+/**
  * A limitation of the audit (#162): what could not be verified, and why. Numbered L-1, L-2, … per
  * engagement, never reused. Every Not verified finding names at least one. AI writes stay proposed.
  */
