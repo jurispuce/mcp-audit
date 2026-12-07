@@ -82,6 +82,12 @@
 					href={href('/ai-cost')}
 					data-testid="rail-ai-cost">This audit: {money(page.data.aiCost)} of AI</a
 				>{/if}
+			{#if page.data.aiBudget}<a
+					class="au-rail__cost"
+					class:au-rail__cost--warn={page.data.aiBudget.warn}
+					href="/settings/ai#budget"
+					data-testid="rail-ai-budget">{page.data.aiBudget.text}</a
+				>{/if}
 			<span class="au-muted">Signed in as {user.name}</span>
 			{#if page.data.versionLine}<span class="au-rail__version" data-testid="rail-version"
 					>mcp-audit {page.data.versionLine}</span

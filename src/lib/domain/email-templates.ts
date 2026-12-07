@@ -208,6 +208,28 @@ export function signInCodeEmail(
 	]);
 }
 
+/** An admin asks whoever runs the instance for more AI budget (#158). */
+export function aiBudgetRequestEmail(
+	instance: Instance,
+	input: {
+		askedBy: string;
+		askedByEmail: string;
+		used: string;
+		amount: string | null;
+		note: string | null;
+	}
+): EmailContent {
+	return compose(instance, tagged(instance, 'More AI budget asked for'), 'More AI budget asked for', [
+		`${input.askedBy} (${input.askedByEmail}), an admin of ${instance.name}, asks for more AI budget.`,
+		`Used now: ${input.used}.`,
+		input.amount ? `Asked for: ${input.amount} more.` : 'No amount was given.',
+		...(input.note ? [`Their note: ${input.note}`] : []),
+		{
+			small: `Raise the budget of this instance's gateway key on the tenant host with bin/tenant ai, then reply to ${input.askedByEmail}.`
+		}
+	]);
+}
+
 export type SecurityEvent = 'passkey_added' | 'passkey_removed' | 'code_sign_in' | 'shut_out_by_admin';
 
 const SECURITY: Record<

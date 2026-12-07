@@ -122,7 +122,8 @@ export default defineConfig({
 		...(external
 			? []
 			: [
-					server('main', 4173, MAIL_ENV),
+					// Request more AI budget (#158) is sent to this operator.
+					server('main', 4173, { ...MAIL_ENV, OPERATOR_CONTACT: 'operator@example.test' }),
 					server('first-start', 4174),
 					server('passkey-mode', 4175, {
 						...MAIL_ENV,

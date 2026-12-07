@@ -100,6 +100,48 @@
 	{/if}
 </section>
 
+<section class="au-section" id="budget" aria-labelledby="budget-request-title">
+	<h2 class="au-section__title" id="budget-request-title">Request more AI budget</h2>
+	<p class="au-muted">
+		Asks whoever runs this instance to raise its AI budget, by email, with the figures above. They raise it
+		at the gateway.
+	</p>
+	{#if resultAction === 'requestBudget'}<FormMessage form={result} />{/if}
+	{#if data.budgetRequest.blocked}
+		<p data-testid="budget-request-blocked">{data.budgetRequest.blocked}</p>
+	{:else}
+		<form method="POST" action="?/requestBudget" class="au-form" use:enhance>
+			<Field
+				label="Amount (US dollars, optional)"
+				name="amount"
+				value={resultAction === 'requestBudget' ? (result.values?.amount ?? '') : ''}
+				error={resultAction === 'requestBudget' ? result.fields?.amount : undefined}
+				inputmode="decimal"
+			/>
+			<div class="au-field au-wide">
+				<label for="budget-note">Note (optional)</label>
+				<textarea id="budget-note" name="note" rows="2"
+					>{resultAction === 'requestBudget' ? (result.values?.note ?? '') : ''}</textarea
+				>
+			</div>
+			<div class="au-wide">
+				<button class="au-btn au-btn--primary" type="submit">Request more AI budget</button>
+			</div>
+		</form>
+	{/if}
+	{#if data.budgetRequest.requests.length}
+		<ul class="au-list" aria-label="Budget requests" data-testid="budget-requests">
+			{#each data.budgetRequest.requests as r (r.at)}
+				<li class="au-muted">
+					{formatWhen(r.at)} · {r.userName} asked for {r.amount !== null ? money(r.amount) : 'more'}{r.note
+						? `: ${r.note}`
+						: ''} (used then: {r.used}; sent to {r.sentTo})
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</section>
+
 <section class="au-section" aria-labelledby="cost-title">
 	<h2 class="au-section__title" id="cost-title">What the AI cost</h2>
 	<p class="au-muted">

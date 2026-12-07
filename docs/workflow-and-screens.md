@@ -136,6 +136,7 @@ Any record opens as an item sheet (right panel on desktop, full screen on a phon
 
 ### AI cost (#157)
 - `/e/<id>/ai-cost`, from "This audit: $x of AI" at the foot of the side rail, for everyone who can open the engagement: the total, by model and by action, and every run with date, person, model, calls, tokens and cost. Costs are as the AI gateway priced each call (LiteLLM's response cost), recorded from v1.2.6; earlier runs show as not recorded until filled in from the gateway's logs (#159). Settings, AI shows admins the same per engagement and per model.
+- Admins see the AI budget left at the foot of the side rail (#158), from the gateway, a minute old at most; it turns to a warning under a fifth left, when used up and when switched off. **Request more AI budget** on Settings, AI emails the operator contact of the tenant profile (or OPERATOR_CONTACT) with who asks, the figures, an optional amount and note; requests are listed, one a day at most.
 
 ### Findings
 - Tabs: All, To approve, Conclusions.
