@@ -29,7 +29,7 @@ About 48 tools, grouped by what they work on. Write tools accept several items p
 
 ## Skills
 
-Each of the seven skills in `skills/<name>/` comes in two sets (#80):
+Each of the nine skills in `skills/<name>/` comes in two sets (#80):
 
 - `SKILL.md`: for the auditor's own Claude with the mcp-audit connector. Conversational: it asks before drafting, confirms with the auditor and may research online. Shipped as an Agent Skill with `references/audit-rules.md` (the rules every skill follows) and, where it has one, a report template in `assets/` (the same template the app's render functions fill). Downloadable on Settings, Skills, and offered as an MCP prompt of the same name.
 - `APP.md`: for the in-app AI buttons. One run with the inputs from the screen; it never asks, and names only the tools its actions are given (`ACTION_TOOLS`).
@@ -43,7 +43,9 @@ Admins edit either set on Settings, Skills. An edit is stored in `skill_override
 | audit-document-analysis | 1.2, 2.1, 2.2 | get_artifact_text, recognise_documents, upsert_internal_requirements, set_criteria |
 | audit-plan-builder | 3.1 to 3.4 | list_events, upsert_events, upsert_evidence_items, get_coverage, render_audit_plan |
 | audit-event-debrief | 4.1 to 4.3 | get_event_status, upsert_notes, link_evidence, propose_evidence_rewrite, render_post_event_report |
-| audit-assurance-review | 5.1 to 5.3 | list_assessment_units, get_assessment_unit, propose_finding, render_findings_report |
+| audit-assurance-review | 5.1 to 5.3 | list_assessment_units, get_assessment_unit, propose_finding (statement, recommendation, priority, limitations), upsert_limitations, render_findings_report |
+| audit-report-writer | 5.3 | get_engagement_overview, set_report_basis, render_findings_report (with the six checks), upsert_limitations (#167) |
+| audit-response-review | after the report | list_cap_responses, upsert_cap_responses, add_comment (#167) |
 | audit-library-curator | after | set_guidance, set_criteria, link_requirements |
 
 Requirements can be named by id, by `"<source code>:<reference>"`, or within an engagement by the bare reference (`"A.8.23"`), with or without its title, when it names exactly one requirement of the selection; otherwise the error lists the choices (#118). Note mentions are found the same way, and an INT code, a document title, a role name or a planned evidence text works for those.
@@ -65,7 +67,10 @@ Five engagement buttons and two library buttons, each running the matching skill
 | Process event materials | Event screen | audit-event-debrief | Proposed evidence links, statuses, draft report |
 | Process uploaded files | Event screen | audit-event-debrief | Images described, kinds, internal requirements from new rule documents with follow-up evidence, links |
 | Clarify with AI | Event screen, per planned evidence | audit-event-debrief | A proposed rewrite of the item, or not needed with a note, with an explanation |
-| Propose finding(s) | Findings | audit-assurance-review | Proposed findings with rationale |
+| Propose finding(s) | Findings | audit-assurance-review | Proposed findings with statement, rationale, recommendation and priority |
+| Draft the verdict and conclusion | Findings, Conclusions | audit-report-writer | The verdict and the conclusion as proposals on Home, For the report, and the checks that fail |
+| Read the answers with AI | Findings, Action plan | audit-response-review | The auditee's answers from a filled-in plan, as proposals |
+| Review the answers with AI | Findings, Action plan | audit-response-review | A comment on each answer: correction, root cause, action, owner and date, a dispute |
 | Find roles | Library, Import | audit-library-curator | A proposed source with whom the document applies to, for the auditor to choose from (#108) |
 | Extract requirements | Library, Import | audit-library-curator | The auditable requirements for the roles chosen, self-contained, with the original passage as source text, reviewed on Library, Review |
 | Propose mapping | Library, Mapping | audit-library-curator | Proposed links to the chosen source, reviewed on Library, Mapping |

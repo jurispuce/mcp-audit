@@ -43,6 +43,8 @@ describe('the two skill sets (#80)', () => {
 			'audit-event-debrief',
 			'audit-library-curator',
 			'audit-plan-builder',
+			'audit-report-writer',
+			'audit-response-review',
 			'audit-role-discovery'
 		]);
 		for (const skill of skillNames()) {

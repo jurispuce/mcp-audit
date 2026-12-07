@@ -618,6 +618,7 @@ export function registerRunTools(
 							statement: f.statement ?? f.rationale,
 							answer: r
 								? {
+										id: r.id,
 										decision: r.decision,
 										dispute_reason: r.disputeReason,
 										correction: r.correction,

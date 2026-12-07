@@ -503,6 +503,9 @@ export interface ReportBasis {
 	verdict: string | null;
 	/** Part 8 (#165): the conformity opinion, and what happens next. */
 	conclusion: string | null;
+	/** What AI drafted for the verdict and the conclusion (#167), until the lead auditor accepts it. */
+	proposedVerdict?: string | null;
+	proposedConclusion?: string | null;
 }
 
 export const REPORT_BASIS_FIELDS = [
@@ -549,6 +552,10 @@ export function validateReportBasis(value: unknown): ReportBasis {
 		throw new ValidationError('The report basis is a set of named texts.');
 	const v = value as Record<string, unknown>;
 	const out = emptyReportBasis();
+	for (const k of ['proposedVerdict', 'proposedConclusion'] as const) {
+		const t = v[k] == null ? '' : String(v[k]).trim();
+		if (t) out[k] = t.slice(0, 4000);
+	}
 	for (const k of REPORT_BASIS_FIELDS) {
 		const t = v[k] == null ? '' : String(v[k]).trim();
 		if (t.length > 4000)
@@ -828,8 +835,31 @@ export function setReportBasis(
 ): Engagement {
 	const e = getEngagement(app, engagementId);
 	const next = { ...e.reportBasis };
-	for (const k of REPORT_BASIS_FIELDS) if (k in input) next[k] = input[k] ?? null;
+	for (const k of REPORT_BASIS_FIELDS) {
+		if (!(k in input)) continue;
+		// The verdict and the conclusion are the lead auditor's words (#167): AI's are proposals.
+		if (!isHuman(actor) && k === 'verdict') next.proposedVerdict = input[k] ?? null;
+		else if (!isHuman(actor) && k === 'conclusion') next.proposedConclusion = input[k] ?? null;
+		else next[k] = input[k] ?? null;
+	}
 	return updateEngagement(app, actor, e.id, baseVersion ?? e.version, { report_basis: next });
+}
+
+/** Accept or reject what AI drafted for the verdict or the conclusion (#167). People only. */
+export function reviewReportProposal(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	which: 'verdict' | 'conclusion',
+	verdict: 'accept' | 'reject'
+): Engagement {
+	requireHuman(actor, 'Reviewing the drafted report text');
+	const e = getEngagement(app, engagementId);
+	const key = which === 'verdict' ? 'proposedVerdict' : 'proposedConclusion';
+	const text = e.reportBasis[key];
+	if (!text) throw new ValidationError('Nothing drafted to review.');
+	const next = { ...e.reportBasis, [key]: null, ...(verdict === 'accept' ? { [which]: text } : {}) };
+	return updateEngagement(app, actor, e.id, e.version, { report_basis: next });
 }
 
 // ---- The finding scale per engagement and the default for new ones (#164)
