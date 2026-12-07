@@ -8,6 +8,7 @@ import {
 	approveFindings,
 	rejectProposal,
 	reopenFinding,
+	saveAndApprove,
 	saveDraft,
 	unitCards
 } from '#lib/domain/findings.ts';
@@ -53,6 +54,35 @@ export const findingActions = {
 				data.get('base_version') ? Number(data.get('base_version')) : undefined
 			);
 			return { success: 'Draft saved.', unit };
+		} catch (e) {
+			return formFailure(e, values);
+		}
+	},
+	// Accept and approve, and Approve (#155): what the card shows is approved, its changes saved first.
+	saveAndApprove: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		const unit = String(data.get('unit'));
+		const values = {
+			finding_value_id: String(data.get('finding_value_id') ?? ''),
+			rationale: String(data.get('rationale') ?? ''),
+			evidence: data.getAll('evidence').map(String).join(','),
+			unit,
+			action: 'approve'
+		};
+		try {
+			saveAndApprove(
+				appDatabase(),
+				uiActor(locals),
+				String(params.e),
+				unit,
+				{
+					findingValueId: values.finding_value_id || null,
+					rationale: values.rationale || null,
+					evidenceItemIds: data.getAll('evidence').map(String)
+				},
+				data.get('base_version') ? Number(data.get('base_version')) : undefined
+			);
+			return { success: 'Approved. The finding is now a conclusion.' };
 		} catch (e) {
 			return formFailure(e, values);
 		}
@@ -103,7 +133,9 @@ export const findingActions = {
 	approveSelected: async ({ request, locals, params }: RequestEvent) => {
 		const ids = (await request.formData()).getAll('ids').map(String);
 		try {
-			const r = approveFindings(appDatabase(), uiActor(locals), String(params.e), ids);
+			const r = approveFindings(appDatabase(), uiActor(locals), String(params.e), ids, {
+				acceptProposals: true
+			});
 			return { success: bulkMessage(r, 'accept', ['approved', '']) };
 		} catch (e) {
 			return formFailure(e);
