@@ -75,6 +75,12 @@ export const AI_ACTIONS = {
 		skill: 'audit-assurance-review',
 		scope: 'engagement'
 	},
+	// The auditee's filled-in corrective action plan, read into answers to accept (#166).
+	read_responses: {
+		label: 'Read the answers with AI',
+		skill: 'audit-assurance-review',
+		scope: 'engagement'
+	},
 	library_roles: {
 		label: 'Find whom a library document applies to',
 		skill: 'audit-library-curator',

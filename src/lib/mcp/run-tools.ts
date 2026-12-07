@@ -1,4 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { answerable, listResponses, recordResponse, resolveFinding } from '#lib/domain/responses.ts';
 import { addLimitation, resolveLimitation, updateLimitation } from '#lib/domain/limitations.ts';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
@@ -589,6 +590,94 @@ export function registerRunTools(
 				return {
 					limitations: out.map((l) => ({ id: l.id, ref: l.refCode, text: l.text, proposed: l.proposed }))
 				};
+			})
+	);
+
+	server.registerTool(
+		'list_cap_responses',
+		{
+			title: 'List the corrective action plan',
+			description:
+				'The approved non-conformities the auditee answers in the corrective action plan (#166), by F code, with the requirement, the statement, and the answer recorded so far: accepted or disputed, correction, root cause, corrective action, owner, due date, and for a disputed one whether the grade was upheld or changed.',
+			inputSchema: { engagement_id: engagementId },
+			annotations: { readOnlyHint: true }
+		},
+		({ engagement_id }) =>
+			run(() => {
+				const e = engagement(engagement_id);
+				const cards = new Map(unitCards(app, e.id).map((c) => [c.unitId, c]));
+				const answers = new Map(listResponses(app, e.id).map((r) => [r.findingId, r]));
+				return {
+					nonconformities: answerable(app, e.id).map((f) => {
+						const c = cards.get(f.unitId);
+						const r = answers.get(f.id);
+						return {
+							finding: f.refCode,
+							grade: f.value?.label,
+							requirement: c ? `${c.sourceCode}:${c.refCode} ${c.title}` : null,
+							statement: f.statement ?? f.rationale,
+							answer: r
+								? {
+										decision: r.decision,
+										dispute_reason: r.disputeReason,
+										correction: r.correction,
+										root_cause: r.rootCause,
+										action: r.action,
+										owner: r.owner,
+										due_date: r.dueDate,
+										dispute_outcome: r.disputeOutcome,
+										...(r.proposed ? { proposed: true } : {})
+									}
+								: null
+						};
+					})
+				};
+			})
+	);
+
+	server.registerTool(
+		'upsert_cap_responses',
+		{
+			title: "Record the auditee's answers",
+			description:
+				"The auditee's answers to non-conformities, as their corrective action plan says them (#166), by F code: accepted or disputed (with the reason), correction, root cause, corrective action, owner and due date (YYYY-MM-DD). Write them as the auditee did, without improving them. Written by AI they are proposed until the auditor accepts them. Whether a disputed grade stands is the auditor's decision, in the app.",
+			inputSchema: {
+				engagement_id: engagementId,
+				answers: z
+					.array(
+						z.object({
+							finding: z.string().min(1),
+							decision: z.enum(['accepted', 'disputed']),
+							dispute_reason: z.string().max(4000).optional(),
+							correction: z.string().max(4000).optional(),
+							root_cause: z.string().max(4000).optional(),
+							action: z.string().max(4000).optional(),
+							owner: z.string().max(4000).optional(),
+							due_date: z.string().optional(),
+							received_on: z.string().optional(),
+							source_artifact_id: z.string().optional()
+						})
+					)
+					.min(1)
+					.max(100)
+			}
+		},
+		({ engagement_id, answers }) =>
+			run(() => {
+				const e = engagement(engagement_id);
+				const open = new Set(answerable(app, e.id).map((f) => f.id));
+				const out = app.sqlite.transaction(() =>
+					answers.map(({ finding, ...a }) => {
+						const f = resolveFinding(app, e.id, finding);
+						if (!open.has(f.id))
+							throw new ValidationError(
+								`${finding} is not an approved non-conformity; only those are answered.`
+							);
+						const r = recordResponse(app, actor, e.id, f.id, a);
+						return { finding: f.refCode, decision: r.decision, proposed: r.proposed };
+					})
+				)();
+				return { answers: out };
 			})
 	);
 

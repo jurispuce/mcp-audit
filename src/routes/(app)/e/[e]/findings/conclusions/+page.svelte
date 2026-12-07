@@ -5,7 +5,13 @@
 	import FindingList from '#lib/components/findings/FindingList.svelte';
 
 	let { data, form } = $props();
-	type Result = { message?: string; success?: string; exported?: { id: string; filename: string } };
+	type Result = {
+		message?: string;
+		success?: string;
+		exported?: { id: string; filename: string };
+		fields?: Record<string, string>;
+		values?: Record<string, string>;
+	};
 	const result = $derived((form ?? null) as Result | null);
 	const base = $derived(`/e/${data.engagement.id}`);
 	const r = $derived(data.report);
@@ -79,6 +85,67 @@
 	{#if !r.translated}<div class="au-alert au-alert--warn">
 			The template has no {r.language.toUpperCase()} version yet, so its headings are in English.
 		</div>{/if}
+	<section class="au-item" aria-labelledby="versions-title" data-testid="report-versions">
+		<h3 class="au-section__title" id="versions-title">Versions</h3>
+		{#if data.versions.length}
+			<ul class="au-list" aria-label="Issued versions">
+				{#each data.versions as v (v.id)}
+					<li class="au-row au-between au-wrap">
+						<span
+							><strong>v{v.label}</strong> · {v.issuedOn} · {v.issuedBy}: {v.change}{v.overrideReason
+								? ` (issued although a check failed: ${v.overrideReason})`
+								: ''}</span
+						>
+						{#if v.artifactId}<a
+								class="au-btn au-btn--small"
+								href="{base}/documents/{v.artifactId}/file"
+								download>Download</a
+							>{/if}
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="au-muted">
+				No version issued yet. Version 1.0 goes to the auditee with the action plan to fill in.
+			</p>
+		{/if}
+		<form
+			method="POST"
+			action="?/issue"
+			class="au-form"
+			use:enhance={() =>
+				async ({ update }) =>
+					update({ reset: false })}
+		>
+			<div class="au-field au-wide" data-invalid={result?.fields?.change ? '' : undefined}>
+				<label for="v-change">What changed in version {data.next}</label>
+				<textarea
+					id="v-change"
+					name="change"
+					rows="2"
+					defaultValue={result?.values?.change ??
+						(data.versions.length
+							? 'The auditee’s answers and the evidence they sent.'
+							: 'Draft for the auditee’s response.')}></textarea>
+			</div>
+			{#if data.checks.some((c) => !c.ok)}
+				<div class="au-field au-wide" data-invalid={result?.fields?.override_reason ? '' : undefined}>
+					<label for="v-override">Why issue it although a check fails (lead auditor)</label>
+					<textarea
+						id="v-override"
+						name="override_reason"
+						rows="2"
+						defaultValue={result?.values?.override_reason ?? ''}></textarea>
+				</div>
+			{/if}
+			<div class="au-row au-wrap au-wide">
+				<button class="au-btn au-btn--primary" type="submit" name="format" value="docx"
+					>Issue version {data.next} as DOCX</button
+				>
+				<button class="au-btn" type="submit" name="format" value="pdf">Issue as PDF</button>
+			</div>
+		</form>
+	</section>
 	<details class="au-item">
 		<summary>Preview</summary>
 		<article class="au-doc" data-testid="report-preview">

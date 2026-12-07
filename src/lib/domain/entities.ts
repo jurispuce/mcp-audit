@@ -14,6 +14,7 @@ import './planning';
 import './execution';
 import './findings';
 import './limitations';
+import './responses';
 import './library-documents';
 import './skills';
 import './soa';

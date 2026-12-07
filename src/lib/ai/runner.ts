@@ -152,6 +152,7 @@ export const ACTION_TOOLS: Record<AiAction, string[]> = {
 		'list_artifacts',
 		'get_artifact_text'
 	],
+	read_responses: ['list_cap_responses', 'list_artifacts', 'get_artifact_text', 'upsert_cap_responses'],
 	library_roles: [
 		'list_library_documents',
 		'get_library_document_text',
@@ -231,6 +232,8 @@ End with a summary per file: what it is, what you proposed (kind, how many inter
 			return ctx.unit_id
 				? `Propose a finding for assessment unit ${ctx.unit_id}, with rationale citing the evidence. Missing evidence means no reasonable assurance, never a non-conformity.`
 				: 'Propose a finding for each assessment unit that has none yet, with rationale citing the evidence. Missing evidence means no reasonable assurance, never a non-conformity.';
+		case 'read_responses':
+			return `Read the auditee's filled-in corrective action plan, document ${ctx.artifact_id}, with get_artifact_text, and the non-conformities they answer with list_cap_responses. For each non-conformity the document answers (matched by its F code), record the answer with upsert_cap_responses, passing source_artifact_id ${ctx.artifact_id}: accepted or disputed (with their reason), the correction, the root cause, the corrective action, the owner and the due date, each as the auditee wrote it, without improving it. Leave out what the document does not say. End with a short summary: which non-conformities were answered, which were not, and anything unclear (a missing owner or date, a root cause that only restates the finding).`;
 		case 'library_roles':
 			return `Find whom library document ${ctx.document_id} applies to. Read its subject matter, scope and definitions, and the headings of the provisions that set obligations; skim the rest. Then create or update the source${ctx.source_code ? ` with code "${ctx.source_code}"` : ''}${ctx.source_title ? ` titled "${ctx.source_title}"` : ''} with upsert_sources (pass document_id) and its roles: each kind of organisation or person the document sets auditable obligations for, labelled as the document names them, with a one-line description citing where it is defined. If it addresses only one kind, record that one role.${ctx.hint ? ` The auditor asks you to look in particular for: ${ctx.hint}. Add each of these the document sets auditable obligations for, and say in your summary which you did not find and why.` : ''} If the source already has roles (list_library_documents), keep them as they are and pass them with the ones you add: you can add roles, not remove or change them. Do not add requirements: the auditor chooses which roles to import.`;
 		case 'library_extract': {

@@ -20,7 +20,8 @@
 		{ key: 'evidence', label: 'Evidence' },
 		{ key: 'link', label: 'Evidence links' },
 		{ key: 'finding', label: 'Findings' },
-		{ key: 'limitation', label: 'Limitations' }
+		{ key: 'limitation', label: 'Limitations' },
+		{ key: 'response', label: 'Answers' }
 	] as const;
 	const TYPE_LABEL: Record<string, string> = {
 		kind: 'Document kind',
@@ -32,7 +33,8 @@
 		evidence: 'Planned evidence',
 		link: 'Evidence link',
 		finding: 'Finding',
-		limitation: 'Limitation'
+		limitation: 'Limitation',
+		response: "Auditee's answer"
 	};
 	const counts = $derived(
 		data.proposals.byType as Record<string, { count: number; sources: string[] } | undefined>

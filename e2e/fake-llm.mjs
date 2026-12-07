@@ -331,6 +331,31 @@ const SCRIPTS = {
 			];
 		}
 	],
+	// The auditee's filled-in action plan (#166): the first open non-conformity, accepted, with a plan.
+	read_responses: [
+		({ ctx }) => [toolCall('list_cap_responses', { engagement_id: ctx.engagement_id })],
+		({ ctx, results }) => {
+			const nc = results[0]?.nonconformities?.[0];
+			if (!nc) return null;
+			return [
+				toolCall('upsert_cap_responses', {
+					engagement_id: ctx.engagement_id,
+					answers: [
+						{
+							finding: nc.finding,
+							decision: 'accepted',
+							correction: 'Disabled the three accounts.',
+							root_cause: 'Contractors were not in the leaver process.',
+							action: 'HR sends contractor leavers to IT.',
+							owner: 'Head of IT',
+							due_date: '2027-01-31',
+							source_artifact_id: ctx.artifact_id
+						}
+					]
+				})
+			];
+		}
+	],
 	// Propose findings for the engagement, in batches (#168): one proposal, for the batch's first unit.
 	propose_findings_batch: [
 		({ ctx }) => [

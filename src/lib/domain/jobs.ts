@@ -232,6 +232,12 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 					'Set the planning inputs first: fieldwork days, working hours and any exceptions (Plan, Events).'
 				);
 			break;
+		case 'read_responses': {
+			const doc = str(input.artifact_id);
+			if (!doc) throw new ValidationError('Choose the filled-in action plan to read.');
+			ctx.artifact_id = getEngagementArtifact(app, ctx.engagement_id!, doc).id;
+			break;
+		}
 		case 'propose_findings': {
 			if (str(input.unit_id)) ctx.unit_id = str(input.unit_id);
 			const valueId = str(input.value_id);
