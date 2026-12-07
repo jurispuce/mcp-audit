@@ -735,3 +735,22 @@ describe('report skills in the app (#167)', () => {
 		});
 	});
 });
+
+describe('Reword with AI reads the evidence the auditor added (#179)', () => {
+	it('describes a screenshot linked to the unit first, and the task points at the added documents', async () => {
+		const c = unitCards(app, e.id).find((x) => x.evidence.length)!;
+		const { addFindingEvidence } = await import('#lib/domain/finding-evidence.ts');
+		const r = await addFindingEvidence(app, human, path.join(dir, 'files'), e.id, c.unitId, {
+			files: [{ name: 'console.png', type: 'image/png', bytes: new TextEncoder().encode('png console') }],
+			itemIds: [c.evidence[0]!.id]
+		});
+		expect(getArtifact(app, r.artifacts[0]!.id).description).toBeNull();
+		const obs = findingScaleOf(app, e.id).find((v) => v.code === 'obs')!;
+		expect(
+			taskText('propose_findings', { unit_id: c.unitId, value_code: 'obs', value_label: 'Observation' })
+		).toContain('Read every document linked to its evidence with get_artifact_text');
+		const job = await run('propose_findings', { unit_id: c.unitId, value_id: obs.id });
+		expect(job.status).toBe('succeeded');
+		expect(getArtifact(app, r.artifacts[0]!.id).description).toBeTruthy();
+	});
+});

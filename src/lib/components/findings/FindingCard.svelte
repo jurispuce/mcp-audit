@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { formatWhen } from '#lib/format.ts';
 	import AiAction from '../ai/AiAction.svelte';
+	import FindingEvidenceForm from './FindingEvidenceForm.svelte';
 
 	/**
 	 * One assessment unit: requirement and scope, the evidence and what it showed, the auditee's own
@@ -381,6 +382,12 @@
 					>{/if}
 			</div>
 		</form>
+		<!-- Evidence the auditor adds while deciding (#179); Reword with AI reads it. -->
+		<FindingEvidenceForm
+			unitId={card.unitId}
+			refCode={card.refCode}
+			evidence={card.evidence.map((x) => ({ id: x.id, text: x.text }))}
+		/>
 		<div class="au-row au-wrap au-finding__actions">
 			{#if selectForm && f}
 				<label class="au-check-row au-select">

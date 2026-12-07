@@ -3,7 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { AppDatabase } from '#lib/db/client.ts';
 import { AI_ACTIONS, resolveModel, webSearchFor, type AiAction } from '#lib/domain/ai-settings.ts';
 import { getEngagement } from '#lib/domain/engagements.ts';
-import { unitCards } from '#lib/domain/findings.ts';
+import { unitCard, unitCards } from '#lib/domain/findings.ts';
 import { planningBrief } from '#lib/domain/plan-inputs.ts';
 import { linkReceivedDocuments } from '#lib/domain/received-documents.ts';
 import {
@@ -233,7 +233,7 @@ End with a summary per file: what it is, what you proposed (kind, how many inter
 			return `Clarify planned evidence item ${ctx.evidence_item_id} of event ${ctx.event_id}: the auditor finds it unclear. Read the event with get_event_status, the item's requirements with get_requirement and the internal requirements it tests (list_internal_requirements), and look at the documents already linked or received where they help. Then make one proposal with propose_evidence_rewrite. If the item is something the auditee can show (a record, document, demonstration or answer), propose a rewrite: one concrete thing to obtain, worded so the auditee knows what to bring, with the requirements and internal requirements it really tests, and an explanation of what exactly to ask for, from whom, and what good evidence looks like. If it is not evidence to obtain (a question, task or reminder for the auditor), propose not_needed with a short note that keeps the point for the event. Write in the language of the item.`;
 		case 'propose_findings':
 			if (ctx.unit_id && ctx.value_code)
-				return `Reword the finding of assessment unit ${ctx.unit_id}: the auditor decided its value is "${ctx.value_code}" (${ctx.value_label}). Read the unit with get_assessment_unit (requirement, evidence, internal rules, suspected issues, and the current finding and rationale) and the evidence documents where you need them. Then call propose_finding once, with value "${ctx.value_code}" exactly, a rationale rewritten to support that value, and the evidence relied on. Do not change the value or argue for another one: the auditor decided. Keep the facts and citations of the current rationale that still hold and drop the reasoning that argues for a different value. For an observation or an opportunity for improvement, say why it is not a non-conformity; for a non-conformity, name the requirement that is not met and the obtained evidence that shows it. Write in the language of the current rationale. If the evidence is weak for this value, still write the rationale, and say plainly in your summary what is weak.`;
+				return `Reword the finding of assessment unit ${ctx.unit_id}: the auditor decided its value is "${ctx.value_code}" (${ctx.value_label}). Read the unit with get_assessment_unit (requirement, evidence, internal rules, suspected issues, and the current finding and rationale). Read every document linked to its evidence with get_artifact_text (each link gives its artifactId and evidence ID), above all notes, screenshots and files the auditor added for this decision: they are why the value changed, so weigh them and cite their evidence IDs (DOC-nn, SYS-nn). Then call propose_finding once, with value "${ctx.value_code}" exactly, a rationale rewritten to support that value, and the evidence relied on. Do not change the value or argue for another one: the auditor decided. Keep the facts and citations of the current rationale that still hold and drop the reasoning that argues for a different value. For an observation or an opportunity for improvement, say why it is not a non-conformity; for a non-conformity, name the requirement that is not met and the obtained evidence that shows it. Write in the language of the current rationale. If the evidence is weak for this value, still write the rationale, and say plainly in your summary what is weak.`;
 			if (ctx.unit_ids)
 				return `Propose a finding for each of these assessment units, which have none yet: ${ctx.unit_ids.split(',').join(', ')}. For each, read it with get_assessment_unit (and the evidence documents where you need them) and call propose_finding, with rationale citing the evidence. Missing evidence means no reasonable assurance, never a non-conformity. Do not list the other units: the app gives you the next ones in a new conversation. End with a two-sentence summary of what you proposed and what the auditor should check.`;
 			return ctx.unit_id
@@ -394,6 +394,23 @@ async function runJob(app: AppDatabase, jobId: string, signal: AbortSignal, deps
 	// The images Describe images described for an event, which it then links (#124).
 	let described: string[] = [];
 	try {
+		// Reword with AI (#179): screenshots the auditor added to the unit's evidence are described first.
+		if (
+			job.engagementId &&
+			job.action === 'propose_findings' &&
+			job.context.unit_id &&
+			job.context.value_code
+		) {
+			const linked = new Set(
+				unitCard(app, job.engagementId, job.context.unit_id).evidence.flatMap((x) =>
+					x.links.filter((l) => l.status === 'confirmed').map((l) => l.artifactId)
+				)
+			);
+			if (linked.size) {
+				const r = await describeImages(app, jobId, job, gateway, actor, deps, signal, linked);
+				if (r === 'cancelled') return stopCancelled();
+			}
+		}
 		// Images first (#119): described images have text the action can read.
 		if (
 			job.engagementId &&
@@ -606,7 +623,9 @@ async function describeImages(
 	gateway: Gateway,
 	actor: Actor,
 	deps: RunDeps,
-	signal: AbortSignal
+	signal: AbortSignal,
+	/** Only these documents (#179), when given. */
+	among?: Set<string>
 ): Promise<
 	'cancelled' | { described: number; ids: string[]; failed: number; problem: string | null; summary: string }
 > {
@@ -616,7 +635,11 @@ async function describeImages(
 		engagementId,
 		job.context.event_id ? { eventId: job.context.event_id } : {}
 	);
-	const only = job.context.artifact_id ? images.filter((a) => a.id === job.context.artifact_id) : images;
+	const only = among
+		? images.filter((a) => among.has(a.id))
+		: job.context.artifact_id
+			? images.filter((a) => a.id === job.context.artifact_id)
+			: images;
 	let described = 0;
 	const ids: string[] = [];
 	let failed = 0;

@@ -198,6 +198,7 @@ export interface UnitCard {
 		links: {
 			sufficiency: string;
 			status: string;
+			artifactId: string;
 			artifactTitle: string;
 			artifactCode: string | null;
 			locator: string | null;
@@ -338,6 +339,7 @@ function cardBuilder(app: AppDatabase, engagementId: string): (u: AssessmentUnit
 				.map((l) => ({
 					sufficiency: l.sufficiency,
 					status: l.status,
+					artifactId: l.artifactId,
 					artifactTitle: l.artifactTitle,
 					artifactCode: l.artifactCode,
 					locator: l.locator,
