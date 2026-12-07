@@ -12,13 +12,14 @@ import { assertNotLocked, POLICIES, recordFailure } from './throttle';
  * needs email says why it is off.
  */
 
-export type EmailKind = 'test' | 'invitation' | 'sign_in_code' | 'security_notice';
+export type EmailKind = 'test' | 'invitation' | 'sign_in_code' | 'security_notice' | 'ai_budget_request';
 
 export const EMAIL_KIND_LABELS: Record<EmailKind, string> = {
 	test: 'Test email',
 	invitation: 'Invitation',
 	sign_in_code: 'Sign-in code',
-	security_notice: 'Security notice'
+	security_notice: 'Security notice',
+	ai_budget_request: 'AI budget request'
 };
 
 export interface EmailSettings {

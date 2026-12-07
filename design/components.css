@@ -636,3 +636,4 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 .au-cost-total strong { font-size: 28px; line-height: 34px; }
 .au-table--cost td.au-num, .au-table--cost th.au-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .au-table-scroll { overflow-x: auto; max-width: 100%; }
+.au-rail__cost--warn { color: var(--warn); font-weight: 600; }

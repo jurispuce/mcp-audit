@@ -82,7 +82,7 @@ jobs:
 
       - name: Start containers (fresh volumes, read-only root filesystem)
         run: |
-          docker run -d --name app   -p 3000:3000 -e TEST_SEED_ENABLED=true -e SMTP_HOST=host.docker.internal -e SMTP_PORT=2525 -e "SMTP_FROM=mcp-audit tests <audit@example.test>" --add-host=host.docker.internal:host-gateway --read-only --tmpfs /tmp mcp-audit:ci
+          docker run -d --name app   -p 3000:3000 -e TEST_SEED_ENABLED=true -e OPERATOR_CONTACT=operator@example.test -e SMTP_HOST=host.docker.internal -e SMTP_PORT=2525 -e "SMTP_FROM=mcp-audit tests <audit@example.test>" --add-host=host.docker.internal:host-gateway --read-only --tmpfs /tmp mcp-audit:ci
           docker run -d --name first -p 3001:3000 -e TEST_SEED_ENABLED=true --read-only --tmpfs /tmp mcp-audit:ci
           # an instance without passwords: people join by invitation with a passkey (#89, #90)
           docker run -d --name passkey -p 3003:3000 -e TEST_SEED_ENABLED=true -e OPERATOR_TOKEN=e2e-other-operator-token-fedcba9876543210fedcba -e SIGN_IN_METHOD=passkey -e ORIGIN=http://localhost:3003 -e INITIAL_ADMIN_EMAIL=first@example.test -e "INITIAL_ADMIN_NAME=Fia First" -e SMTP_HOST=host.docker.internal -e SMTP_PORT=2525 -e "SMTP_FROM=mcp-audit tests <audit@example.test>" --add-host=host.docker.internal:host-gateway --read-only --tmpfs /tmp mcp-audit:ci

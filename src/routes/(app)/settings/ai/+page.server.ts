@@ -13,6 +13,13 @@ import {
 	type AiAction
 } from '#lib/domain/ai-settings.ts';
 import { instanceCost } from '#lib/domain/ai-usage.ts';
+import {
+	budgetRequestBlock,
+	clearUsageCache,
+	listBudgetRequests,
+	requestMoreBudget
+} from '#lib/domain/ai-budget.ts';
+import { instanceInfo } from '#lib/domain/email-templates.ts';
 import { isAdmin } from '#lib/domain/users.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { formFailure, uiActor } from '#lib/server/http.ts';
@@ -27,6 +34,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		usage: await gatewayUsage(app),
 		// What the in-app AI cost, per engagement and per model (#157).
 		cost: instanceCost(app),
+		// Request more AI budget (#158): why it cannot send now, if so, and the requests made.
+		budgetRequest: { blocked: budgetRequestBlock(app), requests: listBudgetRequests(app) },
 		actions: AI_ACTION_KEYS.map((key) => ({
 			key,
 			label: AI_ACTIONS[key].label,
@@ -47,6 +56,21 @@ export const actions: Actions = {
 			};
 		} catch (e) {
 			return formFailure(e, { action: 'research' });
+		}
+	},
+	requestBudget: async ({ request, locals, url }) => {
+		const data = await request.formData();
+		const values = { amount: String(data.get('amount') ?? ''), note: String(data.get('note') ?? '') };
+		try {
+			const app = appDatabase();
+			clearUsageCache();
+			const r = await requestMoreBudget(app, uiActor(locals), values, {
+				instance: instanceInfo(url.origin),
+				usage: await gatewayUsage(app)
+			});
+			return { action: 'requestBudget', success: `Your request was sent to ${r.sentTo}.` };
+		} catch (e) {
+			return formFailure(e, { ...values, action: 'requestBudget' });
 		}
 	},
 	gateway: async ({ request, locals }) => {

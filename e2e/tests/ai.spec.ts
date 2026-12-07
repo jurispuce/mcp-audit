@@ -1,5 +1,5 @@
 import { makePdf, makeXlsx } from '../../tests/fixtures/make-docs';
-import { ADMIN, AUDITOR, expect, loginAs, sampleCopy, seed, test, unique } from '../helpers';
+import { ADMIN, AUDITOR, expect, loginAs, sampleCopy, seed, test, unique, waitForMail } from '../helpers';
 import { call, createToken, mcpClient } from '../mcp-helpers';
 
 /**
@@ -197,6 +197,31 @@ test('Findings: reword a rationale with AI for the value the auditor chose, then
 	const done = page.locator(`[id="unit-${a.id}"]`);
 	await expect(done.getByTestId('finding-status')).toHaveText('Conclusion');
 	await expect(done).toContainText('Reworded and edited by the auditor.');
+});
+
+test('an admin asks the operator for more AI budget; auditors see no budget (#158)', async ({ page }) => {
+	await page.goto('/settings/ai');
+	const section = page.locator('#budget');
+	await expect(section.getByRole('heading', { name: 'Request more AI budget' })).toBeVisible();
+	// Asked once a day at most: a retry of this test finds the request of the first try.
+	if (await section.getByRole('button', { name: 'Request more AI budget' }).isVisible()) {
+		await section.getByLabel('Amount (US dollars, optional)').fill('25');
+		await section.getByLabel('Note (optional)').fill('Annex A findings next week');
+		await section.getByRole('button', { name: 'Request more AI budget' }).click();
+		await expect(section.getByRole('status')).toHaveText('Your request was sent to operator@example.test.');
+		const mail = await waitForMail(page.request, 'operator@example.test', 'ai_budget_request');
+		expect(mail.text).toContain('asks for more AI budget');
+		expect(mail.text).toContain('Asked for: $25.00 more.');
+		expect(mail.text).toContain('Annex A findings next week');
+	}
+	await expect(section.getByTestId('budget-request-blocked')).toContainText('Ask again after a day.');
+	await expect(section.getByTestId('budget-requests')).toContainText(
+		'asked for $25.00: Annex A findings next week'
+	);
+
+	await loginAs(page, AUDITOR);
+	await page.goto('/');
+	await expect(page.getByTestId('rail-ai-budget')).toHaveCount(0);
 });
 
 test('a job shows progress and can be cancelled; failures are reported; the engagement model limit applies (#63, #64)', async ({
