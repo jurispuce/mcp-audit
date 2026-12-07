@@ -27,5 +27,5 @@
 		{/each}
 	</nav>
 	{@render children()}
-	<p class="au-muted" data-testid="app-version">mcp-audit version {data.version}</p>
+	<p class="au-muted" data-testid="app-version">mcp-audit version {data.versionLine}</p>
 </section>

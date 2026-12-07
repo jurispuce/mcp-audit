@@ -581,3 +581,6 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 
 /* Editing an evidence link (#141). */
 .au-link-edit { align-items: flex-end; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); }
+
+/* The version and build at the foot of the rail (#153), so anyone can say which build they use. */
+.au-rail__version { color: var(--ink-muted); font-family: var(--font-mono); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }

@@ -77,6 +77,9 @@
 		</a>
 		<div class="au-rail__foot">
 			<span class="au-muted">Signed in as {user.name}</span>
+			{#if page.data.versionLine}<span class="au-rail__version" data-testid="rail-version"
+					>mcp-audit {page.data.versionLine}</span
+				>{/if}
 			<form method="POST" action="/logout">
 				<button class="au-nav au-nav--button" type="submit"><Icon name="signout" />Sign out</button>
 			</form>

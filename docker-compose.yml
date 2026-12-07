@@ -9,6 +9,8 @@ services:
       context: .
       args:
         APP_VERSION: ${APP_VERSION:-dev}
+        APP_BUILD: ${APP_BUILD:-}
+        APP_BUILT: ${APP_BUILT:-}
     env_file:
       - path: .env
         required: false

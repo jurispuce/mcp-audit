@@ -8,7 +8,9 @@ COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 COPY . .
 ARG APP_VERSION=dev
-ENV APP_VERSION=${APP_VERSION}
+ARG APP_BUILD=
+ARG APP_BUILT=
+ENV APP_VERSION=${APP_VERSION} APP_BUILD=${APP_BUILD} APP_BUILT=${APP_BUILT}
 RUN npm run build && npm prune --omit=dev
 
 # ---- Runtime: only what the server needs
@@ -18,11 +20,17 @@ FROM node:22-bookworm-slim AS runtime
 ARG APT_REFRESH=none
 RUN echo "updates as of ${APT_REFRESH}" && apt-get update && apt-get -y upgrade && rm -rf /var/lib/apt/lists/*
 ARG APP_VERSION=dev
+# The commit and day of this build (#153), shown beside the version in the app and in /health.
+ARG APP_BUILD=
+ARG APP_BUILT=
 LABEL org.opencontainers.image.source="https://github.com/jurispuce/mcp-audit" \
 	org.opencontainers.image.description="Audit planning and running app with an MCP server" \
-	org.opencontainers.image.version="${APP_VERSION}"
+	org.opencontainers.image.version="${APP_VERSION}" \
+	org.opencontainers.image.revision="${APP_BUILD}"
 ENV NODE_ENV=production \
 	APP_VERSION=${APP_VERSION} \
+	APP_BUILD=${APP_BUILD} \
+	APP_BUILT=${APP_BUILT} \
 	HOST=0.0.0.0 \
 	PORT=3000 \
 	DATA_DIR=/data \
