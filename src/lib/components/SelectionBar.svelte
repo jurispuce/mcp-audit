@@ -19,6 +19,10 @@
 		noun: [string, string];
 		/** Verbs for the two buttons, when they are not Accept and Reject (for example Keep, Remove). */
 		verbs?: [string, string];
+		/** Whole button texts, when "<verb> selected" does not read well (#151). */
+		buttons?: [string, string];
+		/** Ask before the second action; off where it changes nothing irreversibly. */
+		confirmSecond?: boolean;
 	}
 	let {
 		id,
@@ -27,7 +31,9 @@
 		acceptAction,
 		rejectAction,
 		noun,
-		verbs = ['Accept', 'Reject']
+		verbs = ['Accept', 'Reject'],
+		buttons,
+		confirmSecond = true
 	}: Props = $props();
 	const n = $derived(selected.length);
 	let msg = $state<{ ok: boolean; text: string } | null>(null);
@@ -50,7 +56,7 @@
 		data-testid="selection-bar"
 		use:enhance={({ submitter, cancel }) => {
 			const rejecting = submitter?.getAttribute('formaction') === rejectAction;
-			if (rejecting && !confirm(`${verbs[1]} ${n} ${word(n)}?`)) return cancel();
+			if (rejecting && confirmSecond && !confirm(`${verbs[1]} ${n} ${word(n)}?`)) return cancel();
 			msg = null;
 			return async ({ result, update }) => {
 				if (result.type === 'error') {
@@ -100,10 +106,10 @@
 				>
 			{/if}
 			<button class="au-btn au-btn--small au-btn--primary" type="submit" disabled={!n}
-				>{verbs[0]} selected</button
+				>{buttons?.[0] ?? `${verbs[0]} selected`}</button
 			>
 			<button class="au-btn au-btn--small" type="submit" formaction={rejectAction} disabled={!n}
-				>{verbs[1]} selected</button
+				>{buttons?.[1] ?? `${verbs[1]} selected`}</button
 			>
 		</span>
 	</form>

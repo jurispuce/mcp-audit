@@ -7,20 +7,32 @@
 		scale,
 		multipleScopes,
 		form,
-		label
+		label,
+		selectForm,
+		selected = $bindable([])
 	}: {
 		cards: Parameters<typeof FindingCard>[1]['card'][];
 		scale: Parameters<typeof FindingCard>[1]['scale'];
 		multipleScopes: boolean;
 		form: { message?: string; values?: Record<string, string> } | null;
 		label: string;
+		/** The selection bar's form id, where findings can be selected (#151). */
+		selectForm?: string;
+		selected?: string[];
 	} = $props();
 </script>
 
 <ul class="au-list" aria-label={label}>
 	{#each cards as card (card.unitId)}
 		<li>
-			<FindingCard {card} {scale} {multipleScopes} error={form?.values?.unit === card.unitId ? form : null} />
+			<FindingCard
+				{card}
+				{scale}
+				{multipleScopes}
+				error={form?.values?.unit === card.unitId ? form : null}
+				{selectForm}
+				bind:selected
+			/>
 		</li>
 	{/each}
 </ul>

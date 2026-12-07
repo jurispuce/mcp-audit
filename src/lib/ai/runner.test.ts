@@ -6,9 +6,9 @@ import type { AppDatabase } from '#lib/db/client.ts';
 import { createTestDatabase } from '#lib/db/test-db.ts';
 import { assignModels, checkModel, saveGateway } from '#lib/domain/ai-settings.ts';
 import type { Engagement } from '#lib/domain/engagements.ts';
-import { updateEngagement, getEngagement } from '#lib/domain/engagements.ts';
+import { findingScaleOf, updateEngagement, getEngagement } from '#lib/domain/engagements.ts';
 import { listLinks } from '#lib/domain/execution.ts';
-import { listFindings } from '#lib/domain/findings.ts';
+import { listFindings, saveDraft, unitCards } from '#lib/domain/findings.ts';
 import { getArtifact, getArtifactText, uploadArtifacts } from '#lib/domain/artifacts.ts';
 import { describeImage } from '#lib/domain/image-descriptions.ts';
 import { getItemHistory } from '#lib/domain/items.ts';
@@ -530,5 +530,34 @@ describe('Describe images (#119)', () => {
 		expect(taskText('describe_images', { engagement_id: e.id })).toBe(
 			'Describe the images of the engagement that have no description yet.'
 		);
+	});
+});
+
+describe('Reword with AI (#151)', () => {
+	it('rewords the finding for the value the auditor chose, as a proposal, and needs a unit and a value', async () => {
+		const unit = unitCards(app, e.id)[0]!.unitId;
+		const scale = findingScaleOf(app, e.id);
+		const obs = scale.find((v) => v.code === 'obs')!;
+		saveDraft(app, human, e.id, unit, {
+			findingValueId: scale.find((v) => v.code === 'ofi')!.id,
+			rationale: 'Could be better.'
+		});
+		expect(
+			taskText('propose_findings', { unit_id: 'u1', value_code: 'obs', value_label: 'Observation' })
+		).toMatch(/the auditor decided its value is "obs" \(Observation\).*Do not change the value/);
+		await expect(run('propose_findings', { value_id: obs.id })).rejects.toThrow(
+			/Choose the finding to reword/
+		);
+		await expect(run('propose_findings', { unit_id: unit, value_id: 'nope' })).rejects.toThrow(
+			/Choose a finding value first/
+		);
+
+		const job = await run('propose_findings', { unit_id: unit, value_id: obs.id });
+		expect(job.status).toBe('succeeded');
+		expect(job.context).toMatchObject({ unit_id: unit, value_code: 'obs', value_label: 'Observation' });
+		const f = listFindings(app, e.id).find((x) => x.unitId === unit)!;
+		expect(f).toMatchObject({ status: 'proposed', value: { code: 'obs' } });
+		expect(f.rationale).toContain('Reworded for Observation');
+		expect(getItemHistory(app, 'finding', f.id).map((h) => h.channel)).toEqual(['ai', 'ui']);
 	});
 });
