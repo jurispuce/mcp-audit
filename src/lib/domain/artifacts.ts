@@ -198,6 +198,7 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 	engagementOf: (app, row) => engagementGuard(app, row.engagement_id),
 	// The evidence register ID (#163): DOC-nn or SYS-nn, given once.
 	assign: (app, row): Row => {
+		if (row.register_code) return {};
 		const prefix = artifactPrefix(row);
 		return prefix ? { register_code: nextRegisterCode(app, String(row.engagement_id), prefix) } : {};
 	},

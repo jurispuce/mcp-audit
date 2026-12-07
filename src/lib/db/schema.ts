@@ -363,7 +363,13 @@ export const findingValue = sqliteTable(
 		label: text('label').notNull(),
 		position: integer('position').notNull(),
 		tone: text('tone', { enum: ['neutral', 'ok', 'info', 'warn', 'danger'] }).notNull(),
-		isNonconformity: integer('is_nonconformity', { mode: 'boolean' }).notNull().default(false)
+		isNonconformity: integer('is_nonconformity', { mode: 'boolean' }).notNull().default(false),
+		/** How the report marks it (#164): C, OFI, O, MiN, MaN, NV. */
+		mark: text('mark'),
+		/** What the value means, printed with the grading scale before the findings (#164). */
+		meaning: text('meaning'),
+		/** Offered for this engagement (#164). A value a finding uses stays on. */
+		active: integer('active').notNull().default(1)
 	},
 	(t) => [index('finding_value_scale').on(t.findingScaleId)]
 );

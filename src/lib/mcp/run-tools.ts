@@ -351,6 +351,8 @@ export function registerRunTools(
 					finding_scale: findingScaleOf(app, e.id).map((v) => ({
 						code: v.code,
 						label: v.label,
+						mark: v.mark,
+						meaning: v.meaning,
 						nonconformity: v.isNonconformity
 					})),
 					total: all.length,
@@ -432,6 +434,8 @@ export function registerRunTools(
 					finding_scale: findingScaleOf(app, e.id).map((v) => ({
 						code: v.code,
 						label: v.label,
+						mark: v.mark,
+						meaning: v.meaning,
 						nonconformity: v.isNonconformity
 					}))
 				};
