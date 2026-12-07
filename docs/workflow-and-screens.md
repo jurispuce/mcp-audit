@@ -137,6 +137,8 @@ Any record opens as an item sheet (right panel on desktop, full screen on a phon
 - One card per assessment unit: requirement, scope, evidence summary, internal rules, suspected issues, finding value, rationale.
 - "Propose findings" (all) or "Propose" (one). Rule: incomplete evidence gives no reasonable assurance; a contradicting link gives an observation, or a non-conformity only when the obtained evidence shows the requirement itself is not met (major when the control is absent or the evidence is high criticality); a way to do better is an opportunity for improvement; all evidence received with supporting links gives conformity; a suspected issue blocks proposing conformity but not an observation. The findings report lists observations and opportunities for improvement in their own section.
 - Accept as draft, save draft, approve (locks), reopen, approve all drafts. Comments and history per finding.
+- The card's form is one column (#151): the finding value with **Reword with AI**, the rationale at full width growing with its text, the evidence relied on, then the actions in one row. **Reword with AI** takes the value chosen in the dropdown (saved or not) and runs Propose finding(s) for that unit: AI rewrites the rationale for that value without changing it, as a proposal; the earlier rationale stays in the history.
+- On To approve, each finding has **Select**; the selection bar offers **Approve selected** (drafts with a value; AI proposals are skipped until accepted as drafts) and **Accept selected as drafts**.
 
 ### Library (outside engagements)
 - Tabs: Sources, Review, Mapping, Import.

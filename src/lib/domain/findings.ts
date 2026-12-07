@@ -488,6 +488,42 @@ export function reopenFinding(app: AppDatabase, actor: Actor, engagementId: stri
 	return findingById(app, engagementId, id);
 }
 
+/**
+ * Approve the findings the auditor selected (#151): drafts with a value. Proposals, findings without a
+ * value and conclusions are skipped with the reason; each approval is its own write.
+ */
+export function approveFindings(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	ids: string[]
+): { done: number; skipped: { id: string; reason: string }[] } {
+	requireHuman(actor, 'Approving findings');
+	const unique = [...new Set(ids.filter(Boolean))];
+	if (unique.length === 0) throw new ValidationError('Select at least one finding.');
+	const all = new Map(listFindings(app, engagementId).map((f) => [f.id, f]));
+	const result = { done: 0, skipped: [] as { id: string; reason: string }[] };
+	for (const id of unique) {
+		const f = all.get(id);
+		const reason = !f
+			? 'not found.'
+			: f.status === 'approved'
+				? 'already approved.'
+				: f.status === 'proposed'
+					? 'proposed by AI: accept it as a draft first.'
+					: !f.value
+						? 'no finding value.'
+						: null;
+		if (reason) {
+			result.skipped.push({ id, reason });
+			continue;
+		}
+		approveFinding(app, actor, engagementId, id);
+		result.done++;
+	}
+	return result;
+}
+
 export function approveAllDrafts(app: AppDatabase, actor: Actor, engagementId: string): number {
 	requireHuman(actor, 'Approving findings');
 	return app.sqlite.transaction(() => {

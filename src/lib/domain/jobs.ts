@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AppDatabase } from '#lib/db/client.ts';
 import { AI_ACTIONS, isAiAction, resolveModel, type AiAction } from './ai-settings';
-import { getEngagement } from './engagements';
+import { findingScaleOf, getEngagement } from './engagements';
 import { ForbiddenError, NotFoundError, ValidationError } from './errors';
 import { isHuman } from './guards';
 import { getSourceByCode, listSources } from './library';
@@ -33,6 +33,9 @@ export interface JobContext {
 	evidence_item_id?: string;
 	artifact_id?: string;
 	unit_id?: string;
+	/** propose_findings for one unit (#151): the value the auditor chose, whose rationale AI rewords. */
+	value_code?: string;
+	value_label?: string;
 	document_id?: string;
 	source_code?: string;
 	source_title?: string;
@@ -219,9 +222,18 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 					'Set the planning inputs first: fieldwork days, working hours and any exceptions (Plan, Events).'
 				);
 			break;
-		case 'propose_findings':
+		case 'propose_findings': {
 			if (str(input.unit_id)) ctx.unit_id = str(input.unit_id);
+			const valueId = str(input.value_id);
+			if (valueId) {
+				if (!ctx.unit_id) throw new ValidationError('Choose the finding to reword.');
+				const v = findingScaleOf(app, ctx.engagement_id!).find((x) => x.id === valueId);
+				if (!v) throw new ValidationError('Choose a finding value first.');
+				ctx.value_code = v.code;
+				ctx.value_label = v.label;
+			}
 			break;
+		}
 		case 'library_roles':
 		case 'library_extract': {
 			const doc = str(input.document_id);

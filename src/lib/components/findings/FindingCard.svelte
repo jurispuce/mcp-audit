@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { formatWhen } from '#lib/format.ts';
+	import AiAction from '../ai/AiAction.svelte';
 
 	/**
 	 * One assessment unit: requirement and scope, the evidence and what it showed, the auditee's own
@@ -60,8 +61,11 @@
 		scale: ScaleValue[];
 		multipleScopes: boolean;
 		error?: { message?: string; fields?: Record<string, string>; values?: Record<string, string> } | null;
+		/** The selection bar's form id, when findings can be selected to review together (#151). */
+		selectForm?: string;
+		selected?: string[];
 	}
-	let { card, scale, multipleScopes, error = null }: Props = $props();
+	let { card, scale, multipleScopes, error = null, selectForm, selected = $bindable([]) }: Props = $props();
 	const f = $derived(card.finding);
 	const TONE: Record<string, string> = {
 		ok: 'au-badge--ok',
@@ -102,6 +106,16 @@
 		async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) =>
 			update({ reset: false });
 	const id = $derived(`u-${card.unitId.slice(0, 8)}`);
+	// The value chosen in the dropdown, saved or not: Reword with AI rewrites the rationale for it (#151).
+	let chosen = $derived(v?.finding_value_id ?? f?.value?.id ?? '');
+	// The rationale reads in full: the field grows with its text (and field-sizing does it live).
+	const why = $derived(v?.rationale ?? f?.rationale ?? '');
+	const whyRows = $derived(
+		Math.min(
+			30,
+			Math.max(5, why.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 90)), 0) + 1)
+		)
+	);
 </script>
 
 <article
@@ -211,23 +225,35 @@
 		</div>
 	{:else}
 		{#if error?.message}<div class="au-alert au-alert--danger" role="alert">{error.message}</div>{/if}
-		{#key `${f?.version ?? 0}`}
-			<form method="POST" action="?/save" class="au-form" use:enhance={keep}>
-				<input type="hidden" name="unit" value={card.unitId} />
-				{#if f}<input type="hidden" name="base_version" value={f.version} />{/if}
+		<form method="POST" action="?/save" class="au-finding__form" use:enhance={keep}>
+			<input type="hidden" name="unit" value={card.unitId} />
+			{#if f}<input type="hidden" name="base_version" value={f.version} />{/if}
+			<div class="au-finding__value">
 				<div class="au-field">
 					<label for="{id}-value">Finding</label>
-					<select id="{id}-value" name="finding_value_id">
+					<select
+						id="{id}-value"
+						name="finding_value_id"
+						value={chosen}
+						onchange={(ev) => (chosen = ev.currentTarget.value)}
+					>
 						<option value="">Not decided</option>
-						{#each scale as sv (sv.id)}<option
-								value={sv.id}
-								selected={(v?.finding_value_id ?? f?.value?.id) === sv.id}>{sv.label}</option
-							>{/each}
+						{#each scale as sv (sv.id)}<option value={sv.id}>{sv.label}</option>{/each}
 					</select>
 				</div>
+				<AiAction
+					action="propose_findings"
+					label="Reword with AI"
+					testid="ai-reword"
+					context={{ unit_id: card.unitId, value_id: chosen || undefined }}
+					validate={() => (chosen ? null : 'Choose a finding value first.')}
+				/>
+			</div>
+			<!-- After a save the text fields start again from the stored finding; the AI button keeps its run. -->
+			{#key `${f?.version ?? 0}`}
 				<div class="au-field">
 					<label for="{id}-why">Rationale</label>
-					<textarea id="{id}-why" name="rationale" rows="3" defaultValue={v?.rationale ?? f?.rationale ?? ''}
+					<textarea id="{id}-why" class="au-finding__why" name="rationale" rows={whyRows} defaultValue={why}
 					></textarea>
 				</div>
 				{#if card.evidence.length}
@@ -246,18 +272,31 @@
 						{/each}
 					</fieldset>
 				{/if}
-				<div class="au-row au-wrap">
-					<button class="au-btn" type="submit">Save draft</button>
-					{#if f && f.status !== 'proposed'}<a
-							class="au-btn au-btn--small au-btn--ghost"
-							href="?item=finding:{f.id}&tab=comments"
-							data-sveltekit-reset="false">Comments and history</a
-						>{/if}
-				</div>
-			</form>
-		{/key}
-		{#if f?.status === 'proposed'}
-			<div class="au-row">
+			{/key}
+			<div class="au-row au-wrap">
+				<button class="au-btn" type="submit">Save draft</button>
+				{#if f && f.status !== 'proposed'}<a
+						class="au-btn au-btn--small au-btn--ghost"
+						href="?item=finding:{f.id}&tab=comments"
+						data-sveltekit-reset="false">Comments and history</a
+					>{/if}
+			</div>
+		</form>
+		<div class="au-row au-wrap au-finding__actions">
+			{#if selectForm && f}
+				<label class="au-check-row au-select">
+					<input
+						type="checkbox"
+						form={selectForm}
+						name="ids"
+						value={f.id}
+						bind:group={selected}
+						aria-label="Select {card.refCode}"
+					/>
+					Select
+				</label>
+			{/if}
+			{#if f?.status === 'proposed'}
 				<form method="POST" action="?/accept" use:enhance={keep}>
 					<input type="hidden" name="id" value={f.id} /><button
 						class="au-btn au-btn--primary au-btn--small"
@@ -272,18 +311,18 @@
 						aria-label="Reject proposal for {card.refCode}">Reject proposal</button
 					>
 				</form>
-			</div>
-		{:else if f?.status === 'draft'}
-			<form method="POST" action="?/approve" use:enhance={keep}>
-				<input type="hidden" name="id" value={f.id} />
-				<input type="hidden" name="base_version" value={f.version} />
-				<button
-					class="au-btn au-btn--primary"
-					type="submit"
-					disabled={!f.value}
-					aria-label="Approve {card.refCode}">Approve</button
-				>
-			</form>
-		{/if}
+			{:else if f?.status === 'draft'}
+				<form method="POST" action="?/approve" use:enhance={keep}>
+					<input type="hidden" name="id" value={f.id} />
+					<input type="hidden" name="base_version" value={f.version} />
+					<button
+						class="au-btn au-btn--primary"
+						type="submit"
+						disabled={!f.value}
+						aria-label="Approve {card.refCode}">Approve</button
+					>
+				</form>
+			{/if}
+		</div>
 	{/if}
 </article>

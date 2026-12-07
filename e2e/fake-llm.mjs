@@ -305,8 +305,22 @@ const SCRIPTS = {
 		}
 	],
 	propose_findings: [
-		({ ctx }) => [toolCall('list_assessment_units', { engagement_id: ctx.engagement_id })],
+		({ ctx }) =>
+			ctx.value_code
+				? [toolCall('get_assessment_unit', { engagement_id: ctx.engagement_id, unit_id: ctx.unit_id })]
+				: [toolCall('list_assessment_units', { engagement_id: ctx.engagement_id })],
 		({ ctx, results }) => {
+			// Reword with AI (#151): the auditor's value, a rationale written for it.
+			if (ctx.value_code)
+				return [
+					toolCall('propose_finding', {
+						engagement_id: ctx.engagement_id,
+						unit_id: ctx.unit_id,
+						value: ctx.value_code,
+						rationale: `Reworded for ${ctx.value_label}: the evidence shows a weakness, not a breach.`,
+						confidence: 'medium'
+					})
+				];
 			const unit = results[0]?.units?.find((u) => !u.finding) ?? results[0]?.units?.[0];
 			if (!unit) return null;
 			return [
