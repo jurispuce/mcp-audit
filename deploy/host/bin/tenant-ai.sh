@@ -49,8 +49,48 @@ ai_line() { # ai_line <tenant>
 	fi
 }
 
+# ---- tenant ai usage <name> [--since <YYYY-MM-DD>] (#159)
+# What the tenant's earlier AI runs cost, from the gateway's spend logs: read with the master key on
+# this host, handed to the instance on standard input, which gives each call to the run it belongs to.
+ai_usage() {
+	local name="" since=""
+	while [ $# -gt 0 ]; do
+		case "$1" in
+			--since) since="${2:-}"; shift 2 ;;
+			--dry-run) dry=true; shift ;;
+			-*) die "Unknown option $1" ;;
+			*) name="$1"; shift ;;
+		esac
+	done
+	[ -n "$name" ] || usage
+	need_known "$name"
+	[ -z "$since" ] || [[ "$since" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "Give --since as a date like 2026-11-01: \"$since\""
+	ai_set_up || die "Set AI_GATEWAY_URL and AI_GATEWAY_MASTER_KEY in host.env first."
+	[ -n "$(ai_key_of "$name")" ] || die "\"$name\" has no key at the AI gateway."
+	if $dry; then
+		say "Would read the calls of \"$name\" from the gateway's spend logs${since:+ since $since} and record what they cost in the instance."
+		say "Nothing was changed (--dry-run)."
+		return 0
+	fi
+	running "$name" || die "\"$name\" is not running. Resume it first: bin/tenant resume $name"
+	local calls
+	calls="$(mktemp)"
+	# shellcheck disable=SC2064
+	trap "rm -f '$calls'" RETURN
+	local -a opt=()
+	[ -n "$since" ] && opt=(--since "$since")
+	gateway_for "$name" spend-logs "${opt[@]}" > "$calls" || die "The gateway's spend logs of \"$name\" could not be read."
+	say "AI cost of \"$name\" filled in: $(docker exec -i "$(container "$name")" node scripts/import-ai-usage.mjs < "$calls")"
+	event "$name" ai-usage "${since:-all}"
+}
+
 # ---- tenant ai <name> [--budget <amount>] [--off] [--on]
 cmd_ai() {
+	if [ "${1:-}" = usage ]; then
+		shift
+		ai_usage "$@"
+		return
+	fi
 	local name="" budget="" switch=""
 	while [ $# -gt 0 ]; do
 		case "$1" in

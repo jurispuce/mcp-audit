@@ -147,6 +147,14 @@ The AI buttons (Derive roles, Extract requirements, Extract risks, Draft plan, P
    - **Model per action**: a default, and optionally a different model per button.
 3. Per engagement, on Home, **Edit details**: "AI may work on this engagement" switches AI off entirely; "Model for in-app AI" limits the engagement to one checked model, for example a local one for confidential material.
 
+What each call costs is recorded as the gateway prices it (LiteLLM's response cost) and shown per audit and on Settings, AI (#157). To fill in the cost of runs from before v1.2.6, read the instance key's calls from LiteLLM's spend logs with the gateway's master key and give them to the instance:
+
+```bash
+docker compose run --rm --no-deps -e AI_GATEWAY_URL=http://litellm:4000 -e AI_GATEWAY_MASTER_KEY -e TENANT_AI_KEY app node scripts/gateway-keys.mjs spend-logs | docker compose exec -T app node scripts/import-ai-usage.mjs
+```
+
+with `AI_GATEWAY_MASTER_KEY` and `TENANT_AI_KEY` (the instance's gateway key) set in your shell. Calls already recorded are skipped.
+
 What a button does: the server sends the matching skill's instructions and a fixed set of the app's MCP tools to the model, and runs each tool call it returns through the same domain rules as an MCP client. Everything is written as "<model> on behalf of <you>" and stored as proposed; review it on the screen's proposal bar or on the engagement's Proposals list. Progress shows under the button, which can be cancelled; a failure says what went wrong. The documents a button reads are sent to the model provider behind the gateway, so choose the model per engagement accordingly.
 
 ## Email (optional)

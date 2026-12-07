@@ -293,9 +293,24 @@ bin/tenant ai acme --on
 
 A new budget holds at once and keeps what was already spent in the period. Switching off blocks the key at the gateway; nothing in the instance changes, and `--on` brings it back. `tenant status acme` shows the spend against the budget, and says `USED UP` or `SWITCHED OFF`. The gateway writes spend down within about a minute, so the figure can be that far behind.
 
+### What earlier runs cost
+
+The app records what each AI call costs from v1.2.6 on (#157). To fill in the runs before that, read the tenant's calls from the gateway's spend logs; the instance gives each call to the run it belongs to, and skips calls it already has:
+
+```bash
+bin/tenant ai usage acme
+```
+
+```bash
+bin/tenant ai usage acme --since 2026-11-01
+```
+
+It needs the master key (host.env), the instance running, and the instance on v1.2.6 or later. Calls that fall in no run (model checks) are counted as not tied to an engagement. Running it again adds nothing twice.
+
 ### What the tenant sees
 
-- An admin sees on **Settings, AI** how much of the budget is used, how much is left and when it starts again.
+- An admin sees on **Settings, AI** how much of the budget is used, how much is left and when it starts again, and at the foot of the side rail how much is left (#158). **Request more AI budget** emails you, at OPERATOR_CONTACT, who asked, the figures and their note; raise the budget with `bin/tenant ai <name> --budget`.
+- Everyone sees what the AI cost each audit they can open (#157).
 - When the budget is used up, an AI button answers: "The AI budget of this instance is used up for now. An admin can see on Settings, AI when it resets; the person who runs the instance can raise it." When the key is off: "AI is switched off for this instance by the person who runs it. Everything else works as usual."
 - A refused action writes nothing. If the budget runs out in the middle of an action, what the action had proposed until then stays as proposals for a person to review, each complete; nothing is accepted by itself.
 - Everything else in the instance works as before. A person's own Claude or ChatGPT through MCP does not go through the gateway and is not affected by the budget.

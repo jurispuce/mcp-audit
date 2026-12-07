@@ -5,6 +5,7 @@
 #                            [--admin-name "<name>"] [--version <tag>] [--sources nis2,...]
 #                            [--ai-budget <amount>]
 #   bin/tenant ai      <name> [--budget <amount>] [--off] [--on]
+#   bin/tenant ai usage <name> [--since <YYYY-MM-DD>]   fill in earlier AI costs from the gateway's logs
 #   bin/tenant upgrade <name> [--to <version>]     bin/tenant upgrade --all [--to <version>]
 #   bin/tenant list
 #   bin/tenant status  <name>            bin/tenant status --all
@@ -36,7 +37,7 @@ registry="$HOST_DIR/registry"
 default_image=ghcr.io/jurispuce/mcp-audit
 
 die() { echo "$*" >&2; exit 1; }
-usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-2}"; }
+usage() { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-2}"; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 # ---- The registry: one small file per tenant. Names, addresses, versions, states and dates only;
