@@ -6,6 +6,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from './errors';
 import { isHuman } from './guards';
 import { getSourceByCode, listSources } from './library';
 import { assertLibraryDocument } from './library-documents';
+import { getEngagementArtifact } from './artifacts';
 import { getEvent, listEvidence } from './planning';
 import { isAdmin } from './users';
 import type { Actor } from './write';
@@ -183,9 +184,16 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 			break;
 		}
 		case 'process_files': {
+			// One file from Run, Inbox (#160), with its event when it has one; or all files of an event.
+			const file = str(input.artifact_id);
+			if (file) {
+				const a = getEngagementArtifact(app, ctx.engagement_id!, file);
+				ctx.artifact_id = a.id;
+				if (a.eventId) ctx.event_id = a.eventId;
+			}
 			const ev = str(input.event_id);
-			if (!ev) throw new ValidationError('Choose the event whose files to process.');
-			ctx.event_id = getEvent(app, ctx.engagement_id!, ev).id;
+			if (!ev && !file) throw new ValidationError('Choose the event whose files to process.');
+			if (ev) ctx.event_id = getEvent(app, ctx.engagement_id!, ev).id;
 			const f = str(input.followup_event_id);
 			if (f) ctx.followup_event_id = getEvent(app, ctx.engagement_id!, f).id;
 			break;

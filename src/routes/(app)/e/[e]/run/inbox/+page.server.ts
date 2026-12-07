@@ -1,3 +1,4 @@
+import { artifactExtra } from '#lib/domain/artifacts.ts';
 import { inbox } from '#lib/domain/execution.ts';
 import { listEvents } from '#lib/domain/planning.ts';
 import { appDatabase } from '#lib/server/db.ts';
@@ -15,7 +16,9 @@ export const load: PageServerLoad = ({ params }) => {
 			kind: a.kind,
 			origin: a.origin,
 			eventId: a.eventId,
-			eventTitle: a.eventId ? (events.get(a.eventId) ?? null) : null
+			eventTitle: a.eventId ? (events.get(a.eventId) ?? null) : null,
+			// The image and what it shows (#160).
+			...(({ imageUrl, description }) => ({ imageUrl, description }))(artifactExtra(a, params.e))
 		})),
 		picker: pickerData(params.e),
 		earlier: earlierVersions(params.e)

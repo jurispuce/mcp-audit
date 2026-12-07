@@ -131,6 +131,8 @@ Any record opens as an item sheet (right panel on desktop, full screen on a phon
 
 ### Run, Inbox
 - Artifacts not yet linked to any planned evidence, each with the same picker; the event the file was captured at comes first, and without one the new item's event is chosen.
+- An image shows a thumbnail and, folded, **What the image shows** (#160); the document's details panel shows the image and its description too.
+- **Process with AI** on each file runs Process uploaded files for that one file: describes an image, recognises the kind, extracts a rule document's internal requirements with follow-up evidence, and proposes links to any planned evidence in the engagement it shows (its own event's first). All as proposals.
 
 ### Findings
 - Tabs: All, To approve, Conclusions.

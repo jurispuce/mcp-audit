@@ -193,6 +193,8 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 		return value == null ? '' : String(value);
 	},
 	engagementOf: (app, row) => engagementGuard(app, row.engagement_id),
+	// The item sheet shows the image and what it shows (#160).
+	extra: (_app, row) => artifactExtra(toArtifact(row), String(row.engagement_id)),
 	parse(input, existing) {
 		const out: Row = {};
 		if (!existing) {
@@ -572,6 +574,23 @@ const SHOWABLE_IMAGE_TYPE = /^image\/(png|jpeg|gif|webp|bmp|avif)$/i;
 const SHOWABLE_IMAGE_FILE = /\.(png|jpe?g|gif|webp|bmp|avif)$/i;
 
 /** A stored image file that a browser can show as it is (#149); HEIC and TIFF are images, but not this. */
+/** What the item sheet shows of a document besides its fields (#160). */
+export interface ArtifactExtra {
+	kind: 'artifact';
+	/** Where its file is served, when a browser can show it as an image. */
+	imageUrl: string | null;
+	/** What the image shows, as described by AI or a person; null when not described. */
+	description: string | null;
+}
+
+export function artifactExtra(a: Artifact, engagementId: string): ArtifactExtra {
+	return {
+		kind: 'artifact',
+		imageUrl: isShowableImage(a) ? `/e/${engagementId}/documents/${a.id}/file` : null,
+		description: a.description ? a.description.replace(/^\[Image described by [^\]]*\]\s*/, '') : null
+	};
+}
+
 export function isShowableImage(a: Artifact): boolean {
 	if (!a.fileHash) return false;
 	const type = (a.mimeType ?? '').split(';')[0]!.trim();
