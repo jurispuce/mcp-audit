@@ -225,7 +225,7 @@
 		</div>
 	{:else}
 		{#if error?.message}<div class="au-alert au-alert--danger" role="alert">{error.message}</div>{/if}
-		<form method="POST" action="?/save" class="au-finding__form" use:enhance={keep}>
+		<form id="{id}-form" method="POST" action="?/save" class="au-finding__form" use:enhance={keep}>
 			<input type="hidden" name="unit" value={card.unitId} />
 			{#if f}<input type="hidden" name="base_version" value={f.version} />{/if}
 			<div class="au-finding__value">
@@ -297,13 +297,33 @@
 				</label>
 			{/if}
 			{#if f?.status === 'proposed'}
-				<form method="POST" action="?/accept" use:enhance={keep}>
-					<input type="hidden" name="id" value={f.id} /><button
-						class="au-btn au-btn--primary au-btn--small"
-						type="submit"
-						aria-label="Accept proposal for {card.refCode}">Accept as draft</button
-					>
-				</form>
+				<!-- Accept as draft, with Accept and approve in its menu (#155). Approving takes the card's form,
+				     so changes made on the card are saved first and what is approved is what is shown. -->
+				<span class="au-splitbtn">
+					<form method="POST" action="?/accept" use:enhance={keep}>
+						<input type="hidden" name="id" value={f.id} /><button
+							class="au-btn au-btn--primary au-btn--small"
+							type="submit"
+							aria-label="Accept proposal for {card.refCode}">Accept as draft</button
+						>
+					</form>
+					<details class="au-splitbtn__more">
+						<summary
+							class="au-btn au-btn--primary au-btn--small"
+							aria-label="More ways to accept {card.refCode}"><span aria-hidden="true">▾</span></summary
+						>
+						<div class="au-splitbtn__menu">
+							<button
+								class="au-btn au-btn--small au-btn--ghost"
+								type="submit"
+								form="{id}-form"
+								formaction="?/saveAndApprove"
+								disabled={!chosen}
+								aria-label="Accept and approve {card.refCode}">Accept and approve</button
+							>
+						</div>
+					</details>
+				</span>
 				<form method="POST" action="?/reject" use:enhance={keep}>
 					<input type="hidden" name="id" value={f.id} /><button
 						class="au-btn au-btn--ghost au-btn--small"
@@ -312,16 +332,15 @@
 					>
 				</form>
 			{:else if f?.status === 'draft'}
-				<form method="POST" action="?/approve" use:enhance={keep}>
-					<input type="hidden" name="id" value={f.id} />
-					<input type="hidden" name="base_version" value={f.version} />
-					<button
-						class="au-btn au-btn--primary"
-						type="submit"
-						disabled={!f.value}
-						aria-label="Approve {card.refCode}">Approve</button
-					>
-				</form>
+				<!-- Approves what the card shows: unsaved changes are saved first (#155). -->
+				<button
+					class="au-btn au-btn--primary"
+					type="submit"
+					form="{id}-form"
+					formaction="?/saveAndApprove"
+					disabled={!chosen}
+					aria-label="Approve {card.refCode}">Approve</button
+				>
 			{/if}
 		</div>
 	{/if}

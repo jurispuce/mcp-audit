@@ -124,7 +124,7 @@ test('the five buttons run their skills and produce proposals, reviewed on the s
 	await expect(page.getByTestId('no-proposals')).toBeVisible();
 });
 
-test('Findings: reword a rationale with AI for the value the auditor chose, then accept and approve several together (#151)', async ({
+test('Findings: reword a rationale with AI for the value the auditor chose, then accept and approve it, and approve several together (#151, #155)', async ({
 	page,
 	baseURL
 }) => {
@@ -133,19 +133,20 @@ test('Findings: reword a rationale with AI for the value the auditor chose, then
 	const { units } = (await call(client, 'list_assessment_units', { engagement_id: e.id })) as {
 		units: { id: string }[];
 	};
-	const [a, b] = units as [{ id: string }, { id: string }];
+	const [a, b, c] = units as [{ id: string }, { id: string }, { id: string }];
 	await call(client, 'propose_finding', {
 		engagement_id: e.id,
 		unit_id: a.id,
 		value: 'ofi',
 		rationale: 'The review could be automated.'
 	});
-	await call(client, 'propose_finding', {
-		engagement_id: e.id,
-		unit_id: b.id,
-		value: 'na',
-		rationale: 'Not received yet.'
-	});
+	for (const u of [b, c])
+		await call(client, 'propose_finding', {
+			engagement_id: e.id,
+			unit_id: u.id,
+			value: 'na',
+			rationale: 'Not received yet.'
+		});
 	await client.close();
 
 	await page.goto(`/e/${e.id}/findings/to-approve`);
@@ -166,7 +167,14 @@ test('Findings: reword a rationale with AI for the value the auditor chose, then
 	await expect(why).toHaveValue(/^Reworded for Observation/);
 	await expect(reword).toContainText('Done');
 
-	// Both accepted as drafts together, then approved together.
+	// Accept and approve in one step from the menu, with the auditor's edit saved first (#155).
+	await why.fill('Reworded and edited by the auditor.');
+	await card.getByLabel(/^More ways to accept/).click();
+	await card.getByRole('button', { name: /^Accept and approve / }).click();
+	await expect(page.getByRole('status')).toHaveText('Approved. The finding is now a conclusion.');
+	await expect(card).toHaveCount(0);
+
+	// The rest approved together, AI proposals included (#155).
 	const bar = page.getByTestId('selection-bar');
 	await page
 		.getByRole('checkbox', { name: /^Select / })
@@ -174,18 +182,11 @@ test('Findings: reword a rationale with AI for the value the auditor chose, then
 		.check();
 	await bar.getByRole('button', { name: 'Select all 2' }).click();
 	await bar.getByRole('button', { name: 'Approve selected' }).click();
-	await expect(bar.getByTestId('selection-result')).toHaveText(
-		'0 approved. 2 skipped: proposed by AI: accept it as a draft first.'
-	);
-	await bar.getByRole('button', { name: 'Select all 2' }).click();
-	await bar.getByRole('button', { name: 'Accept selected as drafts' }).click();
-	await expect(bar.getByTestId('selection-result')).toHaveText('2 accepted as drafts.');
-	await expect(card.getByTestId('finding-status')).toHaveText('Draft');
-	await bar.getByRole('button', { name: 'Select all 2' }).click();
-	await bar.getByRole('button', { name: 'Approve selected' }).click();
 	await expect(page.getByText('Nothing waiting for approval.')).toBeVisible();
 	await page.goto(`/e/${e.id}/findings/conclusions`);
-	await expect(page.locator(`[id="unit-${a.id}"]`).getByTestId('finding-status')).toHaveText('Conclusion');
+	const done = page.locator(`[id="unit-${a.id}"]`);
+	await expect(done.getByTestId('finding-status')).toHaveText('Conclusion');
+	await expect(done).toContainText('Reworded and edited by the auditor.');
 });
 
 test('a job shows progress and can be cancelled; failures are reported; the engagement model limit applies (#63, #64)', async ({

@@ -472,6 +472,56 @@ export function approveFinding(
 	return findingById(app, engagementId, id);
 }
 
+/** Line ends as a browser sends them (CRLF) or as stored: the same text either way. */
+const sameText = (a: string | null | undefined, b: string | null | undefined) =>
+	(a ?? '').replace(/\r\n/g, '\n').trim() === (b ?? '').replace(/\r\n/g, '\n').trim();
+
+/** Whether the card's form says something other than the stored finding (value, rationale, evidence). */
+function differsFrom(f: Finding, input: FindingInput): boolean {
+	if (input.findingValueId !== undefined && (input.findingValueId || null) !== (f.value?.id ?? null))
+		return true;
+	if (input.rationale !== undefined && !sameText(input.rationale, f.rationale)) return true;
+	if (input.evidenceItemIds !== undefined) {
+		const a = [...new Set(input.evidenceItemIds)].sort().join(',');
+		const b = [...new Set(f.evidenceItemIds)].sort().join(',');
+		if (a !== b) return true;
+	}
+	return false;
+}
+
+/**
+ * Approve what the card shows, in one step (#155). Changes on the card are saved first as the person's
+ * draft; an unchanged AI proposal is accepted as it is. Either way the history keeps both steps. A
+ * person's action in the app only, as every approval.
+ */
+export function saveAndApprove(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	unitId: string,
+	input: FindingInput,
+	baseVersion?: number
+): Finding {
+	requireHuman(actor, 'Approving a finding');
+	if (actor.channel !== 'ui') throw new ForbiddenError('Approving a finding is done in the app.');
+	return app.sqlite.transaction(() => {
+		const f = findingOfUnit(app, engagementId, unitId);
+		if (f?.status === 'approved')
+			throw new ValidationError('This finding is approved and locked. Reopen it to change it.');
+		const value = input.findingValueId !== undefined ? input.findingValueId : (f?.value?.id ?? null);
+		if (!value) throw new ValidationError('Choose a finding value before approving.');
+		let current: Finding;
+		if (!f || differsFrom(f, input))
+			current = saveDraft(app, actor, engagementId, unitId, input, baseVersion);
+		else if (f.status === 'proposed') {
+			if (baseVersion !== undefined && baseVersion !== f.version)
+				throw new ValidationError('The finding changed meanwhile. Reload to see the newest version.');
+			current = acceptProposal(app, actor, engagementId, f.id);
+		} else current = f;
+		return approveFinding(app, actor, engagementId, current.id);
+	})();
+}
+
 export function reopenFinding(app: AppDatabase, actor: Actor, engagementId: string, id: string): Finding {
 	requireHuman(actor, 'Reopening a conclusion');
 	const f = findingById(app, engagementId, id);
@@ -496,7 +546,9 @@ export function approveFindings(
 	app: AppDatabase,
 	actor: Actor,
 	engagementId: string,
-	ids: string[]
+	ids: string[],
+	/** Approve AI proposals too, accepting each first (#155); otherwise they are skipped. */
+	options: { acceptProposals?: boolean } = {}
 ): { done: number; skipped: { id: string; reason: string }[] } {
 	requireHuman(actor, 'Approving findings');
 	const unique = [...new Set(ids.filter(Boolean))];
@@ -509,7 +561,7 @@ export function approveFindings(
 			? 'not found.'
 			: f.status === 'approved'
 				? 'already approved.'
-				: f.status === 'proposed'
+				: f.status === 'proposed' && !options.acceptProposals
 					? 'proposed by AI: accept it as a draft first.'
 					: !f.value
 						? 'no finding value.'
@@ -518,7 +570,10 @@ export function approveFindings(
 			result.skipped.push({ id, reason });
 			continue;
 		}
-		approveFinding(app, actor, engagementId, id);
+		app.sqlite.transaction(() => {
+			if (f!.status === 'proposed') acceptProposal(app, actor, engagementId, id);
+			approveFinding(app, actor, engagementId, id);
+		})();
 		result.done++;
 	}
 	return result;

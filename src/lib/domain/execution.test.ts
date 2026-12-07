@@ -26,6 +26,7 @@ import {
 	approveFinding,
 	approveFindings,
 	proposeFinding,
+	saveAndApprove,
 	rejectProposal,
 	reopenFinding,
 	saveDraft,
@@ -347,6 +348,71 @@ describe('findings and approval (#57, #58)', () => {
 		]);
 		const empty = saveDraft(app, human, e.id, i, { findingValueId: null, rationale: 'Not decided yet' });
 		expect(approveFindings(app, human, e.id, [empty.id]).skipped[0]!.reason).toBe('no finding value.');
+	});
+
+	it('accepts and approves in one step: an unchanged proposal as it is, the card’s changes saved first (#155)', () => {
+		const [b, i] = unitCards(app, e.id).map((c) => c.unitId) as [string, string];
+		const p = proposeFinding(app, ai, e.id, b, {
+			findingValueId: value('obs'),
+			rationale: 'Line one.\nLine two.',
+			evidenceItemIds: []
+		});
+		expect(() => saveAndApprove(app, ai, e.id, b, { findingValueId: value('obs') }, p.version)).toThrow(
+			ForbiddenError
+		);
+		// The browser sends CRLF; the text is the same, so the proposal is accepted as it is.
+		const a1 = saveAndApprove(
+			app,
+			human,
+			e.id,
+			b,
+			{ findingValueId: value('obs'), rationale: 'Line one.\r\nLine two.', evidenceItemIds: [] },
+			p.version
+		);
+		expect(a1).toMatchObject({ status: 'approved', rationale: 'Line one.\nLine two.' });
+		expect(getItemHistory(app, 'finding', p.id).map((h) => [h.channel, h.note])).toEqual([
+			['ui', 'Approved'],
+			['ui', 'Proposal accepted as draft'],
+			['mcp', null]
+		]);
+		expect(() => saveAndApprove(app, human, e.id, b, { findingValueId: value('obs') })).toThrow(/locked/);
+
+		// Changed on the card: saved as the person's draft first, then approved.
+		const q = proposeFinding(app, ai, e.id, i, { findingValueId: value('ofi'), rationale: 'Automate it' });
+		expect(() =>
+			saveAndApprove(app, human, e.id, i, { findingValueId: null, rationale: 'Undecided' }, q.version)
+		).toThrow(/Choose a finding value before approving/);
+		const a2 = saveAndApprove(
+			app,
+			human,
+			e.id,
+			i,
+			{ findingValueId: value('obs'), rationale: 'Reviews are not recorded.', evidenceItemIds: [] },
+			q.version
+		);
+		expect(a2).toMatchObject({
+			status: 'approved',
+			value: { code: 'obs' },
+			rationale: 'Reviews are not recorded.'
+		});
+		expect(getItemHistory(app, 'finding', q.id).map((h) => [h.channel, h.note])).toEqual([
+			['ui', 'Approved'],
+			['ui', null],
+			['mcp', null]
+		]);
+	});
+
+	it('approving a selection can take AI proposals too, accepting each first (#155)', () => {
+		const [b, i] = unitCards(app, e.id).map((c) => c.unitId) as [string, string];
+		const p = proposeFinding(app, ai, e.id, b, { findingValueId: value('obs'), rationale: 'Outdated' });
+		const d = saveDraft(app, human, e.id, i, { findingValueId: value('na'), rationale: 'Not received' });
+		const r = approveFindings(app, human, e.id, [p.id, d.id], { acceptProposals: true });
+		expect(r).toEqual({ done: 2, skipped: [] });
+		expect(getItemHistory(app, 'finding', p.id).map((h) => h.note)).toEqual([
+			'Approved',
+			'Proposal accepted as draft',
+			null
+		]);
 	});
 
 	it('an observation or opportunity for improvement can be proposed while a suspected issue is open (#145)', () => {
