@@ -509,7 +509,7 @@ test('Run, Inbox: an image shows what it shows, and Process with AI proposes its
 	await item.getByRole('link', { name: 'SCR-inbox.png' }).click();
 	await expect(page.getByTestId('artifact-description')).toContainText('Findings: 2 high');
 	await expect(page.getByRole('dialog').getByRole('img', { name: 'SCR-inbox.png' })).toHaveCount(1);
-	await page.getByRole('button', { name: 'Close' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
 
 	const ai = item.getByTestId('ai-process-SCR-inbox.png');
 	await ai.getByRole('button', { name: 'Process with AI' }).click();

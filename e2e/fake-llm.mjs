@@ -220,11 +220,13 @@ const SCRIPTS = {
 	process_file: [
 		({ ctx }) => [toolCall('list_events', { engagement_id: ctx.engagement_id })],
 		({ ctx, results }) => {
-			const ev = ctx.event_id ?? results[0]?.events?.[0]?.id;
-			return ev ? [toolCall('get_event_status', { engagement_id: ctx.engagement_id, event_id: ev })] : null;
+			const ids = ctx.event_id ? [ctx.event_id] : (results[0]?.events ?? []).map((x) => x.id);
+			return ids.length
+				? ids.map((id) => toolCall('get_event_status', { engagement_id: ctx.engagement_id, event_id: id }))
+				: null;
 		},
 		({ ctx, results }) => {
-			const item = results[1]?.evidence?.[0];
+			const item = results.slice(1).flatMap((r) => r?.evidence ?? [])[0];
 			if (!item) return null;
 			return [
 				toolCall('link_evidence', {
