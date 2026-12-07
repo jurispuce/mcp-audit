@@ -244,6 +244,7 @@
 				<AiAction
 					action="propose_findings"
 					label="Reword with AI"
+					testid="ai-reword"
 					context={{ unit_id: card.unitId, value_id: chosen || undefined }}
 					validate={() => (chosen ? null : 'Choose a finding value first.')}
 				/>

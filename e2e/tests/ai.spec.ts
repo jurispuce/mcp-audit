@@ -152,7 +152,7 @@ test('Findings: reword a rationale with AI for the value the auditor chose, then
 	const card = page.locator(`[id="unit-${a.id}"]`);
 	const why = card.getByLabel('Rationale');
 	await expect(why).toHaveValue('The review could be automated.');
-	const reword = card.getByTestId('ai-propose_findings');
+	const reword = card.getByTestId('ai-reword');
 	await card.getByLabel('Finding', { exact: true }).selectOption({ label: 'Not decided' });
 	await reword.getByRole('button', { name: 'Reword with AI' }).click();
 	await expect(reword.getByRole('alert')).toHaveText('Choose a finding value first.');
