@@ -45,84 +45,85 @@
 
 <details class="au-finding__add" bind:open data-testid="add-evidence-{refCode}">
 	<summary>Add evidence</summary>
-	<form
-		method="POST"
-		action="?/addEvidence"
-		enctype="multipart/form-data"
-		class="au-form"
-		use:enhance={({ formData }) => {
-			for (const p of pasted) formData.append('files', p.file, p.name);
-			busy = true;
-			msg = null;
-			return async ({ result, update }) => {
-				busy = false;
-				if (result.type === 'success') {
-					for (const p of pasted) URL.revokeObjectURL(p.url);
-					pasted = [];
-					msg = { ok: true, text: String((result.data as { success?: string })?.success ?? 'Added.') };
-					await update({ reset: true });
-				} else if (result.type === 'failure') {
-					msg = { ok: false, text: String((result.data as { message?: string })?.message ?? 'Not added.') };
-				} else await update({ reset: false });
-			};
-		}}
-	>
-		<input type="hidden" name="unit" value={unitId} />
-		<div class="au-field au-wide">
-			<label for="ae-note-{unitId}">Note</label>
-			<textarea id="ae-note-{unitId}" name="note" rows="3" {onpaste}></textarea>
-			<span class="au-muted">What you saw or were told. Paste a screenshot here to add it.</span>
-		</div>
-		{#if pasted.length}
-			<ul class="au-pasted au-wide" aria-label="Pasted images">
-				{#each pasted as p, i (p.url)}
-					<li>
-						<img src={p.url} alt={p.name} />
-						<button class="au-btn au-btn--small au-btn--ghost" type="button" onclick={() => unpaste(i)}
-							>Remove {p.name}</button
-						>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-		<div class="au-field au-wide">
-			<label for="ae-files-{unitId}">Files</label>
-			<input id="ae-files-{unitId}" name="files" type="file" multiple />
-		</div>
-		<fieldset class="au-stack au-wide">
-			<legend>It supports</legend>
-			{#each evidence as x (x.id)}
-				<label class="au-check-row"
-					><input type="checkbox" name="item" value={x.id} aria-label="The new evidence supports: {x.text}" />
-					{x.text}</label
-				>
-			{/each}
-			<div class="au-field">
-				<label for="ae-new-{unitId}"
-					>{evidence.length ? 'Or new planned evidence' : 'New planned evidence'}</label
-				>
-				<input
-					id="ae-new-{unitId}"
-					name="new_item"
-					placeholder="For example: Configuration baseline for laptops"
-				/>
+	<!-- Only while open: the card stays light, and its own evidence labels stay unique. -->
+	{#if open}<form
+			method="POST"
+			action="?/addEvidence"
+			enctype="multipart/form-data"
+			class="au-form"
+			use:enhance={({ formData }) => {
+				for (const p of pasted) formData.append('files', p.file, p.name);
+				busy = true;
+				msg = null;
+				return async ({ result, update }) => {
+					busy = false;
+					if (result.type === 'success') {
+						for (const p of pasted) URL.revokeObjectURL(p.url);
+						pasted = [];
+						msg = { ok: true, text: String((result.data as { success?: string })?.success ?? 'Added.') };
+						await update({ reset: true });
+					} else if (result.type === 'failure') {
+						msg = { ok: false, text: String((result.data as { message?: string })?.message ?? 'Not added.') };
+					} else await update({ reset: false });
+				};
+			}}
+		>
+			<input type="hidden" name="unit" value={unitId} />
+			<div class="au-field au-wide">
+				<label for="ae-note-{unitId}">Note</label>
+				<textarea id="ae-note-{unitId}" name="note" rows="3" {onpaste}></textarea>
+				<span class="au-muted">What you saw or were told. Paste a screenshot here to add it.</span>
 			</div>
-		</fieldset>
-		<div class="au-field">
-			<label for="ae-suff-{unitId}">How well</label>
-			<select id="ae-suff-{unitId}" name="sufficiency">
-				<option value="supports">Supports it</option>
-				<option value="partial">Partly supports it</option>
-				<option value="contradicts">Contradicts it</option>
-			</select>
-		</div>
-		<div class="au-wide au-row au-wrap">
-			<button class="au-btn au-btn--small au-btn--primary" type="submit" disabled={busy}
-				>{busy ? 'Adding…' : 'Add as evidence'}</button
-			>
-			{#if msg}<span class={msg.ok ? 'au-muted' : 'au-field__error'} role={msg.ok ? 'status' : 'alert'}
-					>{msg.text}</span
-				>{/if}
-		</div>
-	</form>
+			{#if pasted.length}
+				<ul class="au-pasted au-wide" aria-label="Pasted images">
+					{#each pasted as p, i (p.url)}
+						<li>
+							<img src={p.url} alt={p.name} />
+							<button class="au-btn au-btn--small au-btn--ghost" type="button" onclick={() => unpaste(i)}
+								>Remove {p.name}</button
+							>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			<div class="au-field au-wide">
+				<label for="ae-files-{unitId}">Files</label>
+				<input id="ae-files-{unitId}" name="files" type="file" multiple />
+			</div>
+			<fieldset class="au-stack au-wide">
+				<legend>It supports</legend>
+				{#each evidence as x (x.id)}
+					<label class="au-check-row"
+						><input type="checkbox" name="item" value={x.id} />
+						{x.text}</label
+					>
+				{/each}
+				<div class="au-field">
+					<label for="ae-new-{unitId}"
+						>{evidence.length ? 'Or new planned evidence' : 'New planned evidence'}</label
+					>
+					<input
+						id="ae-new-{unitId}"
+						name="new_item"
+						placeholder="For example: Configuration baseline for laptops"
+					/>
+				</div>
+			</fieldset>
+			<div class="au-field">
+				<label for="ae-suff-{unitId}">How well</label>
+				<select id="ae-suff-{unitId}" name="sufficiency">
+					<option value="supports">Supports it</option>
+					<option value="partial">Partly supports it</option>
+					<option value="contradicts">Contradicts it</option>
+				</select>
+			</div>
+			<div class="au-wide au-row au-wrap">
+				<button class="au-btn au-btn--small au-btn--primary" type="submit" disabled={busy}
+					>{busy ? 'Adding…' : 'Add as evidence'}</button
+				>
+				{#if msg}<span class={msg.ok ? 'au-muted' : 'au-field__error'} role={msg.ok ? 'status' : 'alert'}
+						>{msg.text}</span
+					>{/if}
+			</div>
+		</form>{/if}
 </details>
