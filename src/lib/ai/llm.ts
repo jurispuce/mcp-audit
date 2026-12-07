@@ -39,6 +39,33 @@ export interface ChatResult {
 	 * (Claude, through LiteLLM's thinking_blocks) need it sent back unchanged on the next request.
 	 */
 	message: Extract<ChatMessage, { role: 'assistant' }>;
+	/** What the call used (#157): tokens from the answer, cost and call id where the gateway says. */
+	usage: CallUsage;
+}
+
+export interface CallUsage {
+	promptTokens: number | null;
+	completionTokens: number | null;
+	/** US dollars, as LiteLLM reports it in x-litellm-response-cost; null when the gateway does not. */
+	cost: number | null;
+	/** The gateway's id for the call (x-litellm-call-id), to recognise it in the gateway's spend logs. */
+	requestId: string | null;
+}
+
+/** Read what a call used from the gateway's answer and headers. */
+export function usageOf(
+	body: { usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } },
+	headers: Headers | null
+): CallUsage {
+	const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+	const costHeader = headers?.get('x-litellm-response-cost');
+	const cost = costHeader != null && costHeader.trim() !== '' ? Number(costHeader) : NaN;
+	return {
+		promptTokens: n(body.usage?.prompt_tokens),
+		completionTokens: n(body.usage?.completion_tokens),
+		cost: Number.isFinite(cost) && cost >= 0 ? cost : null,
+		requestId: headers?.get('x-litellm-call-id')?.trim() || null
+	};
 }
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -196,16 +223,27 @@ export async function chat(
 	const payload: Record<string, unknown> = { ...body };
 	if (body.tools?.length) payload.tool_choice = 'auto';
 	else delete payload.tools;
+	// The answer's headers carry what the gateway charged for it (#157).
+	let headersSeen: Headers | null = null;
+	const doFetch = opts.fetch ?? fetch;
 	const json = (await request(
 		gw,
 		'/chat/completions',
 		{ method: 'POST', body: JSON.stringify(payload) },
-		opts
+		{
+			...opts,
+			fetch: async (input, init) => {
+				const res = await doFetch(input, init);
+				headersSeen = res.headers;
+				return res;
+			}
+		}
 	)) as {
 		choices?: {
 			message?: { content?: string | null; tool_calls?: ToolCall[]; [extra: string]: unknown };
 			finish_reason?: string;
 		}[];
+		usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
 	};
 	const choice = json.choices?.[0];
 	if (!choice?.message) throw new LlmError('The model returned no answer.');
@@ -221,7 +259,8 @@ export async function chat(
 		content: message.content,
 		toolCalls,
 		finishReason: choice.finish_reason ?? null,
-		message
+		message,
+		usage: usageOf(json, headersSeen)
 	};
 }
 

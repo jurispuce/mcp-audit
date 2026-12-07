@@ -1,6 +1,7 @@
 <script lang="ts">
 	import EvidenceLinks from '#lib/components/plan/EvidenceLinks.svelte';
 	import type { EvidenceLinksExtra } from '#lib/domain/execution.ts';
+	import type { ArtifactExtra } from '#lib/domain/artifacts.ts';
 	import { tick } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -272,6 +273,21 @@
 							<dd>{d.value || '—'}</dd>
 						{/each}
 					</dl>
+					{#if data.item.type === 'artifact' && data.item.extra}
+						{@const art = data.item.extra as ArtifactExtra}
+						<!-- The image and what AI (or a person) said it shows (#160). -->
+						{#if art.imageUrl}
+							<a class="au-sheet__image" href={art.imageUrl} target="_blank" rel="noopener"
+								><img src={art.imageUrl} alt={data.item.label} loading="lazy" /></a
+							>
+						{/if}
+						{#if art.description}
+							<section class="au-sheet__description" data-testid="artifact-description">
+								<h3 class="au-section__title">What the image shows</h3>
+								<p>{art.description}</p>
+							</section>
+						{/if}
+					{/if}
 					{#if data.item.type === 'requirement' && data.item.extra}
 						<RequirementDetails
 							extra={data.item.extra as RequirementExtra}

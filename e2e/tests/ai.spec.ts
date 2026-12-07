@@ -122,6 +122,16 @@ test('the five buttons run their skills and produce proposals, reviewed on the s
 	await page.getByRole('button', { name: 'Accept all' }).click();
 	await expect(page.getByRole('status')).toHaveText('4 proposals accepted.');
 	await expect(page.getByTestId('no-proposals')).toBeVisible();
+
+	// What it cost (#157): the fake gateway prices each call at $0.0125.
+	const cost = page.getByTestId('rail-ai-cost');
+	await expect(cost).toHaveText(/^This audit: \$0\.\d\d of AI$/);
+	await expect(cost).not.toHaveText('This audit: $0.00 of AI');
+	await cost.click();
+	await expect(page).toHaveURL(new RegExp(`/e/${e.id}/ai-cost$`));
+	await expect(page.getByTestId('cost-by-model')).toContainText('fake-tools');
+	await expect(page.getByTestId('cost-by-action')).toContainText('Derive roles from documents');
+	await expect(page.getByTestId('cost-runs')).toContainText('Draft plan');
 });
 
 test('Findings: reword a rationale with AI for the value the auditor chose, then accept and approve it, and approve several together (#151, #155)', async ({
@@ -485,6 +495,38 @@ test('Describe images: screenshots get a description to read and link; a person 
 	await expect(page.getByRole('status')).toHaveText('Description of SCR-20261201-ozcy.png saved.');
 	await expect(image.getByTestId('image-description')).toContainText('both on the VPN gateway');
 	await expect(image.getByTestId('image-description')).not.toContainText('Written by AI');
+});
+
+test('Run, Inbox: an image shows what it shows, and Process with AI proposes its links (#160)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/setup/documents`);
+	await page.getByLabel('Upload documents').setInputFiles({
+		name: 'SCR-inbox.png',
+		mimeType: 'image/png',
+		buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4, 5, 6])
+	});
+	await page.getByRole('button', { name: 'Upload', exact: true }).click();
+	await runAction(page, 'describe_images', 'Describe images');
+
+	await page.goto(`/e/${e.id}/run/inbox`);
+	const item = page.getByTestId('inbox-SCR-inbox.png');
+	const described = item.getByTestId('inbox-description');
+	await described.getByText('What the image shows').click();
+	await expect(described).toContainText('Findings: 2 high, 5 medium, 11 low.');
+
+	// The details panel shows the image and its description.
+	await item.getByRole('link', { name: 'SCR-inbox.png' }).click();
+	await expect(page.getByTestId('artifact-description')).toContainText('Findings: 2 high');
+	await expect(page.getByRole('dialog').getByRole('img', { name: 'SCR-inbox.png' })).toHaveCount(1);
+	await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+
+	const ai = item.getByTestId('ai-process-SCR-inbox.png');
+	await ai.getByRole('button', { name: 'Process with AI' }).click();
+	await expect(ai).toHaveAttribute('data-status', 'succeeded', { timeout: 20_000 });
+	await page.goto(`/e/${e.id}/proposals?type=link`);
+	await expect(page.getByRole('list', { name: 'Proposals' })).toContainText('SCR-inbox.png →');
 });
 
 test('Process uploaded files: a procedure at an event gives internal requirements, follow-up evidence and a link (#139)', async ({

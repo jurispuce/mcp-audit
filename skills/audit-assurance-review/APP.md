@@ -17,7 +17,7 @@ You run inside mcp-audit as one action started by an auditor, for one assessment
 
 ## Steps
 
-1. `list_assessment_units` for the units and the finding scale (codes such as `na`, `c`, `cp`, `cn`, `ofi`, `obs`, `minor`, `major`). Take the unit in the task, or every unit with no finding.
+1. `list_assessment_units` for the units and the finding scale (codes such as `na`, `c`, `cp`, `cn`, `ofi`, `obs`, `minor`, `major`). Take the units the task names (a whole engagement comes to you a batch at a time; do not list the others). Otherwise pass `without_finding: true` and follow `next_offset` page by page.
 2. For each, `get_assessment_unit`: requirement text and criteria, criticality, internal rules, planned evidence with links (locator, excerpt, sufficiency), suspected issues.
 3. First ask: is there enough evidence to conclude anything? This needs each criterion addressed, records for operation over time (not testimony alone), the right period and scope, and no high-criticality item resting on one source. If not, propose `na` and list exactly what is missing.
 4. Otherwise choose from the scale:

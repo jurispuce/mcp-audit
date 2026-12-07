@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { NotFoundError } from '#lib/domain/errors.ts';
 import { aiAvailable } from '#lib/domain/ai-settings.ts';
+import { engagementCostTotal } from '#lib/domain/ai-usage.ts';
 import { getEngagement } from '#lib/domain/engagements.ts';
 import { listJobs } from '#lib/domain/jobs.ts';
 import { proposalSummary } from '#lib/domain/proposals.ts';
@@ -29,6 +30,8 @@ export const load: LayoutServerLoad = ({ params, route, locals, cookies }) => {
 		return {
 			engagement,
 			proposals: proposalSummary(app, engagement.id),
+			// What the in-app AI has cost this engagement so far, for the side rail (#157).
+			aiCost: engagementCostTotal(app, engagement.id),
 			// The path bar (#115): where this screen sits in the audit path, and what is next.
 			pathBar: pathBar(app, engagement.id, cookies),
 			// Whether the AI buttons can run here: AI allowed on the engagement and a checked model set up.

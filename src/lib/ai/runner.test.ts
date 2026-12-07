@@ -9,7 +9,7 @@ import type { Engagement } from '#lib/domain/engagements.ts';
 import { findingScaleOf, updateEngagement, getEngagement } from '#lib/domain/engagements.ts';
 import { listLinks } from '#lib/domain/execution.ts';
 import { listFindings, saveDraft, unitCards } from '#lib/domain/findings.ts';
-import { getArtifact, getArtifactText, uploadArtifacts } from '#lib/domain/artifacts.ts';
+import { artifactExtra, getArtifact, getArtifactText, uploadArtifacts } from '#lib/domain/artifacts.ts';
 import { describeImage } from '#lib/domain/image-descriptions.ts';
 import { getItemHistory } from '#lib/domain/items.ts';
 import { listInternal } from '#lib/domain/internal.ts';
@@ -23,7 +23,7 @@ import type { Actor } from '#lib/domain/write.ts';
 import { fakeLlmFetch } from '../../../e2e/fake-llm.mjs';
 import { makePdf } from '../../../tests/fixtures/make-docs';
 import type { FetchLike } from './llm';
-import { ACTION_TOOLS, cancelJob, skillInstructions, startJob, taskText } from './runner';
+import { ACTION_TOOLS, cancelJob, findingBatchesFor, skillInstructions, startJob, taskText } from './runner';
 
 let app: AppDatabase;
 let dir: string;
@@ -559,5 +559,92 @@ describe('Reword with AI (#151)', () => {
 		expect(f).toMatchObject({ status: 'proposed', value: { code: 'obs' } });
 		expect(f.rationale).toContain('Reworded for Observation');
 		expect(getItemHistory(app, 'finding', f.id).map((h) => h.channel)).toEqual(['ai', 'ui']);
+	});
+});
+
+describe('Process with AI on Run, Inbox (#160)', () => {
+	it('processes one file without an event: proposes links to planned evidence anywhere in the engagement', async () => {
+		const files = path.join(dir, 'files');
+		const [up] = await uploadArtifacts(app, human, files, e.id, [
+			{ name: 'leavers.txt', type: 'text/plain', bytes: new TextEncoder().encode('Leaver list 2026.') }
+		]);
+		const file = up!.artifact!;
+		expect(taskText('process_files', { artifact_id: file.id })).toMatch(
+			/Process file .* from Run, Inbox: .*belongs to no event.*get_event_status for each event/s
+		);
+		await expect(run('process_files', {})).rejects.toThrow(/Choose the event/);
+
+		const job = await run('process_files', { artifact_id: file.id });
+		expect(job.status).toBe('succeeded');
+		expect(job.context).toEqual({ engagement_id: e.id, artifact_id: file.id });
+		const links = listLinks(app, e.id).filter((l) => l.artifactId === file.id);
+		expect(links).toHaveLength(1);
+		expect(links[0]).toMatchObject({ status: 'proposed', locator: 'whole image' });
+	});
+
+	it('shows an image and what it shows; other files have neither', async () => {
+		const files = path.join(dir, 'files');
+		const [png, txt] = await uploadArtifacts(app, human, files, e.id, [
+			{ name: 'shot.png', type: 'image/png', bytes: new TextEncoder().encode('png') },
+			{ name: 'notes.txt', type: 'text/plain', bytes: new TextEncoder().encode('Notes.') }
+		]);
+		expect(artifactExtra(png!.artifact!, e.id)).toEqual({
+			kind: 'artifact',
+			imageUrl: `/e/${e.id}/documents/${png!.artifact!.id}/file`,
+			description: null
+		});
+		expect(artifactExtra({ ...txt!.artifact!, description: null }, e.id).imageUrl).toBeNull();
+		expect(
+			artifactExtra({ ...png!.artifact!, description: '[Image described by m for A]\n\nA login page.' }, e.id)
+				.description
+		).toBe('A login page.');
+	});
+});
+
+describe('Propose findings on a long engagement (#168)', () => {
+	it('works through the units without a finding in batches, and a run again continues with the rest', async () => {
+		const job = { action: 'propose_findings' as const, context: { engagement_id: e.id } };
+		expect(findingBatchesFor(app, job, 3)!.map((b) => b.length)).toEqual([3, 3, 2]);
+		expect(findingBatchesFor(app, { ...job, context: { ...job.context, unit_id: 'u1' } })).toBeNull();
+		expect(taskText('propose_findings', { unit_ids: 'a,b' })).toMatch(/each of these assessment units.*a, b/);
+
+		// The fake model proposes for the first unit of each batch: eight units are one batch.
+		const first = await run('propose_findings');
+		expect(first.status).toBe('succeeded');
+		expect(first.summary).toMatch(
+			/^Findings proposed for 1 of the 8 units that had none\. 7 still have none/
+		);
+		expect(first.steps.some((s) => s.text === 'Units 1 to 8 of 8 without a finding.')).toBe(true);
+		expect(listFindings(app, e.id)).toHaveLength(1);
+
+		const again = await run('propose_findings');
+		expect(again.summary).toMatch(/^Findings proposed for 1 of the 7 units that had none/);
+		expect(listFindings(app, e.id)).toHaveLength(2);
+		expect(new Set(listFindings(app, e.id).map((f) => f.unitId)).size).toBe(2);
+	});
+});
+
+describe('AI cost of a run (#157)', () => {
+	it('records each model call with its tokens, cost and call id', async () => {
+		const job = await run('derive_roles');
+		const rows = app.sqlite.prepare('SELECT * FROM ai_usage WHERE job_id = ? ORDER BY at').all(job.id) as {
+			model: string;
+			cost: number;
+			prompt_tokens: number;
+			request_id: string;
+			source: string;
+			engagement_id: string;
+			action: string;
+		}[];
+		expect(rows.length).toBeGreaterThan(1);
+		expect(rows[0]).toMatchObject({
+			model: 'fake-tools',
+			cost: 0.0125,
+			prompt_tokens: 20,
+			source: 'live',
+			engagement_id: e.id,
+			action: 'derive_roles'
+		});
+		expect(new Set(rows.map((r) => r.request_id)).size).toBe(rows.length);
 	});
 });

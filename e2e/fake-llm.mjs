@@ -216,6 +216,33 @@ const SCRIPTS = {
 	],
 	// Process uploaded files (#139): an internal requirement from the event's file, a follow-up item that
 	// tests it, and a link from the file to the event's first open item.
+	// One file from Run, Inbox (#160): link it to the first planned evidence of the first event.
+	process_file: [
+		({ ctx }) => [toolCall('list_events', { engagement_id: ctx.engagement_id })],
+		({ ctx, results }) => {
+			const ids = ctx.event_id ? [ctx.event_id] : (results[0]?.events ?? []).map((x) => x.id);
+			return ids.length
+				? ids.map((id) => toolCall('get_event_status', { engagement_id: ctx.engagement_id, event_id: id }))
+				: null;
+		},
+		({ ctx, results }) => {
+			const item = results.slice(1).flatMap((r) => r?.evidence ?? [])[0];
+			if (!item) return null;
+			return [
+				toolCall('link_evidence', {
+					engagement_id: ctx.engagement_id,
+					links: [
+						{
+							artifact_id: ctx.artifact_id,
+							evidence_item_id: item.id,
+							locator: 'whole image',
+							sufficiency: 'supports'
+						}
+					]
+				})
+			];
+		}
+	],
 	process_files: [
 		({ ctx }) => [
 			toolCall('get_event_status', { engagement_id: ctx.engagement_id, event_id: ctx.event_id }),
@@ -303,6 +330,18 @@ const SCRIPTS = {
 				})
 			];
 		}
+	],
+	// Propose findings for the engagement, in batches (#168): one proposal, for the batch's first unit.
+	propose_findings_batch: [
+		({ ctx }) => [
+			toolCall('propose_finding', {
+				engagement_id: ctx.engagement_id,
+				unit_id: ctx.unit_ids.split(',')[0],
+				value: 'na',
+				rationale: 'No evidence has been received yet, so there is no reasonable assurance.',
+				confidence: 'medium'
+			})
+		]
 	],
 	propose_findings: [
 		({ ctx }) =>
@@ -476,7 +515,15 @@ async function completion(body) {
 	}
 
 	const { action, ctx } = contextOf(messages);
-	const script = SCRIPTS[action];
+	// One Inbox file (#160) and Propose findings in batches (#168) have scripts of their own.
+	const script =
+		SCRIPTS[
+			action === 'process_files' && ctx.artifact_id
+				? 'process_file'
+				: action === 'propose_findings' && ctx.unit_ids
+					? 'propose_findings_batch'
+					: action
+		];
 	if (!script) return { status: 200, json: reply(`No script for action "${action}".`) };
 	const results = toolResults(messages);
 	// Each script step makes one round of calls; the step is how many assistant turns came before.
@@ -644,7 +691,20 @@ export async function handleFakeLlm(method, pathname, body, bearer = '', query =
 	if (method === 'GET' && path === '/models') {
 		return { status: 200, json: { object: 'list', data: MODELS.map((id) => ({ id, object: 'model' })) } };
 	}
-	if (method === 'POST' && path === '/chat/completions') return charge(bearer) ?? completion(body ?? {});
+	if (method === 'POST' && path === '/chat/completions') {
+		const refused = charge(bearer);
+		if (refused) return refused;
+		// As LiteLLM does (#157): each answer's cost in US dollars and its call id, in headers.
+		const out = await completion(body ?? {});
+		callSeq += 1;
+		return {
+			...out,
+			headers: {
+				'x-litellm-response-cost': '0.0125',
+				'x-litellm-call-id': `fake-call-${Date.now()}-${callSeq}`
+			}
+		};
+	}
 	return { status: 404, json: { error: { message: `No route ${method} ${pathname}` } } };
 }
 
@@ -664,7 +724,7 @@ export function fakeLlmFetch() {
 		);
 		return new Response(JSON.stringify(res.json), {
 			status: res.status,
-			headers: { 'content-type': 'application/json' }
+			headers: { 'content-type': 'application/json', ...(res.headers ?? {}) }
 		});
 	};
 }
@@ -683,7 +743,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 				bearerOf(req.headers.authorization),
 				url.searchParams
 			);
-			res.writeHead(out.status, { 'content-type': 'application/json' });
+			res.writeHead(out.status, { 'content-type': 'application/json', ...(out.headers ?? {}) });
 			res.end(JSON.stringify(out.json));
 		})
 		// Keep idle connections open longer than clients do (Node's fetch drops them after 4 s), so a
