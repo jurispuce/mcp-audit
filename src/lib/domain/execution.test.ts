@@ -345,7 +345,7 @@ describe('findings and approval (#57, #58)', () => {
 		expect(approveFindings(app, human, e.id, [draft.id]).skipped).toEqual([
 			{ id: draft.id, reason: 'already approved.' }
 		]);
-		const empty = saveDraft(app, human, e.id, i, { rationale: 'Not decided yet' });
+		const empty = saveDraft(app, human, e.id, i, { findingValueId: null, rationale: 'Not decided yet' });
 		expect(approveFindings(app, human, e.id, [empty.id]).skipped[0]!.reason).toBe('no finding value.');
 	});
 
