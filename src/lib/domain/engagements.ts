@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { assertProfileUsable } from './ai-settings';
-import { isHuman } from './guards';
+import { isHuman, requireHuman } from './guards';
+import { readSetting, saveSetting } from './app-settings';
+import { isAdmin } from './users';
 import type { AppDatabase } from '#lib/db/client.ts';
-import { NotFoundError, ValidationError } from './errors';
+import { ForbiddenError, NotFoundError, ValidationError } from './errors';
 import { normalizeLanguage } from './library';
 import { registerEntity } from './registry';
 import { validatePlanInputs, type PlanInputs } from './plan-inputs';
@@ -306,13 +308,30 @@ export const TONES = ['neutral', 'ok', 'info', 'warn', 'danger'] as const;
 export const findingValueDefinition: EntityDefinition = registerEntity({
 	type: 'finding_value',
 	table: 'finding_value',
-	columns: ['finding_scale_id', 'code', 'label', 'position', 'tone', 'is_nonconformity'],
+	columns: [
+		'finding_scale_id',
+		'code',
+		'label',
+		'position',
+		'tone',
+		'is_nonconformity',
+		'mark',
+		'meaning',
+		'active'
+	],
 	fieldLabels: {
 		label: 'Label',
 		tone: 'Tone',
 		is_nonconformity: 'Non-conformity',
 		position: 'Position',
-		code: 'Code'
+		code: 'Code',
+		mark: 'Report mark',
+		meaning: 'Meaning',
+		active: 'Offered'
+	},
+	formatValue(column, value) {
+		if (['is_nonconformity', 'active', 'deleted'].includes(column)) return Number(value) === 1 ? 'Yes' : 'No';
+		return value == null ? '' : String(value);
 	},
 	parse(input, existing) {
 		const out: Row = {};
@@ -331,6 +350,20 @@ export const findingValueDefinition: EntityDefinition = registerEntity({
 			out.tone = tone;
 		}
 		if ('is_nonconformity' in input || !existing) out.is_nonconformity = input.is_nonconformity ? 1 : 0;
+		if ('mark' in input) {
+			const m = str(input.mark);
+			if (m.length > 8)
+				throw new ValidationError('Keep the mark short, for example MiN.', { mark: 'Too long' });
+			out.mark = m || null;
+		}
+		if ('meaning' in input) {
+			const m = str(input.meaning);
+			if (m.length > 500)
+				throw new ValidationError('Keep the meaning under 500 characters.', { meaning: 'Too long' });
+			out.meaning = m || null;
+		}
+		if ('active' in input || !existing)
+			out.active = input.active === false || input.active === 0 || input.active === '0' ? 0 : 1;
 		return out;
 	},
 	label: (row) => String(row.label)
@@ -340,16 +373,83 @@ export const findingValueDefinition: EntityDefinition = registerEntity({
  * The default scale (docs/data-model.md). Missing evidence gives the first value, never a non-conformity.
  * An opportunity for improvement and an observation (#145) are not non-conformities.
  */
-export const DEFAULT_FINDING_SCALE = [
-	{ code: 'na', label: 'No reasonable assurance', tone: 'neutral', is_nonconformity: false },
-	{ code: 'c', label: 'Conformity', tone: 'ok', is_nonconformity: false },
-	{ code: 'cp', label: 'Conformity with positive note', tone: 'ok', is_nonconformity: false },
-	{ code: 'cn', label: 'Conformity with auditor note', tone: 'info', is_nonconformity: false },
-	{ code: 'ofi', label: 'Opportunity for improvement', tone: 'info', is_nonconformity: false },
-	{ code: 'obs', label: 'Observation', tone: 'warn', is_nonconformity: false },
-	{ code: 'minor', label: 'Minor non-conformity', tone: 'warn', is_nonconformity: true },
-	{ code: 'major', label: 'Major non-conformity', tone: 'danger', is_nonconformity: true }
-] as const;
+export const DEFAULT_FINDING_SCALE: readonly DefaultValue[] = [
+	{
+		code: 'na',
+		label: 'No reasonable assurance',
+		tone: 'neutral',
+		is_nonconformity: false,
+		mark: 'NV',
+		meaning: 'Not verified: could not be assessed. The reason is stated under limitations.'
+	},
+	{
+		code: 'c',
+		label: 'Conformity',
+		tone: 'ok',
+		is_nonconformity: false,
+		mark: 'C',
+		meaning: 'Evidence is sufficient to conclude the requirement is met.'
+	},
+	{
+		code: 'cp',
+		label: 'Conformity with positive note',
+		tone: 'ok',
+		is_nonconformity: false,
+		mark: 'C',
+		meaning: 'Met, and something is done notably well.'
+	},
+	{
+		code: 'cn',
+		label: 'Conformity with auditor note',
+		tone: 'info',
+		is_nonconformity: false,
+		mark: 'C',
+		meaning: 'Met, with a remark worth recording.'
+	},
+	{
+		code: 'ofi',
+		label: 'Opportunity for improvement',
+		tone: 'info',
+		is_nonconformity: false,
+		mark: 'OFI',
+		meaning: 'Met; a change would make it more effective. No action required.'
+	},
+	{
+		code: 'obs',
+		label: 'Observation',
+		tone: 'warn',
+		is_nonconformity: false,
+		mark: 'O',
+		meaning: 'Met today; likely to become a non-conformity if left as it is.'
+	},
+	{
+		code: 'minor',
+		label: 'Minor non-conformity',
+		tone: 'warn',
+		is_nonconformity: true,
+		mark: 'MiN',
+		meaning: 'Obtained evidence shows a requirement is not met, in a limited way.'
+	},
+	{
+		code: 'major',
+		label: 'Major non-conformity',
+		tone: 'danger',
+		is_nonconformity: true,
+		mark: 'MaN',
+		meaning: 'A failure that puts the management system’s results in doubt.'
+	}
+];
+
+/** One value of a scale as Settings keeps the default and as a new engagement gets it (#164). */
+export interface DefaultValue {
+	code: string;
+	label: string;
+	tone: (typeof TONES)[number];
+	is_nonconformity: boolean;
+	mark: string | null;
+	meaning: string | null;
+	active?: boolean;
+}
 
 // ---- Read models
 
@@ -545,23 +645,42 @@ export interface FindingValue {
 	position: number;
 	tone: (typeof TONES)[number];
 	isNonconformity: boolean;
+	/** C, OFI, O, MiN, MaN, NV (#164). */
+	mark: string | null;
+	meaning: string | null;
+	active: boolean;
+	version: number;
 }
 
-export function findingScaleOf(app: AppDatabase, engagementId: string): FindingValue[] {
+/**
+ * The engagement's finding scale, in order: the values offered (#164), or with `all` the ones switched
+ * off too, for the scale editor.
+ */
+export function findingScaleOf(
+	app: AppDatabase,
+	engagementId: string,
+	options: { all?: boolean } = {}
+): FindingValue[] {
 	const e = getEngagement(app, engagementId);
 	if (!e.findingScaleId) return [];
 	return (
 		app.sqlite
 			.prepare('SELECT * FROM finding_value WHERE finding_scale_id = ? AND deleted = 0 ORDER BY position')
 			.all(e.findingScaleId) as Row[]
-	).map((r) => ({
-		id: String(r.id),
-		code: String(r.code),
-		label: String(r.label),
-		position: Number(r.position),
-		tone: r.tone as FindingValue['tone'],
-		isNonconformity: Number(r.is_nonconformity) === 1
-	}));
+	)
+		.map((r) => ({
+			id: String(r.id),
+			code: String(r.code),
+			label: String(r.label),
+			position: Number(r.position),
+			tone: r.tone as FindingValue['tone'],
+			isNonconformity: Number(r.is_nonconformity) === 1,
+			mark: (r.mark as string | null) ?? null,
+			meaning: (r.meaning as string | null) ?? null,
+			active: Number(r.active ?? 1) === 1,
+			version: Number(r.current_version)
+		}))
+		.filter((v) => options.all || v.active);
 }
 
 export interface Member {
@@ -642,7 +761,8 @@ export function createEngagement(app: AppDatabase, actor: Actor, input: CreateEn
 			{ engagement_id: engagementId, name: 'Default finding scale' },
 			{ id: scaleId }
 		);
-		DEFAULT_FINDING_SCALE.forEach((v, position) =>
+		// The default scale as an admin set it on Settings (#164), else the built-in one.
+		defaultScale(app).forEach((v, position) =>
 			createEntity(app, actor, findingValueDefinition, { finding_scale_id: scaleId, position, ...v })
 		);
 		createEntity(app, actor, scopeDefinition, {
@@ -700,4 +820,148 @@ export function setReportBasis(
 	const next = { ...e.reportBasis };
 	for (const k of REPORT_BASIS_FIELDS) if (k in input) next[k] = input[k] ?? null;
 	return updateEngagement(app, actor, e.id, baseVersion ?? e.version, { report_basis: next });
+}
+
+// ---- The finding scale per engagement and the default for new ones (#164)
+
+const DEFAULT_SCALE_KEY = 'finding_scale.default';
+
+/** The scale new engagements get: as an admin set it on Settings, else the built-in one. */
+export function defaultScale(app: AppDatabase): DefaultValue[] {
+	const saved = readSetting<DefaultValue[] | null>(app, DEFAULT_SCALE_KEY, null);
+	return saved?.length ? saved : DEFAULT_FINDING_SCALE.map((v) => ({ ...v }));
+}
+
+/** Who may change a scale: a lead auditor of the engagement, or an admin. */
+function requireScaleEditor(app: AppDatabase, actor: Actor, engagementId: string): void {
+	requireHuman(actor, 'Changing the finding scale');
+	if (isAdmin(app, actor)) return;
+	const lead = listMembers(app, engagementId).some(
+		(m) => m.userId === actor.userId && m.role === 'lead_auditor'
+	);
+	if (!lead)
+		throw new ForbiddenError(
+			'Only a lead auditor of this engagement or an admin can change its finding scale.'
+		);
+}
+
+function valueUsed(app: AppDatabase, valueId: string): number {
+	return (
+		app.sqlite
+			.prepare('SELECT count(*) AS n FROM finding WHERE finding_value_id = ? AND deleted = 0')
+			.get(valueId) as { n: number }
+	).n;
+}
+
+export interface ScaleValueInput {
+	label?: string;
+	mark?: string | null;
+	meaning?: string | null;
+	tone?: string;
+	is_nonconformity?: boolean;
+	active?: boolean;
+}
+
+/** Change one value of an engagement's scale. Its code never changes; Not verified always stays. */
+export function updateScaleValue(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	valueId: string,
+	baseVersion: number,
+	input: ScaleValueInput
+): FindingValue {
+	requireScaleEditor(app, actor, engagementId);
+	const v = findingScaleOf(app, engagementId, { all: true }).find((x) => x.id === valueId);
+	if (!v) throw new NotFoundError('Value not found in this engagement’s scale.');
+	if (v.code === 'na' && (input.active === false || input.is_nonconformity === true))
+		throw new ValidationError(
+			'No reasonable assurance (Not verified) always stays, and is never a non-conformity.'
+		);
+	if (input.active === false && v.active) {
+		const n = valueUsed(app, v.id);
+		if (n)
+			throw new ValidationError(
+				`${v.label} is the finding of ${n} ${n === 1 ? 'unit' : 'units'}. Change those first.`
+			);
+	}
+	if (
+		input.is_nonconformity !== undefined &&
+		input.is_nonconformity !== v.isNonconformity &&
+		valueUsed(app, v.id)
+	)
+		throw new ValidationError(`${v.label} is in use: whether it is a non-conformity cannot change now.`);
+	updateEntity(app, actor, findingValueDefinition, v.id, baseVersion, input as Record<string, unknown>);
+	return findingScaleOf(app, engagementId, { all: true }).find((x) => x.id === v.id)!;
+}
+
+/** Add a value to an engagement's scale, after the others; its code is made from the label. */
+export function addScaleValue(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	input: ScaleValueInput & { label: string }
+): FindingValue {
+	requireScaleEditor(app, actor, engagementId);
+	const e = getEngagement(app, engagementId);
+	const all = findingScaleOf(app, engagementId, { all: true });
+	const base =
+		input.label
+			.toLowerCase()
+			.normalize('NFKD')
+			.replace(/[^a-z0-9]+/g, '_')
+			.replace(/^_|_$/g, '')
+			.slice(0, 20) || 'value';
+	let code = base;
+	for (let i = 2; all.some((v) => v.code === code); i++) code = `${base}_${i}`;
+	const row = createEntity(app, actor, findingValueDefinition, {
+		finding_scale_id: e.findingScaleId,
+		code,
+		position: (all.at(-1)?.position ?? -1) + 1,
+		...input
+	}).row;
+	return findingScaleOf(app, engagementId, { all: true }).find((x) => x.id === String(row.id))!;
+}
+
+/** Move a value up or down the scale: the order the dropdown and the report use. */
+export function moveScaleValue(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	valueId: string,
+	direction: 'up' | 'down'
+): void {
+	requireScaleEditor(app, actor, engagementId);
+	const all = findingScaleOf(app, engagementId, { all: true });
+	const i = all.findIndex((v) => v.id === valueId);
+	const j = direction === 'up' ? i - 1 : i + 1;
+	if (i < 0 || j < 0 || j >= all.length) return;
+	app.sqlite.transaction(() => {
+		const [a, b] = [all[i]!, all[j]!];
+		updateEntity(app, actor, findingValueDefinition, a.id, a.version, { position: b.position });
+		updateEntity(app, actor, findingValueDefinition, b.id, b.version, { position: a.position });
+	})();
+}
+
+/** Set the scale new engagements get (#164). Admins only; Not verified must be in it. */
+export function saveDefaultScale(app: AppDatabase, actor: Actor, values: DefaultValue[]): void {
+	if (!isAdmin(app, actor)) throw new ForbiddenError('Only an admin can change the default finding scale.');
+	if (!values.some((v) => v.code === 'na'))
+		throw new ValidationError('The default scale keeps No reasonable assurance (Not verified).');
+	const clean = values.map((v) => {
+		const label = String(v.label ?? '').trim();
+		if (!label) throw new ValidationError('Every value needs a label.');
+		if (!(TONES as readonly string[]).includes(v.tone))
+			throw new ValidationError('Tone is neutral, ok, info, warn or danger.');
+		return {
+			code: String(v.code),
+			label,
+			tone: v.tone,
+			is_nonconformity: v.code === 'na' ? false : !!v.is_nonconformity,
+			mark: v.mark ? String(v.mark).trim().slice(0, 8) : null,
+			meaning: v.meaning ? String(v.meaning).trim().slice(0, 500) : null,
+			active: v.code === 'na' ? true : v.active !== false
+		};
+	});
+	saveSetting(app, DEFAULT_SCALE_KEY, clean);
 }

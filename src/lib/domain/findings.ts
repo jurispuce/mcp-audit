@@ -86,7 +86,8 @@ export const findingDefinition: EntityDefinition = registerEntity({
 	},
 	engagementOf: (app, row) => engagementGuard(app, row.engagement_id),
 	// F-01, F-02, … (#163), given once.
-	assign: (app, row) => ({ ref_code: nextFindingCode(app, String(row.engagement_id)) }),
+	assign: (app, row): Row =>
+		row.ref_code ? {} : { ref_code: nextFindingCode(app, String(row.engagement_id)) },
 	/** Approval fields are set by a person in the app only (CLAUDE.md rule 3). */
 	humanOnly: ['approved_by', 'approved_at', 'approved_version'],
 	/** A finding is a judgement: AI writes leave it proposed. */

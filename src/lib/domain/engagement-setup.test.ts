@@ -6,8 +6,13 @@ import type { AppDatabase } from '#lib/db/client.ts';
 import { createTestDatabase } from '#lib/db/test-db.ts';
 import './entities';
 import {
+	addScaleValue,
 	createEngagement,
+	defaultScale,
 	findingScaleOf,
+	moveScaleValue,
+	saveDefaultScale,
+	updateScaleValue,
 	listEngagements,
 	listMembers,
 	listScopes,
@@ -33,7 +38,8 @@ import {
 	setScopeMode,
 	upgradePin
 } from './selection';
-import { createFirstAdmin } from './users';
+import { createFirstAdmin, createUser } from './users';
+import { saveDraft, unitCards } from './findings';
 import { updateEntity, type Actor } from './write';
 
 let app: AppDatabase;
@@ -364,5 +370,113 @@ describe('Home audit path (#36, #115)', () => {
 		expect(o.path.steps[0]!.subs.find((x) => x.key === 'documents')!.fact).toBe(
 			'1 document · risk register found'
 		);
+	});
+});
+
+describe('finding scale per engagement (#164)', () => {
+	it('gives each value a report mark and meaning; Not verified prints as NV', () => {
+		const e = newEngagement();
+		expect(findingScaleOf(app, e.id).map((v) => v.mark)).toEqual([
+			'NV',
+			'C',
+			'C',
+			'C',
+			'OFI',
+			'O',
+			'MiN',
+			'MaN'
+		]);
+		expect(findingScaleOf(app, e.id)[0]!.meaning).toMatch(/stated under limitations/);
+	});
+
+	it('a lead auditor or admin renames, re-marks, reorders, adds and switches off values; Not verified stays', async () => {
+		const e = newEngagement();
+		const scale = () => findingScaleOf(app, e.id, { all: true });
+		const by = (code: string) => scale().find((v) => v.code === code)!;
+		const cp = updateScaleValue(app, human, e.id, by('cp').id, by('cp').version, {
+			label: 'Good practice',
+			mark: 'GP',
+			meaning: 'Met, and worth sharing.'
+		});
+		expect(cp).toMatchObject({ code: 'cp', label: 'Good practice', mark: 'GP' });
+		const off = updateScaleValue(app, human, e.id, by('cn').id, by('cn').version, { active: false });
+		expect(off.active).toBe(false);
+		expect(findingScaleOf(app, e.id).map((v) => v.code)).not.toContain('cn');
+		expect(() =>
+			updateScaleValue(app, human, e.id, by('na').id, by('na').version, { active: false })
+		).toThrow(/always stays/);
+		const added = addScaleValue(app, human, e.id, {
+			label: 'Strength',
+			mark: 'S',
+			meaning: 'Done notably well.'
+		});
+		expect(added).toMatchObject({ code: 'strength', active: true, isNonconformity: false });
+		expect(scale().at(-1)!.code).toBe('strength');
+		moveScaleValue(app, human, e.id, added.id, 'up');
+		expect(
+			scale()
+				.map((v) => v.code)
+				.slice(-2)
+		).toEqual(['strength', 'major']);
+		expect(() => addScaleValue(app, ai, e.id, { label: 'x' })).toThrow(ForbiddenError);
+
+		const { user } = await createUser(app, human, { name: 'Bo', email: 'bo@example.test', role: 'auditor' });
+		expect(() =>
+			updateScaleValue(app, { userId: user.id, channel: 'ui' }, e.id, by('c').id, by('c').version, {
+				label: 'Fine'
+			})
+		).toThrow(/lead auditor of this engagement or an admin/);
+	});
+
+	it('a value a finding uses stays on, and keeps whether it is a non-conformity', () => {
+		const e = newEngagement();
+		selectRequirements(app, human, e.id, [nis2('a').id]);
+		const unit = unitCards(app, e.id)[0]!.unitId;
+		const obs = findingScaleOf(app, e.id).find((v) => v.code === 'obs')!;
+		saveDraft(app, human, e.id, unit, { findingValueId: obs.id, rationale: 'x' });
+		expect(() => updateScaleValue(app, human, e.id, obs.id, obs.version, { active: false })).toThrow(
+			/finding of 1 unit/
+		);
+		expect(() => updateScaleValue(app, human, e.id, obs.id, obs.version, { is_nonconformity: true })).toThrow(
+			/in use/
+		);
+	});
+
+	it('an admin sets the default scale new engagements get; existing ones keep theirs', () => {
+		const before = newEngagement({ name: 'Before' });
+		const values = defaultScale(app).filter((v) => v.code !== 'cn');
+		values.find((v) => v.code === 'c')!.label = 'Conforms';
+		expect(() =>
+			saveDefaultScale(
+				app,
+				human,
+				values.filter((v) => v.code !== 'na')
+			)
+		).toThrow(/keeps No reasonable assurance/);
+		saveDefaultScale(app, human, values);
+		const after = newEngagement({ name: 'After' });
+		expect(findingScaleOf(app, after.id).map((v) => v.label)).toContain('Conforms');
+		expect(findingScaleOf(app, after.id).map((v) => v.code)).not.toContain('cn');
+		expect(findingScaleOf(app, before.id).map((v) => v.code)).toContain('cn');
+	});
+
+	it('the migration gives existing scales the default marks and meanings (#164)', () => {
+		const e = newEngagement();
+		app.sqlite.exec('UPDATE finding_value SET mark = NULL, meaning = NULL');
+		const sql = readFileSync(
+			path.resolve(import.meta.dirname, '../../../drizzle/0039_finding_scale_marks.sql'),
+			'utf8'
+		);
+		app.sqlite.exec(sql.slice(sql.indexOf('-- Existing scales')).replaceAll('--> statement-breakpoint', ''));
+		expect(findingScaleOf(app, e.id).map((v) => v.mark)).toEqual([
+			'NV',
+			'C',
+			'C',
+			'C',
+			'OFI',
+			'O',
+			'MiN',
+			'MaN'
+		]);
 	});
 });

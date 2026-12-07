@@ -8,6 +8,7 @@
 	import AuditPath from '#lib/components/guide/AuditPath.svelte';
 	import WelcomeCard from '#lib/components/guide/WelcomeCard.svelte';
 	import ReportBasis from '#lib/components/ReportBasis.svelte';
+	import FindingScaleEditor from '#lib/components/findings/FindingScaleEditor.svelte';
 
 	let { data, form } = $props();
 	type Result = {
@@ -108,7 +109,7 @@
 				onredo={() => (redoing = true)}
 				onkeep={() => (redoing = false)}
 			/>
-		{:else if (result as { action?: string } | null)?.action !== 'reportBasis'}
+		{:else if !['reportBasis', 'scale'].includes((result as { action?: string } | null)?.action ?? '')}
 			<FormMessage form={result} />
 		{/if}
 		{#if editing || result?.message}
@@ -206,4 +207,5 @@
 		{/if}
 	</section>
 	<ReportBasis basis={e.reportBasis} version={e.version} defaultIndependence={data.defaultIndependence} />
+	<FindingScaleEditor values={data.scale} canEdit={data.canEditScale} />
 </section>

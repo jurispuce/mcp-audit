@@ -152,6 +152,7 @@ export const eventDefinition: EntityDefinition = registerEntity({
 	},
 	// The evidence register ID of what the event itself shows (#163): ITV-nn, OBV-nn or SYS-nn.
 	assign: (app, row): Row => {
+		if (row.register_code) return {};
 		const prefix = eventPrefix(row.format);
 		return prefix ? { register_code: nextRegisterCode(app, String(row.engagement_id), prefix) } : {};
 	},
