@@ -22,6 +22,10 @@ import {
 	rejectProposalItem
 } from './proposals';
 import { seedTestData } from './seed';
+import { uploadArtifacts } from './artifacts';
+import { addEvidenceLink } from './execution';
+import { listEvidence } from './planning';
+import { proposeRecognition } from './recognition';
 import type { Actor } from './write';
 
 let app: AppDatabase;
@@ -122,5 +126,39 @@ describe('proposals review list (#65)', () => {
 		expect(() =>
 			reviewProposalItems(app, { ...human, channel: 'mcp', agent: 'Claude' }, e.id, 'role', [c!.id], 'accept')
 		).toThrow();
+	});
+});
+
+describe('the image a proposal is about (#149)', () => {
+	it('carries the image on kind and link proposals when a browser can show it, and nothing otherwise', async () => {
+		const bytes = (t: string) => new TextEncoder().encode(t);
+		const uploaded = await uploadArtifacts(app, human, path.join(dir, 'files'), e.id, [
+			{ name: 'SCR-1.png', type: 'image/png', bytes: bytes('png one') },
+			{ name: 'photo.heic', type: 'image/heic', bytes: bytes('heic') },
+			{ name: 'log.txt', type: 'text/plain', bytes: bytes('Backups ran daily.') }
+		]);
+		const [png, heic, txt] = uploaded.map((u) => u.artifact!);
+		const ai = { userId: human.userId, agent: 'Claude', channel: 'mcp' as const };
+		proposeRecognition(
+			app,
+			ai,
+			e.id,
+			[png!, heic!, txt!].map((a) => ({ artifact_id: a.id, kind: 'evidence', reason: 'Screenshot' }))
+		);
+		const evidence = listEvidence(app, e.id)[0]!;
+		addEvidenceLink(app, ai, e.id, { artifactId: png!.id, evidenceItemId: evidence.id });
+		addEvidenceLink(app, ai, e.id, { artifactId: txt!.id, evidenceItemId: evidence.id });
+
+		const image = (type: 'kind' | 'link', artifactId: string) =>
+			listProposals(app, e.id, type).find((p) =>
+				type === 'kind'
+					? p.id === artifactId
+					: p.title.startsWith(artifactId === png!.id ? 'SCR-1.png' : 'log.txt')
+			)?.image;
+		expect(image('kind', png!.id)).toEqual({ artifactId: png!.id, name: 'SCR-1.png' });
+		expect(image('kind', heic!.id)).toBeUndefined();
+		expect(image('kind', txt!.id)).toBeUndefined();
+		expect(image('link', png!.id)).toEqual({ artifactId: png!.id, name: 'SCR-1.png' });
+		expect(image('link', txt!.id)).toBeUndefined();
 	});
 });

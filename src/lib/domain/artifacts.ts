@@ -568,6 +568,15 @@ export function pageOf(
 // ---- Likely earlier versions (#146)
 
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp|heic|heif|bmp|tiff?)$/i;
+const SHOWABLE_IMAGE_TYPE = /^image\/(png|jpeg|gif|webp|bmp|avif)$/i;
+const SHOWABLE_IMAGE_FILE = /\.(png|jpe?g|gif|webp|bmp|avif)$/i;
+
+/** A stored image file that a browser can show as it is (#149); HEIC and TIFF are images, but not this. */
+export function isShowableImage(a: Artifact): boolean {
+	if (!a.fileHash) return false;
+	const type = (a.mimeType ?? '').split(';')[0]!.trim();
+	return type ? SHOWABLE_IMAGE_TYPE.test(type) : SHOWABLE_IMAGE_FILE.test(a.filename ?? '');
+}
 
 /**
  * A document name with what changes between versions removed: extension, dates, years, version and
