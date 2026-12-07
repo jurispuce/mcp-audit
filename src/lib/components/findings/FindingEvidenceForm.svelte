@@ -92,7 +92,10 @@
 		<fieldset class="au-stack au-wide">
 			<legend>It supports</legend>
 			{#each evidence as x (x.id)}
-				<label class="au-check-row"><input type="checkbox" name="item" value={x.id} /> {x.text}</label>
+				<label class="au-check-row"
+					><input type="checkbox" name="item" value={x.id} aria-label="The new evidence supports: {x.text}" />
+					{x.text}</label
+				>
 			{/each}
 			<div class="au-field">
 				<label for="ae-new-{unitId}"
