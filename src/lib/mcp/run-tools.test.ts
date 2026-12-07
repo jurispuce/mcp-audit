@@ -174,6 +174,27 @@ describe('conclusion tools (#60)', () => {
 	});
 });
 
+describe('assessment units in pages (#168)', () => {
+	it('lists only the units without a finding, a page at a time', async () => {
+		const first = (await call('list_assessment_units', { engagement_id: e.id, limit: 3 })).data;
+		expect(first).toMatchObject({ total: 8, next_offset: 3 });
+		expect(first.units).toHaveLength(3);
+		const last = (await call('list_assessment_units', { engagement_id: e.id, offset: 6, limit: 3 })).data;
+		expect(last).toMatchObject({ total: 8, next_offset: null });
+		expect(last.units).toHaveLength(2);
+
+		await call('propose_finding', {
+			engagement_id: e.id,
+			unit_id: first.units[0].id,
+			value: 'na',
+			rationale: 'Not received'
+		});
+		const open = (await call('list_assessment_units', { engagement_id: e.id, without_finding: true })).data;
+		expect(open.total).toBe(7);
+		expect(open.units.map((u: { id: string }) => u.id)).not.toContain(first.units[0].id);
+	});
+});
+
 describe('images as evidence (#119)', () => {
 	it('the assistant looks at an image and records what it shows, as its text', async () => {
 		const human = {

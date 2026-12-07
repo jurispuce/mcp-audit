@@ -330,20 +330,31 @@ export function registerRunTools(
 		{
 			title: 'List assessment units',
 			description:
-				'Every requirement-by-scope unit with its evidence counts, suspected issue count and current finding (value and status).',
-			inputSchema: { engagement_id: engagementId },
+				'Requirement-by-scope units with their evidence counts, suspected issue count and current finding (value and status), in pages. without_finding: true lists only the units with no finding yet, so a long engagement can be worked through and continued. total says how many match; next_offset, when set, fetches the next page.',
+			inputSchema: {
+				engagement_id: engagementId,
+				without_finding: z.boolean().optional(),
+				offset: z.number().int().min(0).optional(),
+				limit: z.number().int().min(1).max(100).optional()
+			},
 			annotations: { readOnlyHint: true }
 		},
-		({ engagement_id }) =>
+		({ engagement_id, without_finding, offset, limit }) =>
 			run(() => {
 				const e = engagement(engagement_id);
+				// In pages (#168): a long engagement's list was cut off and the units past the cut never seen.
+				const all = unitCards(app, e.id).filter((c) => !without_finding || !c.finding);
+				const from = offset ?? 0;
+				const page = all.slice(from, from + (limit ?? 50));
 				return {
 					finding_scale: findingScaleOf(app, e.id).map((v) => ({
 						code: v.code,
 						label: v.label,
 						nonconformity: v.isNonconformity
 					})),
-					units: unitCards(app, e.id).map((c) => ({
+					total: all.length,
+					next_offset: from + page.length < all.length ? from + page.length : null,
+					units: page.map((c) => ({
 						id: c.unitId,
 						ref: `${c.sourceCode}:${c.refCode}`,
 						title: c.title,
