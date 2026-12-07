@@ -24,6 +24,7 @@ import {
 	acceptProposal,
 	approveAllDrafts,
 	approveFinding,
+	approveFindings,
 	proposeFinding,
 	rejectProposal,
 	reopenFinding,
@@ -324,6 +325,28 @@ describe('findings and approval (#57, #58)', () => {
 			'Proposal accepted as draft',
 			null
 		]);
+	});
+
+	it('approves a selection: drafts with a value; proposals, drafts without a value and conclusions are skipped (#151)', () => {
+		const [b, i] = unitCards(app, e.id).map((c) => c.unitId) as [string, string];
+		const draft = saveDraft(app, human, e.id, b, { findingValueId: value('obs'), rationale: 'Outdated' });
+		const proposed = proposeFinding(app, ai, e.id, i, {
+			findingValueId: value('na'),
+			rationale: 'Not received'
+		});
+		expect(() => approveFindings(app, ai, e.id, [draft.id])).toThrow(ForbiddenError);
+		expect(() => approveFindings(app, human, e.id, [])).toThrow(/Select at least one/);
+		const r = approveFindings(app, human, e.id, [draft.id, proposed.id, draft.id, 'nope']);
+		expect(r.done).toBe(1);
+		expect(r.skipped.map((x) => x.reason)).toEqual([
+			'proposed by AI: accept it as a draft first.',
+			'not found.'
+		]);
+		expect(approveFindings(app, human, e.id, [draft.id]).skipped).toEqual([
+			{ id: draft.id, reason: 'already approved.' }
+		]);
+		const empty = saveDraft(app, human, e.id, i, { findingValueId: null, rationale: 'Not decided yet' });
+		expect(approveFindings(app, human, e.id, [empty.id]).skipped[0]!.reason).toBe('no finding value.');
 	});
 
 	it('an observation or opportunity for improvement can be proposed while a suspected issue is open (#145)', () => {

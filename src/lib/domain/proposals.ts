@@ -14,7 +14,7 @@ import {
 	rejectRecheckProposal,
 	removeAfterRecheck
 } from './internal';
-import { KIND_LABELS, listArtifacts } from './artifacts';
+import { isShowableImage, KIND_LABELS, listArtifacts, type Artifact } from './artifacts';
 import { acceptPerson, listPeople, rejectPerson } from './people';
 import { confirmKind, rejectKind } from './recognition';
 import {
@@ -66,6 +66,17 @@ export interface ProposalItem {
 	/** What produced it: an in-app action's name, or the MCP agent. */
 	source: string;
 	version: number;
+	/** The image the proposal is about, when a browser can show it (#149). */
+	image?: ProposalImage;
+}
+
+export interface ProposalImage {
+	artifactId: string;
+	name: string;
+}
+
+function imageOf(a: Artifact | undefined): ProposalImage | undefined {
+	return a && isShowableImage(a) ? { artifactId: a.id, name: a.displayName } : undefined;
 }
 
 export interface ProposalSummary {
@@ -118,9 +129,11 @@ export function listProposals(app: AppDatabase, engagementId: string, type?: Pro
 	// Internal requirements feed two types (proposed, and needs review): read them once.
 	let internalRows: ReturnType<typeof listInternal> | null = null;
 	const internal = () => (internalRows ??= listInternal(app, e.id));
+	let artifactRows: Map<string, Artifact> | null = null;
+	const artifacts = () => (artifactRows ??= new Map(listArtifacts(app, e.id).map((a) => [a.id, a])));
 
 	if (want('kind'))
-		for (const a of listArtifacts(app, e.id).filter((a) => a.proposedKind))
+		for (const a of [...artifacts().values()].filter((a) => a.proposedKind))
 			out.push({
 				type: 'kind',
 				id: a.id,
@@ -129,7 +142,8 @@ export function listProposals(app: AppDatabase, engagementId: string, type?: Pro
 					.filter(Boolean)
 					.join(' · '),
 				path: '/setup/documents',
-				version: a.version
+				version: a.version,
+				image: imageOf(a)
 			});
 	if (want('role'))
 		for (const p of listPeople(app, e.auditeeId).filter((p) => p.status === 'proposed'))
@@ -266,7 +280,8 @@ export function listProposals(app: AppDatabase, engagementId: string, type?: Pro
 				title: `${l.artifactTitle} → ${l.evidenceText}`,
 				detail: [l.sufficiency, l.locator].filter(Boolean).join(' · '),
 				path: eventId ? `/run/events/${eventId}` : '/run/events',
-				version: l.version
+				version: l.version,
+				image: imageOf(artifacts().get(l.artifactId))
 			});
 		}
 	}

@@ -18,8 +18,12 @@
 		hint?: string;
 		/** Check the inputs before starting; return a message to stop. */
 		validate?: () => string | null;
+		/** When the same action has several buttons on a screen (Reword with AI on each finding, #151). */
+		testid?: string;
 	}
-	let { action, label, context = {}, hint, validate }: Props = $props();
+	let { action, label, context = {}, hint, validate, testid }: Props = $props();
+	// Ids for the help lines, unique even with several buttons for the same action on a screen.
+	const uid = $props.id();
 
 	type Step = { at: string; kind: string; text: string; ok?: boolean };
 	type Job = {
@@ -130,13 +134,13 @@
 	};
 </script>
 
-<div class="au-aiaction" data-testid="ai-{action}" data-status={job?.status ?? 'idle'}>
+<div class="au-aiaction" data-testid={testid ?? `ai-${action}`} data-status={job?.status ?? 'idle'}>
 	<div class="au-row">
 		<button
 			class="au-btn au-btn--ai"
 			type="button"
 			disabled={!!blocked || running || starting}
-			aria-describedby={blocked ? `ai-${action}-why` : hint ? `ai-${action}-hint` : undefined}
+			aria-describedby={blocked ? `${uid}-why` : hint ? `${uid}-hint` : undefined}
 			onclick={start}
 		>
 			<Icon name="spark" />{running ? `${label}…` : label}
@@ -146,13 +150,13 @@
 		{/if}
 	</div>
 	{#if blocked}
-		<p class="au-muted" id="ai-{action}-why">
+		<p class="au-muted" id="{uid}-why">
 			{blocked}{#if ai?.allowed && !ai.available}<a class="au-aiaction__setup" href="/settings/ai"
 					>Open Settings, AI</a
 				>{/if}
 		</p>
 	{:else if hint && !job}
-		<p class="au-muted" id="ai-{action}-hint">{hint}</p>
+		<p class="au-muted" id="{uid}-hint">{hint}</p>
 	{/if}
 	{#if message}<div class="au-alert au-alert--danger" role="alert">{message}</div>{/if}
 	{#if job}

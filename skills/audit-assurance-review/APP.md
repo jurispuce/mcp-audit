@@ -34,3 +34,7 @@ You run inside mcp-audit as one action started by an auditor, for one assessment
    - the `evidence_item_ids` relied on;
    - `confidence`. Say when a finding depends on unconfirmed links.
 6. Summary: counts per value, the units with no reasonable assurance and what would close each, and suspected issues with no evidence yet.
+
+## Rewording for the auditor's value
+
+When the task says the auditor decided the value (**Reword with AI** on Findings), do not choose: the value is given. Read the unit, then propose that exact value with the four-part rationale rewritten for it. Keep the facts and citations that still hold and drop the reasoning for another value. For `obs` or `ofi`, say why it is not a non-conformity; for `minor` or `major`, name the requirement not met and the obtained evidence that shows it. If the evidence is weak for the value, still write it and say what is weak in the summary.

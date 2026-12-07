@@ -5,11 +5,13 @@ import {
 	acceptProposal,
 	approveAllDrafts,
 	approveFinding,
+	approveFindings,
 	rejectProposal,
 	reopenFinding,
 	saveDraft,
 	unitCards
 } from '#lib/domain/findings.ts';
+import { bulkMessage, reviewProposalItems } from '#lib/domain/proposals.ts';
 import { appDatabase } from './db';
 import { formFailure, uiActor } from './http';
 
@@ -93,6 +95,32 @@ export const findingActions = {
 		try {
 			reopenFinding(appDatabase(), uiActor(locals), String(params.e), String(data.get('id')));
 			return { success: 'Reopened as a draft.' };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	// The selection bar on To approve (#151): the checked findings, as ids.
+	approveSelected: async ({ request, locals, params }: RequestEvent) => {
+		const ids = (await request.formData()).getAll('ids').map(String);
+		try {
+			const r = approveFindings(appDatabase(), uiActor(locals), String(params.e), ids);
+			return { success: bulkMessage(r, 'accept', ['approved', '']) };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	acceptSelected: async ({ request, locals, params }: RequestEvent) => {
+		const ids = (await request.formData()).getAll('ids').map(String);
+		try {
+			const r = reviewProposalItems(
+				appDatabase(),
+				uiActor(locals),
+				String(params.e),
+				'finding',
+				ids,
+				'accept'
+			);
+			return { success: bulkMessage(r, 'accept', ['accepted as drafts', '']) };
 		} catch (e) {
 			return formFailure(e);
 		}
