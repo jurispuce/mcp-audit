@@ -300,4 +300,4 @@ Without email settings none of this is offered, and a person's last passkey can 
 
 ## Health
 
-`GET /health` needs no login and returns the version, whether the database answers, and how many migrations are applied. Docker uses it for the container healthcheck; `docker compose ps` shows `healthy` when all is well.
+`GET /health` needs no login and returns the version, the build (`build`: the commit, `built`: the day; #153), whether the database answers, and how many migrations are applied. Docker uses it for the container healthcheck; `docker compose ps` shows `healthy` when all is well.

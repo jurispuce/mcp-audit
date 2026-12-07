@@ -608,3 +608,5 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 .au-finding__why { width: 100%; min-height: 8lh; resize: vertical; line-height: 1.5; field-sizing: content; }
 .au-finding__form fieldset { min-width: 0; }
 .au-finding__actions { align-items: center; padding-top: var(--space-2); border-top: 1px solid var(--border); }
+/* The version and build at the foot of the rail (#153), so anyone can say which build they use. */
+.au-rail__version { color: var(--ink-muted); font-family: var(--font-mono); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
