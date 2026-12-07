@@ -83,8 +83,13 @@ test('missing evidence never makes a non-conformity; approve all drafts; conclus
 	await expect(page.getByRole('list', { name: 'Conclusions' }).getByRole('article')).toHaveCount(2);
 	await page.getByText('Preview').click();
 	const preview = page.getByTestId('report-preview');
-	await expect(preview.getByRole('heading', { level: 1 })).toHaveText('Audita konstatējumu ziņojums');
-	await expect(preview).toContainText('pozitīva piezīme');
+	await expect(preview.getByRole('heading', { level: 1 })).toHaveText('Audita ziņojums');
+	// The ten parts (#165): strengths on page one, the limitation made when Not verified was approved.
+	await expect(preview).toContainText('Stiprās puses');
+	await expect(preview).toContainText('Awareness training reaches every new employee');
+	await expect(preview.getByRole('heading', { name: '4. Ierobežojumi' })).toBeVisible();
+	await expect(preview).toContainText('L-1');
+	await expect(page.getByTestId('check-verdict')).toContainText('The verdict is not written.');
 	await page.getByRole('button', { name: 'Export report as PDF' }).click();
 	await expect(page.getByRole('status')).toContainText('.pdf is ready.');
 	const download = page.waitForEvent('download');

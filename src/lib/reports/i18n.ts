@@ -197,106 +197,225 @@ export interface FindingsWords {
 	draft: string;
 	draftMark: string;
 	noEndDate: string;
-	major: string;
-	minor: string;
-	positiveNote: string;
-	auditorNote: string;
-	observation: string;
-	improvement: string;
-	summary: (n: {
-		units: number;
-		requirements: number;
-		auditee: string;
-		nc: number;
-		na: number;
-		conform: number;
-		obs: number;
-		ofi: number;
-	}) => string;
-	scopesAll: (scopes: string) => string;
-	perScope: (refs: string) => string;
-	method: (events: string, documents: number) => string;
-	noneObtained: string;
-	limitations: (missing: number) => string;
 	none: string;
+	notStated: string;
+	/** The grade every conformity value prints as (#165). */
+	conforms: string;
+	notConcluded: string;
+	notVerified: string;
+	firstVersion: string;
+	verdictMissing: string;
+	conclusionMissing: string;
+	numbers: (total: number, parts: string[]) => string;
+	part: (n: number, grade: string) => string;
+	topFindings: string;
+	priorityActions: string;
+	strengths: string;
+	limitationsLine: (ids: string) => string;
+	distributionLine: (who: string) => string;
+	objective: string;
+	scopes: string;
+	exclusions: string;
+	criteria: string;
+	internalDocuments: string;
+	gathered: string;
+	team: string;
+	independence: string;
+	method: string;
+	methodCounts: (events: string, documents: number) => string;
+	remote: string;
+	limitationsIntro: string;
+	matrixIntro: string;
+	matrixInAnnex: (file: string) => string;
+	totalsByArea: string;
+	areaHeader: string;
+	capIntro: string;
+	forInformation: string;
+	priority: Record<'high' | 'medium' | 'low', string>;
+	abbreviations: Record<string, string>;
+	requestStatus: Record<string, string>;
+	signOffRoles: Record<string, string>;
 }
 
 const FINDINGS_EN: FindingsWords = {
 	draft: '(DRAFT)',
 	draftMark: ' (draft)',
 	noEndDate: 'open',
-	major: 'Major',
-	minor: 'Minor',
-	positiveNote: 'positive note',
-	auditorNote: 'auditor note',
-	observation: 'Observation',
-	improvement: 'Opportunity for improvement',
-	summary: (n) =>
-		`The audit assessed ${n.requirements} requirements of ${n.auditee} in ${n.units} assessment units. ${n.conform} were found to conform, ${n.obs} are observations, ${n.ofi} are opportunities for improvement, ${n.nc} are non-conformities and ${n.na} could not be given reasonable assurance.`,
-	scopesAll: (s) =>
-		`${s}; every requirement was assessed once for the whole organisation unless listed per scope.`,
-	perScope: (r) => `Assessed per scope: ${r}.`,
-	method: (e, d) => `${e || 'no events held'}; ${d} documents reviewed.`,
-	noneObtained: 'evidence not obtained',
-	limitations: (m) =>
-		`${m} planned evidence items were not obtained. The audit relied on records supplied by the auditee; sampling was used where noted in the evidence.`,
-	none: 'None.'
+	none: 'None.',
+	notStated: 'Not stated.',
+	conforms: 'Conforms',
+	notConcluded: 'Not concluded',
+	notVerified: 'Not verified',
+	firstVersion: 'Draft for the auditee’s response',
+	verdictMissing: 'The lead auditor has not written the verdict yet.',
+	conclusionMissing: 'The lead auditor has not written the conclusion yet.',
+	numbers: (total, parts) => `Of ${total} requirements: ${parts.join(', ')}.`,
+	part: (n, grade) => `${n} ${grade.toLowerCase()}`,
+	topFindings: 'Top findings',
+	priorityActions: 'Priority actions',
+	strengths: 'Strengths',
+	limitationsLine: (ids) => `Limitations: ${ids}; see part 4.`,
+	distributionLine: (who) => `Who may receive this report: ${who}`,
+	objective: 'Objective',
+	scopes: 'Scopes',
+	exclusions: 'Exclusions',
+	criteria: 'Criteria',
+	internalDocuments: 'The auditee’s documents used',
+	gathered: 'When and where evidence was gathered',
+	team: 'Team',
+	independence: 'Independence',
+	method: 'Methods and sampling',
+	methodCounts: (e, d) => `${e || 'no events held'}; ${d} documents reviewed.`,
+	remote: 'remote or not stated',
+	limitationsIntro:
+		'What could not be verified, and why. Each Not verified result in part 5 names its limitation.',
+	matrixIntro: 'One row per requirement and scope, with the evidence behind its status.',
+	matrixInAnnex: (f) => `The full matrix is in the spreadsheet annex ${f}. Totals by area:`,
+	totalsByArea: 'Totals by area',
+	areaHeader: 'Area',
+	capIntro:
+		'For every non-conformity, please answer in the table below it: whether you accept or dispute it, the correction, the root cause, the corrective action, the owner and the due date. We record the answers and issue the next version of this report.',
+	forInformation: 'Observations and opportunities for improvement, for information:',
+	priority: { high: 'High', medium: 'Medium', low: 'Low' },
+	abbreviations: {
+		DOC: 'Document',
+		SYS: 'System record, export, screenshot or test',
+		ITV: 'Interview',
+		OBV: 'Observation on site',
+		EV: 'Planned evidence (request)',
+		F: 'Finding',
+		L: 'Limitation',
+		R: 'Requirement row of the results matrix',
+		INT: 'Internal requirement of the auditee'
+	},
+	requestStatus: {
+		planned: 'Requested',
+		received: 'Received',
+		partial: 'Partly received',
+		promised: 'Promised',
+		missing: 'Missing'
+	},
+	signOffRoles: { lead_auditor: 'Lead auditor', auditor: 'Auditor', reviewer: 'Reviewer' }
 };
 const FINDINGS_LV: FindingsWords = {
 	draft: '(MELNRAKSTS)',
 	draftMark: ' (melnraksts)',
 	noEndDate: 'nav noteikts',
-	major: 'Būtiska',
-	minor: 'Nebūtiska',
-	positiveNote: 'pozitīva piezīme',
-	auditorNote: 'auditora piezīme',
-	observation: 'Novērojums',
-	improvement: 'Uzlabojumu iespēja',
-	summary: (n) =>
-		`Audits novērtēja ${n.requirements} prasības organizācijā ${n.auditee}, ${n.units} novērtējuma vienībās. Atbilstība konstatēta ${n.conform} gadījumos, novērojumi: ${n.obs}, uzlabojumu iespējas: ${n.ofi}, neatbilstības: ${n.nc}, pietiekama pārliecība nav gūta: ${n.na}.`,
-	scopesAll: (s) =>
-		`${s}; katra prasība novērtēta vienreiz visai organizācijai, ja vien nav norādīts pa tvērumiem.`,
-	perScope: (r) => `Novērtēts pa tvērumiem: ${r}.`,
-	method: (e, d) => `${e || 'pasākumi nav notikuši'}; pārskatīti ${d} dokumenti.`,
-	noneObtained: 'pierādījumi nav iegūti',
-	limitations: (m) =>
-		`${m} plānotie pierādījumi netika iegūti. Audits balstījās uz auditējamās organizācijas sniegtajiem ierakstiem; izlase izmantota, kur tas norādīts pierādījumos.`,
-	none: 'Nav.'
+	none: 'Nav.',
+	notStated: 'Nav norādīts.',
+	conforms: 'Atbilst',
+	notConcluded: 'Nav izvērtēts',
+	notVerified: 'Nav pārbaudīts',
+	firstVersion: 'Melnraksts auditējamās organizācijas atbildei',
+	verdictMissing: 'Vadošais auditors vēl nav uzrakstījis vērtējumu.',
+	conclusionMissing: 'Vadošais auditors vēl nav uzrakstījis secinājumu.',
+	numbers: (total, parts) => `No ${total} prasībām: ${parts.join(', ')}.`,
+	part: (n, grade) => `${grade}: ${n}`,
+	topFindings: 'Galvenie konstatējumi',
+	priorityActions: 'Prioritārās darbības',
+	strengths: 'Stiprās puses',
+	limitationsLine: (ids) => `Ierobežojumi: ${ids}; skatīt 4. daļu.`,
+	distributionLine: (who) => `Ziņojumu drīkst saņemt: ${who}`,
+	objective: 'Mērķis',
+	scopes: 'Tvērumi',
+	exclusions: 'Izņēmumi',
+	criteria: 'Kritēriji',
+	internalDocuments: 'Izmantotie auditējamās organizācijas dokumenti',
+	gathered: 'Kad un kur iegūti pierādījumi',
+	team: 'Komanda',
+	independence: 'Neatkarība',
+	method: 'Metodes un izlase',
+	methodCounts: (e, d) => `${e || 'pasākumi nav notikuši'}; pārskatīti ${d} dokumenti.`,
+	remote: 'attālināti vai nav norādīts',
+	limitationsIntro:
+		'Kas netika pārbaudīts un kāpēc. Katrs rezultāts “Nav pārbaudīts” 5. daļā norāda savu ierobežojumu.',
+	matrixIntro: 'Viena rinda katrai prasībai un tvērumam, ar pierādījumiem, uz kuriem balstās statuss.',
+	matrixInAnnex: (f) => `Pilna matrica ir izklājlapas pielikumā ${f}. Kopsummas pa jomām:`,
+	totalsByArea: 'Kopsummas pa jomām',
+	areaHeader: 'Joma',
+	capIntro:
+		'Katrai neatbilstībai lūdzam atbildēt tabulā zem tās: vai to pieņemat vai apstrīdat, korekcija, pamatcēlonis, korektīvā darbība, atbildīgais un termiņš. Mēs atbildes ierakstām un izdodam nākamo ziņojuma versiju.',
+	forInformation: 'Novērojumi un uzlabojumu iespējas, zināšanai:',
+	priority: { high: 'Augsta', medium: 'Vidēja', low: 'Zema' },
+	abbreviations: {
+		DOC: 'Dokuments',
+		SYS: 'Sistēmas ieraksts, izraksts, ekrānuzņēmums vai tests',
+		ITV: 'Intervija',
+		OBV: 'Novērojums uz vietas',
+		EV: 'Plānotais pierādījums (pieprasījums)',
+		F: 'Konstatējums',
+		L: 'Ierobežojums',
+		R: 'Rezultātu matricas prasības rinda',
+		INT: 'Auditējamās organizācijas iekšējā prasība'
+	},
+	requestStatus: {
+		planned: 'Pieprasīts',
+		received: 'Saņemts',
+		partial: 'Daļēji saņemts',
+		promised: 'Apsolīts',
+		missing: 'Trūkst'
+	},
+	signOffRoles: { lead_auditor: 'Vadošais auditors', auditor: 'Auditors', reviewer: 'Recenzents' }
 };
 const FINDINGS_LINES_LV: Record<string, string> = {
-	'# Audit findings report {{(DRAFT) if not all findings are approved}}':
-		'# Audita konstatējumu ziņojums {{(DRAFT) if not all findings are approved}}',
+	'# Audit report {{(DRAFT) if not all findings are approved}}':
+		'# Audita ziņojums {{(DRAFT) if not all findings are approved}}',
 	'**Engagement:** {{engagement name}}': '**Audits:** {{engagement name}}',
 	'**Auditee:** {{auditee}}': '**Auditējamā organizācija:** {{auditee}}',
 	'**Audit period:** {{start date}} to {{end date}}': '**Audita periods:** {{start date}} līdz {{end date}}',
-	'**Auditors:** {{auditors}}': '**Auditori:** {{auditors}}',
+	'**Report version:** {{report version}}': '**Ziņojuma versija:** {{report version}}',
 	'**Report date:** {{date}}': '**Ziņojuma datums:** {{date}}',
-	'## Summary': '## Kopsavilkums',
-	'| Finding | Count |': '| Konstatējums | Skaits |',
-	'## Basis and scope': '## Pamats un tvērums',
-	'Audit criteria: {{sources and selected requirements}}':
-		'Audita kritēriji: {{sources and selected requirements}}',
-	'Scopes: {{scopes, and which requirements were assessed per scope}}':
-		'Tvērumi: {{scopes, and which requirements were assessed per scope}}',
-	'Method: {{events held, by format and count; documents reviewed, count}}':
-		'Metode: {{events held, by format and count; documents reviewed, count}}',
-	'## Non-conformities': '## Neatbilstības',
-	'### {{requirement reference}} {{title}}, {{scope}}: {{Major | Minor}} non-conformity':
-		'### {{requirement reference}} {{title}}, {{scope}}: {{Major | Minor}} neatbilstība',
-	'**Requirement:** {{what the requirement asks, one or two sentences}}':
-		'**Prasība:** {{what the requirement asks, one or two sentences}}',
-	'**Finding:** {{the fact observed}}': '**Konstatējums:** {{the fact observed}}',
-	'**Evidence:** {{what was examined and what it showed, with references}}':
-		'**Pierādījumi:** {{what was examined and what it showed, with references}}',
-	'**Why this classification:** {{one or two sentences}}':
-		'**Klasifikācijas pamatojums:** {{one or two sentences}}',
-	'## Observations and opportunities for improvement': '## Novērojumi un uzlabojumu iespējas',
-	'## Conformities with notes': '## Atbilstība ar piezīmēm',
-	'## Requirements without reasonable assurance': '## Prasības bez pietiekamas pārliecības',
-	'| Requirement | Scope | What was missing |': '| Prasība | Tvērums | Kas trūka |',
-	'## Full results': '## Visi rezultāti',
-	'| Requirement | Scope | Finding |': '| Prasība | Tvērums | Konstatējums |',
-	'## Limitations': '## Ierobežojumi'
+	'**Authors:** {{auditors}}': '**Autori:** {{auditors}}',
+	'**Classification:** {{classification}}': '**Klasifikācija:** {{classification}}',
+	'**Distribution:** {{distribution}}': '**Izplatīšana:** {{distribution}}',
+	'## 0. Document control': '## 0. Dokumenta kontrole',
+	'| Version | Date | Change |': '| Versija | Datums | Izmaiņas |',
+	'## 1. Executive summary': '## 1. Kopsavilkums vadībai',
+	'## 2. Objective, scope and criteria': '## 2. Mērķis, tvērums un kritēriji',
+	'## 3. Method, team and evidence base': '## 3. Metode, komanda un pierādījumu bāze',
+	'### Grading scale': '### Vērtējuma skala',
+	'| Mark | Grade | Means |': '| Apzīmējums | Vērtējums | Nozīme |',
+	'## 4. Limitations': '## 4. Ierobežojumi',
+	'| ID | What could not be verified | Why |': '| ID | Kas netika pārbaudīts | Kāpēc |',
+	'## 5. Results per requirement': '## 5. Rezultāti pa prasībām',
+	'| ID | Requirement | Source | Evidence | Status | Finding |':
+		'| ID | Prasība | Avots | Pierādījumi | Statuss | Konstatējums |',
+	'## 6. Findings register': '## 6. Konstatējumu reģistrs',
+	'**Requirement:** {{what the requirement asks}}': '**Prasība:** {{what the requirement asks}}',
+	'**Evidence:** {{the evidence IDs and what each showed}}':
+		'**Pierādījumi:** {{the evidence IDs and what each showed}}',
+	'**Statement:** {{the fact found}}': '**Konstatējums:** {{the fact found}}',
+	'**Why this grade:** {{why this grade and not the neighbouring one}}':
+		'**Vērtējuma pamatojums:** {{why this grade and not the neighbouring one}}',
+	'**Recommendation:** {{advice, kept apart from the fact}}':
+		'**Ieteikums:** {{advice, kept apart from the fact}}',
+	'**Priority:** {{how soon to act}}': '**Prioritāte:** {{how soon to act}}',
+	'## 7. Corrective action plan': '## 7. Korektīvo darbību plāns',
+	'**Requirement:** {{the requirement that is not met}}': '**Prasība:** {{the requirement that is not met}}',
+	'**Statement of the non-conformity:** {{the fact found}}': '**Neatbilstības apraksts:** {{the fact found}}',
+	'**Objective evidence:** {{the evidence IDs and what each showed}}':
+		'**Objektīvie pierādījumi:** {{the evidence IDs and what each showed}}',
+	"| Auditee's response | |": '| Auditējamās organizācijas atbilde | |',
+	'| Accepted or disputed | {{accepted or disputed}} |':
+		'| Pieņemts vai apstrīdēts | {{accepted or disputed}} |',
+	'| Correction | {{correction}} |': '| Korekcija | {{correction}} |',
+	'| Root cause | {{root cause}} |': '| Pamatcēlonis | {{root cause}} |',
+	'| Corrective action | {{corrective action}} |': '| Korektīvā darbība | {{corrective action}} |',
+	'| Owner | {{owner}} |': '| Atbildīgais | {{owner}} |',
+	'| Due date | {{due date}} |': '| Termiņš | {{due date}} |',
+	'## 8. Conclusion': '## 8. Secinājums',
+	'## Annex A. Evidence register': '## A pielikums. Pierādījumu reģistrs',
+	'| ID | Title | Version | Date | Source |': '| ID | Nosaukums | Versija | Datums | Avots |',
+	'## Annex B. Interviews': '## B pielikums. Intervijas',
+	'| ID | Date | Roles | Topics |': '| ID | Datums | Lomas | Tēmas |',
+	'## Annex C. Observations on site': '## C pielikums. Novērojumi uz vietas',
+	'| ID | Date | Where | Topics |': '| ID | Datums | Vieta | Tēmas |',
+	'## Annex D. Request status': '## D pielikums. Pieprasījumu statuss',
+	'| ID | Planned evidence | Status |': '| ID | Plānotais pierādījums | Statuss |',
+	'## Annex E. Abbreviations': '## E pielikums. Saīsinājumi',
+	'| Abbreviation | Meaning |': '| Saīsinājums | Nozīme |',
+	'## Annex F. Sign-off': '## F pielikums. Apstiprinājums',
+	'| Role | Name | Date | Signature |': '| Loma | Vārds | Datums | Paraksts |'
 };
 
 export function findingsWords(language: string) {

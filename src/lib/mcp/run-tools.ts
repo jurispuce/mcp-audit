@@ -31,7 +31,8 @@ import {
 	buildFindingsReport,
 	buildPostEventReport,
 	exportFindingsReport,
-	exportPostEventReport
+	exportPostEventReport,
+	reportChecks
 } from '#lib/domain/reports.ts';
 import type { Actor } from '#lib/domain/write.ts';
 import { loadConfig } from '#lib/server/config.ts';
@@ -525,7 +526,7 @@ export function registerRunTools(
 		{
 			title: 'Set the report basis',
 			description:
-				'What the findings report states about the audit itself (ISO 19011 cl. 6.5): objective (why the audit is done and which decision it supports), exclusions (what was out of scope and why), independence (that nobody audited their own work), method (methods and how evidence was sampled), distribution (who may receive the report) and classification (for example Confidential). Only the fields given change; an empty text clears one. Ask the auditor for what you cannot read from the documents.',
+				'What the findings report states about the audit itself (ISO 19011 cl. 6.5): objective (why the audit is done and which decision it supports), exclusions (what was out of scope and why), independence (that nobody audited their own work), method (methods and how evidence was sampled), distribution (who may receive the report), classification (for example Confidential), verdict (page one: the overall verdict in one sentence) and conclusion (the conformity opinion and what happens next). Only the fields given change; an empty text clears one. Ask the auditor for what you cannot read from the documents.',
 			inputSchema: {
 				engagement_id: engagementId,
 				objective: z.string().max(4000).optional(),
@@ -533,7 +534,9 @@ export function registerRunTools(
 				independence: z.string().max(4000).optional(),
 				method: z.string().max(4000).optional(),
 				distribution: z.string().max(4000).optional(),
-				classification: z.string().max(4000).optional()
+				classification: z.string().max(4000).optional(),
+				verdict: z.string().max(4000).optional(),
+				conclusion: z.string().max(4000).optional()
 			}
 		},
 		({ engagement_id, ...fields }) =>
@@ -594,7 +597,7 @@ export function registerRunTools(
 		{
 			title: 'Render the findings report',
 			description:
-				"The audit report from the assurance-review template in the report language. Only approved findings, unless include_drafts, which marks the report DRAFT. format markdown returns text; docx or pdf saves it with the engagement's documents.",
+				"The audit report in ten parts (cover and document control, executive summary, objective and scope, method and team with the grading scale, limitations, results per requirement, findings register, corrective action plan, conclusion, annexes) from the assurance-review template, in the report language. Only approved findings, unless include_drafts, which marks the report DRAFT. format markdown returns text and the six checks before sending (with what fails); docx or pdf saves it with the engagement's documents.",
 			inputSchema: {
 				engagement_id: engagementId,
 				include_drafts: z.boolean().optional(),
@@ -607,7 +610,13 @@ export function registerRunTools(
 				const options = { includeDrafts: include_drafts ?? false };
 				if (!format || format === 'markdown') {
 					const r = buildFindingsReport(app, e.id, options);
-					return { markdown: r.markdown, approved: r.approved, drafts: r.drafts, units: r.units };
+					// The six checks before it goes out (#165), each with what fails.
+					const checks = reportChecks(app, e.id, options).map((c) => ({
+						check: c.label,
+						ok: c.ok,
+						problems: c.problems
+					}));
+					return { markdown: r.markdown, approved: r.approved, drafts: r.drafts, units: r.units, checks };
 				}
 				const a = await exportFindingsReport(app, actor, loadConfig().filesDir, e.id, format, options);
 				return { artifact_id: a.id, filename: a.filename };
