@@ -27,8 +27,16 @@ const SOURCES = [...files(path.join(ROOT, 'src')), ...files(path.join(ROOT, 'scr
 
 /** Only these may open the database or import the low-level database modules. */
 const DB_LAYER = /^src\/lib\/(db|domain)\//;
-/** Backup and restore copy the database file as a whole; they never write tables. */
-const DB_OPENERS = new Set(['src/lib/server/db.ts', 'scripts/backup.mjs', 'scripts/restore.mjs']);
+/**
+ * Backup and restore copy the database file as a whole; they never write tables. The usage import
+ * (#159) adds rows to ai_usage only: usage data the gateway logged, written once and not versioned.
+ */
+const DB_OPENERS = new Set([
+	'src/lib/server/db.ts',
+	'scripts/backup.mjs',
+	'scripts/restore.mjs',
+	'scripts/import-ai-usage.mjs'
+]);
 
 /**
  * Domain files allowed to issue SQL writes, and the tables each may write.

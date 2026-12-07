@@ -44,7 +44,11 @@ export function runOf(call, runs) {
  */
 export function importCalls(db, calls) {
 	const runs = /** @type {Run[]} */ (
-		db.prepare('SELECT id, engagement_id, user_id, action, model, created_at, finished_at, updated_at FROM ai_job').all()
+		db
+			.prepare(
+				'SELECT id, engagement_id, user_id, action, model, created_at, finished_at, updated_at FROM ai_job'
+			)
+			.all()
 	);
 	const insert = db.prepare(
 		`INSERT INTO ai_usage (id, job_id, engagement_id, user_id, action, model, prompt_tokens, completion_tokens, cost, request_id, source, at)
@@ -92,7 +96,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 		if (!existsSync(dbPath)) throw new Error(`No database at ${dbPath}. Is DATA_DIR right?`);
 		const input = readFileSync(0, 'utf8').trim();
 		const calls = input ? JSON.parse(input) : [];
-		if (!Array.isArray(calls)) throw new Error('Give the calls as a JSON list, as gateway-keys.mjs spend-logs prints them.');
+		if (!Array.isArray(calls))
+			throw new Error('Give the calls as a JSON list, as gateway-keys.mjs spend-logs prints them.');
 		const db = new Database(dbPath);
 		db.pragma('busy_timeout = 5000');
 		try {

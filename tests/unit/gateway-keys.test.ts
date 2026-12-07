@@ -240,7 +240,12 @@ describe('spend logs (#159)', () => {
 		await ask(other);
 		const calls = await spendLogs(cfg, key);
 		expect(calls).toHaveLength(2);
-		expect(calls[0]).toMatchObject({ model: 'fake-tools', spend: 0.25, prompt_tokens: 20, completion_tokens: 5 });
+		expect(calls[0]).toMatchObject({
+			model: 'fake-tools',
+			spend: 0.25,
+			prompt_tokens: 20,
+			completion_tokens: 5
+		});
 		expect(Date.parse(calls[0]!.start_time)).toBeLessThanOrEqual(Date.parse(calls[1]!.start_time));
 		expect(await spendLogs(cfg, key, '2999-01-01')).toEqual([]);
 		await expect(spendLogs(cfg, key, 'soon')).rejects.toThrow(/not a date/);

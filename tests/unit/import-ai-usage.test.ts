@@ -43,12 +43,18 @@ describe('import AI usage from the gateway’s spend logs (#159)', () => {
 			`INSERT INTO ai_job (id, action, engagement_id, user_id, model, status, context, steps, cancel_requested, created_at, updated_at, finished_at)
 			 VALUES ('j1', 'derive_roles', NULL, 'u1', 'claude-sonnet', 'succeeded', '{}', '[]', 0, ?, ?, ?)`
 		).run(T('10:00:00'), T('10:05:00'), T('10:05:00'));
-		const calls = [call('r1', '10:01:00'), call('r2', '10:02:00', 'claude-sonnet', null), call('r3', '12:00:00')];
+		const calls = [
+			call('r1', '10:01:00'),
+			call('r2', '10:02:00', 'claude-sonnet', null),
+			call('r3', '12:00:00')
+		];
 		const first = importCalls(db, calls);
 		expect(first).toEqual({ added: 3, already: 0, unplaced: 1 });
 		expect(summary(first)).toBe('3 calls added (1 not tied to an AI run), 0 already recorded.');
 		expect(importCalls(db, calls)).toEqual({ added: 0, already: 3, unplaced: 0 });
-		const rows = db.prepare('SELECT request_id, job_id, action, cost, source FROM ai_usage ORDER BY at').all();
+		const rows = db
+			.prepare('SELECT request_id, job_id, action, cost, source FROM ai_usage ORDER BY at')
+			.all();
 		expect(rows).toEqual([
 			{ request_id: 'r1', job_id: 'j1', action: 'derive_roles', cost: 0.1, source: 'gateway_log' },
 			{ request_id: 'r2', job_id: 'j1', action: 'derive_roles', cost: null, source: 'gateway_log' },

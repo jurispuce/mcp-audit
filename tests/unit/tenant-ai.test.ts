@@ -279,7 +279,7 @@ describe('tenant ai usage (#159)', () => {
 		await use(keyOf('bolt'));
 
 		const dry = h.tenant(['ai', 'usage', 'acme', '--dry-run']);
-		expect(dry.out).toContain("Would read the calls of \"acme\" from the gateway's spend logs");
+		expect(dry.out).toContain('Would read the calls of "acme" from the gateway\'s spend logs');
 		const r = h.tenant(['ai', 'usage', 'acme']);
 		expect(r.err).toBe('');
 		expect(r.out).toContain('AI cost of "acme" filled in: 2 calls added');
