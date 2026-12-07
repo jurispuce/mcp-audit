@@ -28,12 +28,7 @@ export async function cachedGatewayUsage(
 ): Promise<KeyUsage | null> {
 	const now = opts.now ?? Date.now();
 	if (cached && now - cached.at < CACHE_MS) return cached.value;
-	let value: KeyUsage | null = null;
-	try {
-		value = await gatewayUsage(app, opts);
-	} catch {
-		value = null;
-	}
+	const value = await gatewayUsage(app, opts).catch(() => null);
 	cached = { at: now, value };
 	return value;
 }
@@ -56,7 +51,10 @@ export function budgetLine(u: KeyUsage | null): BudgetLine | null {
 	if (u.budget === null) return { text: `AI used: ${money(u.spend)}, no limit`, warn: false };
 	const left = Math.max(0, u.budget - u.spend);
 	return {
-		text: left === 0 ? `AI budget used up (${money(u.budget)})` : `AI budget: ${money(left)} left of ${money(u.budget)}`,
+		text:
+			left === 0
+				? `AI budget used up (${money(u.budget)})`
+				: `AI budget: ${money(left)} left of ${money(u.budget)}`,
 		warn: left < u.budget * 0.2
 	};
 }
@@ -86,10 +84,15 @@ export function listBudgetRequests(app: AppDatabase): BudgetRequest[] {
 }
 
 /** Why Request more AI budget cannot send now, in words; null when it can. */
-export function budgetRequestBlock(app: AppDatabase, env: Env = process.env, now = new Date()): string | null {
+export function budgetRequestBlock(
+	app: AppDatabase,
+	env: Env = process.env,
+	now = new Date()
+): string | null {
 	if (!operatorEmail(app, env))
 		return 'This instance has no operator email to send the request to. Whoever runs it sets one as the operator contact.';
-	if (!emailSettings(env).configured) return 'Email is not set up on this instance, so the request cannot be sent.';
+	if (!emailSettings(env).configured)
+		return 'Email is not set up on this instance, so the request cannot be sent.';
 	const last = listBudgetRequests(app)[0];
 	if (last && now.getTime() - new Date(last.at).getTime() < DAY_MS)
 		return `More AI budget was asked for on ${last.at.slice(0, 10)} by ${last.userName}. Ask again after a day.`;

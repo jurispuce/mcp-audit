@@ -4,7 +4,13 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AppDatabase } from '#lib/db/client.ts';
 import { createTestDatabase } from '#lib/db/test-db.ts';
-import { budgetLine, budgetRequestBlock, listBudgetRequests, operatorEmail, requestMoreBudget } from './ai-budget';
+import {
+	budgetLine,
+	budgetRequestBlock,
+	listBudgetRequests,
+	operatorEmail,
+	requestMoreBudget
+} from './ai-budget';
 import { saveSetting } from './app-settings';
 import type { MailTransport } from './email';
 import { seedTestData } from './seed';
@@ -84,7 +90,12 @@ describe('AI budget for admins (#158)', () => {
 			{ amount: '$20', note: 'Annex A next week' },
 			{ env: ENV, transport, now, instance, usage }
 		);
-		expect(r).toMatchObject({ amount: 20, note: 'Annex A next week', used: '$8.50 of $10.00', sentTo: 'ops@example.test' });
+		expect(r).toMatchObject({
+			amount: 20,
+			note: 'Annex A next week',
+			used: '$8.50 of $10.00',
+			sentTo: 'ops@example.test'
+		});
 		expect(sent).toHaveLength(1);
 		expect(sent[0]!.to).toBe('ops@example.test');
 		expect(sent[0]!.text).toContain('Asked for: $20.00 more.');

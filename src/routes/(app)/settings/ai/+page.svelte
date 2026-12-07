@@ -103,8 +103,8 @@
 <section class="au-section" id="budget" aria-labelledby="budget-request-title">
 	<h2 class="au-section__title" id="budget-request-title">Request more AI budget</h2>
 	<p class="au-muted">
-		Asks whoever runs this instance to raise its AI budget, by email, with the figures above. They raise it
-		at the gateway.
+		Asks whoever runs this instance to raise its AI budget, by email, with the figures above. They raise it at
+		the gateway.
 	</p>
 	{#if resultAction === 'requestBudget'}<FormMessage form={result} />{/if}
 	{#if data.budgetRequest.blocked}
@@ -114,14 +114,14 @@
 			<Field
 				label="Amount (US dollars, optional)"
 				name="amount"
-				value={resultAction === 'requestBudget' ? (result.values?.amount ?? '') : ''}
-				error={resultAction === 'requestBudget' ? result.fields?.amount : undefined}
+				value={resultAction === 'requestBudget' ? (result?.values?.amount ?? '') : ''}
+				error={resultAction === 'requestBudget' ? result?.fields?.amount : undefined}
 				inputmode="decimal"
 			/>
 			<div class="au-field au-wide">
 				<label for="budget-note">Note (optional)</label>
 				<textarea id="budget-note" name="note" rows="2"
-					>{resultAction === 'requestBudget' ? (result.values?.note ?? '') : ''}</textarea
+					>{resultAction === 'requestBudget' ? (result?.values?.note ?? '') : ''}</textarea
 				>
 			</div>
 			<div class="au-wide">
