@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { DESTINATIONS, destinationFor } from '#lib/navigation.ts';
 	import Icon from './Icon.svelte';
+	import { money } from '#lib/format.ts';
 
 	interface Props {
 		user: { name: string };
@@ -76,6 +77,11 @@
 			<Icon name="guide" />Guide
 		</a>
 		<div class="au-rail__foot">
+			{#if engagement && typeof page.data.aiCost === 'number'}<a
+					class="au-rail__cost"
+					href={href('/ai-cost')}
+					data-testid="rail-ai-cost">This audit: {money(page.data.aiCost)} of AI</a
+				>{/if}
 			<span class="au-muted">Signed in as {user.name}</span>
 			{#if page.data.versionLine}<span class="au-rail__version" data-testid="rail-version"
 					>mcp-audit {page.data.versionLine}</span

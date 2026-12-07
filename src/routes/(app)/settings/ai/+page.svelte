@@ -3,11 +3,9 @@
 	import { enhance } from '$app/forms';
 	import Field from '#lib/components/Field.svelte';
 	import FormMessage from '#lib/components/FormMessage.svelte';
-	import { formatWhen } from '#lib/format.ts';
+	import { formatWhen, money } from '#lib/format.ts';
 
 	let { data, form } = $props();
-	/** LiteLLM counts spend and budgets in US dollars. */
-	const money = (n: number) => `$${n.toFixed(2)}`;
 	type Result = {
 		action?: string;
 		message?: string;
@@ -99,6 +97,59 @@
 				{/if}
 			</p>
 		</div>
+	{/if}
+</section>
+
+<section class="au-section" aria-labelledby="cost-title">
+	<h2 class="au-section__title" id="cost-title">What the AI cost</h2>
+	<p class="au-muted">
+		In-app AI calls recorded on this instance, as the gateway priced them: {money(data.cost.total)} in all.
+	</p>
+	{#if data.cost.byEngagement.length}
+		<div class="au-table-scroll">
+			<table class="au-table au-table--cost" data-testid="cost-by-engagement">
+				<thead
+					><tr
+						><th>Engagement</th><th class="au-num">Calls</th><th class="au-num">Tokens</th><th class="au-num"
+							>Cost</th
+						></tr
+					></thead
+				>
+				<tbody>
+					{#each data.cost.byEngagement as l (l.key)}
+						<tr>
+							<td
+								>{#if l.engagementId}<a href="/e/{l.engagementId}/ai-cost">{l.label}</a
+									>{:else}{l.label}{/if}</td
+							>
+							<td class="au-num">{l.calls}</td><td class="au-num">{l.tokens.toLocaleString('en-US')}</td><td
+								class="au-num">{money(l.cost)}</td
+							>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+		<table class="au-table au-table--cost" data-testid="cost-by-model">
+			<thead
+				><tr
+					><th>Model</th><th class="au-num">Calls</th><th class="au-num">Tokens</th><th class="au-num"
+						>Cost</th
+					></tr
+				></thead
+			>
+			<tbody>
+				{#each data.cost.byModel as l (l.key)}
+					<tr
+						><td>{l.label}</td><td class="au-num">{l.calls}</td><td class="au-num"
+							>{l.tokens.toLocaleString('en-US')}</td
+						><td class="au-num">{money(l.cost)}</td></tr
+					>
+				{/each}
+			</tbody>
+		</table>
+	{:else}
+		<div class="au-empty"><p>No AI call has been recorded yet.</p></div>
 	{/if}
 </section>
 

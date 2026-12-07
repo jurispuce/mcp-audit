@@ -122,6 +122,16 @@ test('the five buttons run their skills and produce proposals, reviewed on the s
 	await page.getByRole('button', { name: 'Accept all' }).click();
 	await expect(page.getByRole('status')).toHaveText('4 proposals accepted.');
 	await expect(page.getByTestId('no-proposals')).toBeVisible();
+
+	// What it cost (#157): the fake gateway prices each call at $0.0125.
+	const cost = page.getByTestId('rail-ai-cost');
+	await expect(cost).toHaveText(/^This audit: \$0\.\d\d of AI$/);
+	await expect(cost).not.toHaveText('This audit: $0.00 of AI');
+	await cost.click();
+	await expect(page).toHaveURL(new RegExp(`/e/${e.id}/ai-cost$`));
+	await expect(page.getByTestId('cost-by-model')).toContainText('fake-tools');
+	await expect(page.getByTestId('cost-by-action')).toContainText('Derive roles from documents');
+	await expect(page.getByTestId('cost-runs')).toContainText('Draft plan');
 });
 
 test('Findings: reword a rationale with AI for the value the auditor chose, then accept and approve it, and approve several together (#151, #155)', async ({

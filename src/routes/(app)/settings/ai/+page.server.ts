@@ -12,6 +12,7 @@ import {
 	saveResearch,
 	type AiAction
 } from '#lib/domain/ai-settings.ts';
+import { instanceCost } from '#lib/domain/ai-usage.ts';
 import { isAdmin } from '#lib/domain/users.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { formFailure, uiActor } from '#lib/server/http.ts';
@@ -24,6 +25,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		settings: getAiSettings(app),
 		// What the gateway key has used of its budget, where the gateway says (#95).
 		usage: await gatewayUsage(app),
+		// What the in-app AI cost, per engagement and per model (#157).
+		cost: instanceCost(app),
 		actions: AI_ACTION_KEYS.map((key) => ({
 			key,
 			label: AI_ACTIONS[key].label,

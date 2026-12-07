@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /** Instance-wide settings stored as key and JSON value. Not audit data, so not versioned. */
 export const appSetting = sqliteTable('app_setting', {
@@ -737,6 +737,35 @@ export const aiJob = sqliteTable(
 	(t) => [
 		index('ai_job_engagement_idx').on(t.engagementId, t.createdAt),
 		index('ai_job_user_idx').on(t.userId)
+	]
+);
+
+/**
+ * What each model call of an in-app AI run used (#157): tokens and the cost the gateway reported, with
+ * the run, engagement and person. Usage data like ai_job, not a versioned item: written once, never
+ * changed. Calls filled in later from the gateway's spend logs (#159) have source gateway_log; the
+ * gateway's call id keeps a call from being counted twice.
+ */
+export const aiUsage = sqliteTable(
+	'ai_usage',
+	{
+		id: text('id').primaryKey(),
+		jobId: text('job_id'),
+		engagementId: text('engagement_id'),
+		userId: text('user_id'),
+		action: text('action'),
+		model: text('model').notNull(),
+		promptTokens: integer('prompt_tokens'),
+		completionTokens: integer('completion_tokens'),
+		cost: real('cost'),
+		requestId: text('request_id'),
+		source: text('source', { enum: ['live', 'gateway_log'] }).notNull(),
+		at: integer('at', { mode: 'timestamp_ms' }).notNull()
+	},
+	(t) => [
+		uniqueIndex('ai_usage_request_idx').on(t.requestId),
+		index('ai_usage_engagement_idx').on(t.engagementId, t.at),
+		index('ai_usage_job_idx').on(t.jobId)
 	]
 );
 

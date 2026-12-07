@@ -134,6 +134,9 @@ Any record opens as an item sheet (right panel on desktop, full screen on a phon
 - An image shows a thumbnail and, folded, **What the image shows** (#160); the document's details panel shows the image and its description too.
 - **Process with AI** on each file runs Process uploaded files for that one file: describes an image, recognises the kind, extracts a rule document's internal requirements with follow-up evidence, and proposes links to any planned evidence in the engagement it shows (its own event's first). All as proposals.
 
+### AI cost (#157)
+- `/e/<id>/ai-cost`, from "This audit: $x of AI" at the foot of the side rail, for everyone who can open the engagement: the total, by model and by action, and every run with date, person, model, calls, tokens and cost. Costs are as the AI gateway priced each call (LiteLLM's response cost), recorded from v1.2.6; earlier runs show as not recorded until filled in from the gateway's logs (#159). Settings, AI shows admins the same per engagement and per model.
+
 ### Findings
 - Tabs: All, To approve, Conclusions.
 - One card per assessment unit: requirement, scope, evidence summary, internal rules, suspected issues, finding value, rationale.

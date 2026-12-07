@@ -24,3 +24,9 @@ export function authorship(name: string, agent: string | null | undefined): stri
 }
 
 export const CHANNEL_LABELS: Record<string, string> = { ui: 'UI', mcp: 'via MCP', ai: 'in-app AI' };
+
+/** US dollars, as the AI gateway counts them (#157): "$0.42", and "<$0.01" for less than a cent. */
+export function money(n: number): string {
+	if (n > 0 && n < 0.005) return '<$0.01';
+	return `$${n.toFixed(2)}`;
+}

@@ -43,6 +43,8 @@ const WRITERS: Record<string, string[]> = {
 	'src/lib/domain/library-documents.ts': ['library_document_text'],
 	'src/lib/domain/app-settings.ts': ['app_setting'],
 	'src/lib/domain/jobs.ts': ['ai_job'],
+	// What each AI call used and cost (#157): usage data like the run, written once, never changed.
+	'src/lib/domain/ai-usage.ts': ['ai_usage'],
 	'src/lib/domain/throttle.ts': ['auth_throttle'],
 	'src/lib/domain/oauth.ts': ['oauth_client', 'oauth_code', 'oauth_token'],
 	// What was sent by email and whether the mail server took it (#86); never message text.

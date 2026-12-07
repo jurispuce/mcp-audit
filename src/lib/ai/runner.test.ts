@@ -623,3 +623,28 @@ describe('Propose findings on a long engagement (#168)', () => {
 		expect(new Set(listFindings(app, e.id).map((f) => f.unitId)).size).toBe(2);
 	});
 });
+
+describe('AI cost of a run (#157)', () => {
+	it('records each model call with its tokens, cost and call id', async () => {
+		const job = await run('derive_roles');
+		const rows = app.sqlite.prepare('SELECT * FROM ai_usage WHERE job_id = ? ORDER BY at').all(job.id) as {
+			model: string;
+			cost: number;
+			prompt_tokens: number;
+			request_id: string;
+			source: string;
+			engagement_id: string;
+			action: string;
+		}[];
+		expect(rows.length).toBeGreaterThan(1);
+		expect(rows[0]).toMatchObject({
+			model: 'fake-tools',
+			cost: 0.0125,
+			prompt_tokens: 20,
+			source: 'live',
+			engagement_id: e.id,
+			action: 'derive_roles'
+		});
+		expect(new Set(rows.map((r) => r.request_id)).size).toBe(rows.length);
+	});
+});

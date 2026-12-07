@@ -691,7 +691,20 @@ export async function handleFakeLlm(method, pathname, body, bearer = '', query =
 	if (method === 'GET' && path === '/models') {
 		return { status: 200, json: { object: 'list', data: MODELS.map((id) => ({ id, object: 'model' })) } };
 	}
-	if (method === 'POST' && path === '/chat/completions') return charge(bearer) ?? completion(body ?? {});
+	if (method === 'POST' && path === '/chat/completions') {
+		const refused = charge(bearer);
+		if (refused) return refused;
+		// As LiteLLM does (#157): each answer's cost in US dollars and its call id, in headers.
+		const out = await completion(body ?? {});
+		callSeq += 1;
+		return {
+			...out,
+			headers: {
+				'x-litellm-response-cost': '0.0125',
+				'x-litellm-call-id': `fake-call-${Date.now()}-${callSeq}`
+			}
+		};
+	}
 	return { status: 404, json: { error: { message: `No route ${method} ${pathname}` } } };
 }
 
@@ -711,7 +724,7 @@ export function fakeLlmFetch() {
 		);
 		return new Response(JSON.stringify(res.json), {
 			status: res.status,
-			headers: { 'content-type': 'application/json' }
+			headers: { 'content-type': 'application/json', ...(res.headers ?? {}) }
 		});
 	};
 }
@@ -730,7 +743,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 				bearerOf(req.headers.authorization),
 				url.searchParams
 			);
-			res.writeHead(out.status, { 'content-type': 'application/json' });
+			res.writeHead(out.status, { 'content-type': 'application/json', ...(out.headers ?? {}) });
 			res.end(JSON.stringify(out.json));
 		})
 		// Keep idle connections open longer than clients do (Node's fetch drops them after 4 s), so a

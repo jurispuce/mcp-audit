@@ -29,7 +29,16 @@ import { getUser } from '#lib/domain/users.ts';
 import type { Actor } from '#lib/domain/write.ts';
 import { createMcpServer } from '#lib/mcp/server.ts';
 import { APP_VERSION } from '#lib/version.ts';
-import { chat, LlmError, type ChatMessage, type FetchLike, type Gateway, type ToolDefinition } from './llm';
+import {
+	chat,
+	LlmError,
+	type CallUsage,
+	type ChatMessage,
+	type FetchLike,
+	type Gateway,
+	type ToolDefinition
+} from './llm';
+import { recordUsage } from '#lib/domain/ai-usage.ts';
 
 /**
  * The in-app AI job runner. A job is an agent loop: the skill's instructions and the internal tool list
@@ -234,6 +243,24 @@ End with a summary per file: what it is, what you proposed (kind, how many inter
 	}
 }
 
+/** Record what one call of a run used (#157). A failure to record never stops the run. */
+function noteUsage(app: AppDatabase, job: Job, usage: CallUsage): void {
+	try {
+		recordUsage(app, {
+			jobId: job.id,
+			engagementId: job.engagementId,
+			userId: job.userId,
+			action: job.action,
+			model: job.model,
+			...usage,
+			source: 'live',
+			at: new Date()
+		});
+	} catch (e) {
+		console.error(`Could not record the AI usage of job ${job.id}: ${(e as Error).message}`);
+	}
+}
+
 /** How many assessment units one conversation of Propose findings takes (#168). */
 export const FINDING_BATCH = 8;
 
@@ -426,6 +453,7 @@ async function runJob(app: AppDatabase, jobId: string, signal: AbortSignal, deps
 					throw e;
 				}
 				// Sent back exactly as received, including any thinking blocks the gateway returned.
+				noteUsage(app, job, res.usage);
 				messages.push(res.message);
 				if (res.toolCalls.length === 0 && res.finishReason === 'content_filter') {
 					throw new LlmError(
@@ -601,6 +629,7 @@ async function describeImages(
 				},
 				{ fetch: deps.fetch, signal }
 			);
+			noteUsage(app, job, res.usage);
 			const text = res.content?.trim();
 			if (!text) throw new LlmError('The model returned no description.');
 			describeImage(app, actor, engagementId, a.id, text);
