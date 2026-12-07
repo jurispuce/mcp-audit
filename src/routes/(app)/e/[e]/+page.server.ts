@@ -7,6 +7,7 @@ import {
 	listMembers,
 	moveScaleValue,
 	REPORT_BASIS_FIELDS,
+	reviewReportProposal,
 	setReportBasis,
 	updateEngagement,
 	updateScaleValue
@@ -88,6 +89,21 @@ export const actions: Actions = {
 			return { success: 'Order saved.', action: 'scale' };
 		} catch (e) {
 			return formFailure(e, { action: 'scale' });
+		}
+	},
+	// Accept or reject what AI drafted for the verdict or the conclusion (#167).
+	reportProposal: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		try {
+			const which = data.get('which') === 'conclusion' ? 'conclusion' : 'verdict';
+			const verdict = data.get('verdict') === 'accept' ? 'accept' : 'reject';
+			reviewReportProposal(appDatabase(), uiActor(locals), params.e, which, verdict);
+			return {
+				success: `The drafted ${which} was ${verdict === 'accept' ? 'accepted' : 'rejected'}.`,
+				action: 'reportBasis'
+			};
+		} catch (e) {
+			return formFailure(e, { action: 'reportBasis' });
 		}
 	},
 	// What the report states about the audit itself (#162).

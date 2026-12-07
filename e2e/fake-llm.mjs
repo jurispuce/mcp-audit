@@ -356,6 +356,34 @@ const SCRIPTS = {
 			];
 		}
 	],
+	// Review the answers (#167): one comment on the first answer.
+	review_responses: [
+		({ ctx }) => [toolCall('list_cap_responses', { engagement_id: ctx.engagement_id })],
+		({ ctx, results }) => {
+			const answer = results[0]?.nonconformities?.find((n) => n.answer)?.answer;
+			if (!answer) return null;
+			return [
+				toolCall('add_comment', {
+					engagement_id: ctx.engagement_id,
+					entity_type: 'cap_response',
+					entity_id: answer.id,
+					body: 'The root cause only restates the finding; ask why contractors were left out.'
+				})
+			];
+		}
+	],
+	// Draft the verdict and conclusion (#167).
+	write_report: [
+		({ ctx }) => [toolCall('render_findings_report', { engagement_id: ctx.engagement_id })],
+		({ ctx }) => [
+			toolCall('set_report_basis', {
+				engagement_id: ctx.engagement_id,
+				verdict: 'Access is well controlled, but leavers keep accounts too long.',
+				conclusion:
+					'The organisation partly conforms. The auditee answers the action plan; follow-up in the next audit.'
+			})
+		]
+	],
 	// Propose findings for the engagement, in batches (#168): one proposal, for the batch's first unit.
 	propose_findings_batch: [
 		({ ctx }) => [

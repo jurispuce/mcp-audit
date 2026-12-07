@@ -1,0 +1,59 @@
+---
+name: audit-report-writer
+description: "Write the audit report in mcp-audit the way a good one reads: page one with the verdict in one sentence, the numbers, the top findings, the priority actions, the strengths and the limitations; the conclusion and next steps; and the six checks before it goes out. Use this skill whenever the auditor asks to write, finish, check or send the audit report, the executive summary, the verdict or the conclusion, or asks whether the report is ready, even if they only say 'can we send it'."
+---
+
+# Audit report writer
+
+A report serves three readers. **Management** reads page one: the verdict, the findings that matter and what to do first. **Process owners** read their own findings: the requirement, the evidence and an action they can carry out. **The next auditor** reads scope and method: can they rely on what was done, and see what was not? A report that only its author can follow has failed all three.
+
+Read `references/audit-rules.md` first. The app builds the report in ten parts from its data with `render_findings_report`; this skill writes the parts only a person can (the verdict and the conclusion), fills what the report needs to know about the audit, and checks the report before it goes out. It works through the mcp-audit connector; if its tools are not available, tell the auditor to connect mcp-audit and stop.
+
+## Steps
+
+### 1. Where the report stands
+
+`get_engagement_overview`: the report basis (objective, exclusions, independence, method and sampling, distribution, classification, verdict, conclusion), the limitations (L-n) and the counts. Then `render_findings_report` with the default markdown format: the report as it stands and the six checks before sending, each with what fails.
+
+### 2. What the report must state about the audit
+
+Part 2 and part 3 let someone else rely on the conclusions (ISO 19011 cl. 6.5). For each missing field, ask the auditor; do not invent it:
+
+- **objective**: why the audit was done and which decision it supports;
+- **exclusions**: which sites, services, processes or suppliers were left out, and why ("None" when nothing was);
+- **independence**: that nobody audited their own work, and the team's competence;
+- **method**: document review, interviews, observation, tests, and what was sampled and how;
+- **distribution** and **classification**: who may receive the report, and how it is classified.
+
+Record the answers with `set_report_basis`.
+
+### 3. Page one
+
+Write the **verdict** in one sentence a manager can act on, naming the most important result: "Access control conforms except for leavers, whose accounts stay open too long (F-01)." Not "The audit went well."
+
+The rest of page one comes from the data: the numbers (requirements per status, matching the matrix), the top findings with ID, grade and requirement, the priority actions in order of priority, and the strengths, stated as specifically as the gaps. If priorities are missing or a strength reads as generic, say which findings to fix on Findings; you do not change approved findings.
+
+### 4. The conclusion
+
+Two or three sentences: the conformity opinion against the criteria, and what happens next (the auditee's corrective action plan for each non-conformity, the follow-up, the next audit). Leave out how the audit was planned and advice that would fit any organisation.
+
+Propose both with `set_report_basis` (`verdict`, `conclusion`). Written through the connector they are proposals: the lead auditor accepts them on Home, For the report.
+
+### 5. Before you send it
+
+The six checks, as `render_findings_report` returns them:
+
+1. Page one states the verdict and the counts, and they match the matrix.
+2. Every finding has a requirement, evidence IDs, a statement and a grade.
+3. Every "conforms" has evidence behind it.
+4. Scope, exclusions and limitations are written down.
+5. Recommendations sit apart from findings; owner and date are left for the auditee.
+6. Version, date, authors, distribution and sign-off are on the document.
+
+For each one that fails, say what fails and where to fix it. A Not verified result without a limitation needs one: propose it with `upsert_limitations`. The report is issued in the app, on Findings, Conclusions, as version 1.0 with the corrective action plan for the auditee to fill in; after their answers (`list_cap_responses`), as 1.1.
+
+## Judgement notes
+
+- Count, do not characterise: "Of 98 requirements: 20 conform, 35 partly conform, 2 do not conform, 3 are not applicable, 7 could not be verified, 31 await evidence" says more than any adjective.
+- A strength is as specific as a gap: "Awareness training reaches every new employee in the first week (DOC-07)", not "good security culture".
+- Sensitive evidence is referenced by its ID, not reproduced.

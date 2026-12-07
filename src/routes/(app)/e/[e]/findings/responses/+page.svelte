@@ -45,6 +45,14 @@
 	</section>
 {/if}
 
+{#if data.items.some((i) => i.answer && !i.answer.proposed)}
+	<AiAction
+		action="review_responses"
+		label="Review the answers with AI"
+		hint="Comments on each answer: whether the root cause and action hold up, owner and date, and a dispute. Changes nothing."
+	/>
+{/if}
+
 {#if data.items.length === 0}
 	<div class="au-empty"><p>No approved non-conformity, so nothing for the auditee to answer.</p></div>
 {:else}

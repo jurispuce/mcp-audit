@@ -680,3 +680,58 @@ describe('Read the answers with AI (#166)', () => {
 		]);
 	});
 });
+
+describe('report skills in the app (#167)', () => {
+	it('drafts the verdict and conclusion as proposals; a person accepts or rejects them', async () => {
+		const job = await run('write_report');
+		expect(job.status).toBe('succeeded');
+		const b = getEngagement(app, e.id).reportBasis;
+		expect(b.verdict).toBeNull();
+		expect(b.proposedVerdict).toContain('leavers keep accounts too long');
+		expect(b.proposedConclusion).toContain('partly conforms');
+		const { reviewReportProposal } = await import('#lib/domain/engagements.ts');
+		const ai = { userId: human.userId, agent: 'x', channel: 'ai' as const };
+		expect(() => reviewReportProposal(app, ai, e.id, 'verdict', 'accept')).toThrow();
+		const after = reviewReportProposal(app, human, e.id, 'verdict', 'accept');
+		expect(after.reportBasis.verdict).toContain('leavers');
+		expect(after.reportBasis.proposedVerdict).toBeFalsy();
+		const rejected = reviewReportProposal(app, human, e.id, 'conclusion', 'reject').reportBasis;
+		expect(rejected.conclusion).toBeNull();
+		expect(rejected.proposedConclusion).toBeFalsy();
+	});
+
+	it('reviews the answers with a comment on each, changing nothing', async () => {
+		const c = unitCards(app, e.id).find((x) => x.refCode === 'Art. 21(2)(i)')!;
+		const item = c.evidence[0]!;
+		const { updateEvidence } = await import('#lib/domain/planning.ts');
+		updateEvidence(
+			app,
+			human,
+			e.id,
+			item.id,
+			listEvidence(app, e.id).find((x) => x.id === item.id)!.version,
+			{
+				status: 'received'
+			}
+		);
+		const minor = findingScaleOf(app, e.id).find((v) => v.code === 'minor')!;
+		const { approveFinding } = await import('#lib/domain/findings.ts');
+		const f = saveDraft(app, human, e.id, c.unitId, { findingValueId: minor.id, evidenceItemIds: [item.id] });
+		approveFinding(app, human, e.id, f.id);
+		const { recordResponse, listResponses } = await import('#lib/domain/responses.ts');
+		const r = recordResponse(app, human, e.id, f.id, {
+			decision: 'accepted',
+			root_cause: 'Accounts were not disabled.'
+		});
+		const job = await run('review_responses');
+		expect(job.status).toBe('succeeded');
+		const { listComments } = await import('#lib/domain/comments.ts');
+		expect(listComments(app, 'cap_response', r.id).map((x) => x.body)).toEqual([
+			'The root cause only restates the finding; ask why contractors were left out.'
+		]);
+		expect(listResponses(app, e.id)[0]).toMatchObject({
+			rootCause: 'Accounts were not disabled.',
+			version: 1
+		});
+	});
+});

@@ -13,7 +13,7 @@ Read `references/audit-rules.md` first. The report template is `assets/findings-
 
 ### 1. The units
 
-`list_assessment_units`: every requirement-by-scope unit with evidence counts, suspected issues and its current finding, plus the engagement's finding scale (codes such as `na`, `c`, `cp`, `cn`, `ofi`, `obs`, `minor`, `major`). Work on the units the auditor asked about, or all of them. The list comes in pages (`total`, `next_offset`); to continue where an earlier session stopped, pass `without_finding: true` to see only the units with no finding yet, and work through them a page at a time.
+`list_assessment_units`: every requirement-by-scope unit with evidence counts, suspected issues and its current finding, plus the engagement's finding scale: each value's code (such as `na`, `c`, `cp`, `cn`, `ofi`, `obs`, `minor`, `major`), its report mark (C, OFI, O, MiN, MaN, NV) and its meaning. The auditor may have renamed, added or switched off values for this engagement: choose by the meanings given, not by the default list below. Work on the units the auditor asked about, or all of them. The list comes in pages (`total`, `next_offset`); to continue where an earlier session stopped, pass `without_finding: true` to see only the units with no finding yet, and work through them a page at a time.
 
 ### 2. The case for each unit
 
@@ -26,7 +26,7 @@ Two separate questions, in this order:
 1. **Is there enough evidence to conclude anything?** Enough means: each criterion is addressed, the evidence is of the right kind (records for operation over time, not testimony alone), it covers the period and the scope, and high-criticality items do not rest on a single source.
 2. **If yes, what does it show?**
 
-If the answer to 1 is no, the finding is **no reasonable assurance**, and the rationale lists exactly what is missing.
+If the answer to 1 is no, the finding is **no reasonable assurance**, printed in the report as **Not verified (NV)**. It is a status with a reason: name the limitation (L-n) that says what could not be verified and why. Propose one with `upsert_limitations` when none in `get_engagement_overview` fits, and pass it in `propose_finding` `limitations`.
 
 ### 4. Choose the finding
 
@@ -47,15 +47,20 @@ An internal rule stricter than the external requirement and not followed is usua
 
 The app enforces two rules: a non-conformity must cite evidence that was obtained, and conformity cannot be proposed while a suspected issue is open (an observation can: it records the concern without calling it a breach).
 
-### 5. Write the rationale
+### 5. Write the finding
 
-Four short parts, in the working language: what the requirement asks (one sentence); what was examined (evidence with what each showed); what was found, including anything that contradicts; why that leads to this finding and not the neighbouring one. For a non-conformity, state the requirement, the fact and the evidence so the auditee could verify it without the auditor present. Do not recommend fixes inside a finding.
+A finding has five parts, as the report prints them: ID and grade, requirement, evidence, statement, then the recommendation.
 
-Write with `propose_finding`: value code, `rationale`, `evidence_item_ids` relied on and `confidence` (high, medium, low). It lands as proposed; an approved finding is locked. You never approve: the auditor reviews proposals on Findings.
+- **Statement:** the fact found, in one or two sentences, citing evidence by its register ID: DOC-nn (document), SYS-nn (system record, export, screenshot or test), ITV-nn (interview), OBV-nn (observation on site); `list_artifacts` and `list_events` give them as `evidence_id`. For a non-conformity, describe it as ISO 19011 asks: the requirement, what is not met, and the objective evidence, so the auditee could verify it without the auditor present. Weak: "Risk management should be improved." Strong: "The risk register is unchanged between the 2022 and 2023 reviews (DOC-12). Clause 8.2 requires risk assessments at planned intervals."
+- **Rationale:** what was examined and why this grade and not the neighbouring one.
+- **Recommendation:** only specific advice for this auditee, in its own field. Never inside the statement, and never advice that would fit any organisation.
+- **Priority:** how soon to act, for a non-conformity, observation or opportunity for improvement: high for a major non-conformity or a high-criticality requirement, low for an improvement on a low-criticality one, otherwise medium. Grade and priority are two scales.
+
+Write with `propose_finding`: value code, `statement`, `rationale`, `recommendation`, `priority`, `evidence_item_ids` relied on, `limitations` for Not verified, and `confidence` (high, medium, low). It lands as proposed with an F-code; an approved finding is locked. You never approve: the auditor reviews proposals on Findings.
 
 ### 6. Report
 
-`render_findings_report`: approved findings only, or `include_drafts: true` for a draft marked DRAFT; `docx` or `pdf` saves it.
+`render_findings_report`: the report in ten parts, approved findings only, or `include_drafts: true` for a draft marked DRAFT; `docx` or `pdf` saves it. The markdown answer includes the six checks before sending and what fails; for page one and the conclusion, see the audit-report-writer skill.
 
 Finish with the summary: counts per finding value, units with no reasonable assurance and what would close each, and suspected issues with no evidence yet.
 
@@ -64,5 +69,5 @@ Finish with the summary: counts per finding value, units with no reasonable assu
 - A suspected issue is a lead, not evidence. It blocks proposing conformity until checked, and it cannot support a non-conformity alone. A suspected issue that was checked and not confirmed as a breach is usually an observation.
 - Proposed (unreviewed) links may inform your reading, but say that the finding depends on them.
 - Be willing to say "conformity". Hedging every unit into an auditor note or observation makes the report useless; an observation names a concrete weakness and the evidence for it.
-- The findings report lists observations and opportunities for improvement in their own section, between non-conformities and conformities with notes.
+- The findings report's register lists non-conformities first, then observations, opportunities for improvement and conformities with notes; the corrective action plan holds the non-conformities for the auditee to answer.
 - Low confidence is worth stating plainly; it tells the auditor where to spend their own time.

@@ -23,6 +23,15 @@ Use the app's words exactly: **engagement** (one audit of one auditee), **scope*
 - **Personal data:** record only what the auditor needs to plan and contact people, and only from what the auditee provided for the audit.
 - **Licensed standards** (ISO and similar): store reference codes and titles. Store or quote full text only when the auditor confirms the licence allows it. Never reproduce standard text from memory.
 
+## The report (#165)
+
+- **No status without an evidence ID.** Every result and every finding points to something a reader can ask to see: DOC-nn for a document, SYS-nn for a system record, export, screenshot or test, ITV-nn for an interview, OBV-nn for an observation on site. INT-nn is an internal requirement, never an interview.
+- **Not verified is a status with a reason.** It names its limitation (L-n): what could not be verified, and why. It never quietly becomes Conforms.
+- **Advice is kept apart from fact.** A finding's statement says what was found, so the auditee can act on it and another auditor can check it; a recommendation, when there is one, goes in its own field. Leave out advice that would fit any organisation.
+- **A finding has five parts:** ID and grade, requirement, evidence, statement, then the recommendation. Grade says how far from the requirement; priority says how soon to act. Keep them as two scales.
+- **A non-conformity is described as ISO 19011 asks:** the requirement, the statement of what is not met, and the objective evidence, so the auditee could verify it without the auditor present. Owner and due date are the auditee's to give.
+- **Nothing is concluded that the evidence does not show,** and there is no finding on something never requested or sampled.
+
 ## Languages
 
 Write in the engagement's working language. Keep quotes in the original language. Reports for the auditee are in the report language. Both languages are in `get_engagement_overview`.

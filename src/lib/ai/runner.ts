@@ -153,6 +153,13 @@ export const ACTION_TOOLS: Record<AiAction, string[]> = {
 		'get_artifact_text'
 	],
 	read_responses: ['list_cap_responses', 'list_artifacts', 'get_artifact_text', 'upsert_cap_responses'],
+	review_responses: ['list_cap_responses', 'get_assessment_unit', 'add_comment'],
+	write_report: [
+		'get_engagement_overview',
+		'list_assessment_units',
+		'render_findings_report',
+		'set_report_basis'
+	],
 	library_roles: [
 		'list_library_documents',
 		'get_library_document_text',
@@ -234,6 +241,10 @@ End with a summary per file: what it is, what you proposed (kind, how many inter
 				: 'Propose a finding for each assessment unit that has none yet, with rationale citing the evidence. Missing evidence means no reasonable assurance, never a non-conformity.';
 		case 'read_responses':
 			return `Read the auditee's filled-in corrective action plan, document ${ctx.artifact_id}, with get_artifact_text, and the non-conformities they answer with list_cap_responses. For each non-conformity the document answers (matched by its F code), record the answer with upsert_cap_responses, passing source_artifact_id ${ctx.artifact_id}: accepted or disputed (with their reason), the correction, the root cause, the corrective action, the owner and the due date, each as the auditee wrote it, without improving it. Leave out what the document does not say. End with a short summary: which non-conformities were answered, which were not, and anything unclear (a missing owner or date, a root cause that only restates the finding).`;
+		case 'review_responses':
+			return `Review the auditee's answers to the non-conformities (list_cap_responses), each against its finding (get_assessment_unit with the unit of the finding's requirement where you need it). For each answer, add one comment with add_comment on entity_type cap_response and the answer's id, saying plainly: whether the correction removes the immediate problem; whether the root cause explains why it happened or only restates the finding; whether the corrective action addresses that cause and would stop it happening again; whether the owner and due date are given and the date is realistic; and for a disputed one, whether the dispute brings new evidence and whether the grade should stand, with your reason. Do not change any answer or finding: the auditor decides. End with a short summary of which answers are good enough and which need to go back to the auditee.`;
+		case 'write_report':
+			return `Draft page one's verdict and the conclusion of the findings report. Read the engagement (get_engagement_overview: the report basis, limitations, counts) and the report as it stands with render_findings_report (markdown only; it also gives the six checks before sending). Then call set_report_basis once with: verdict, the overall verdict in one sentence a manager can act on, naming the most important result; and conclusion, the conformity opinion against the criteria in two or three sentences, and what happens next (the auditee's action plan for the non-conformities, follow-up, the next audit). Write in the report language. State only what the approved findings and limitations show; no advice that would fit any organisation. They are proposals for the lead auditor. End with a summary listing each check that fails and what would fix it.`;
 		case 'library_roles':
 			return `Find whom library document ${ctx.document_id} applies to. Read its subject matter, scope and definitions, and the headings of the provisions that set obligations; skim the rest. Then create or update the source${ctx.source_code ? ` with code "${ctx.source_code}"` : ''}${ctx.source_title ? ` titled "${ctx.source_title}"` : ''} with upsert_sources (pass document_id) and its roles: each kind of organisation or person the document sets auditable obligations for, labelled as the document names them, with a one-line description citing where it is defined. If it addresses only one kind, record that one role.${ctx.hint ? ` The auditor asks you to look in particular for: ${ctx.hint}. Add each of these the document sets auditable obligations for, and say in your summary which you did not find and why.` : ''} If the source already has roles (list_library_documents), keep them as they are and pass them with the ones you add: you can add roles, not remove or change them. Do not add requirements: the auditor chooses which roles to import.`;
 		case 'library_extract': {

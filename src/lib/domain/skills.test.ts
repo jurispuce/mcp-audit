@@ -141,7 +141,7 @@ describe('skills edited in the app (#80)', () => {
 		const client = new Client({ name: 't', version: '1' });
 		await client.connect(c);
 		const prompts = (await client.listPrompts()).prompts;
-		expect(prompts.map((p) => p.name)).toHaveLength(7);
+		expect(prompts.map((p) => p.name)).toHaveLength(9);
 		expect(prompts.find((p) => p.name === 'audit-plan-builder')).toMatchObject({
 			title: 'Audit plan builder',
 			description: expect.stringContaining('fieldwork time')

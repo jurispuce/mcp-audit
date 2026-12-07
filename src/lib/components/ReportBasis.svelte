@@ -54,6 +54,11 @@
 			rows: 3
 		}
 	];
+	// What AI drafted for the lead auditor to accept (#167).
+	const DRAFTED = [
+		{ which: 'verdict', key: 'proposedVerdict', label: 'Verdict' },
+		{ which: 'conclusion', key: 'proposedConclusion', label: 'Conclusion and next steps' }
+	];
 	let editing = $state(false);
 	let msg = $state<{ ok: boolean; text: string } | null>(null);
 	const filled = $derived(FIELDS.filter((x) => basis[x.key]).length);
@@ -73,6 +78,30 @@
 	{#if msg}<p class={msg.ok ? 'au-muted' : 'au-field__error'} role={msg.ok ? 'status' : 'alert'}>
 			{msg.text}
 		</p>{/if}
+	{#each DRAFTED as { which, key, label } (which)}
+		{#if basis[key]}
+			<div class="au-item au-item--proposed" data-testid="report-proposal-{which}">
+				<span class="au-badge au-badge--ai">Drafted by AI</span>
+				<p><strong>{label}:</strong> {basis[key]}</p>
+				<form
+					method="POST"
+					action="?/reportProposal"
+					class="au-row au-wrap"
+					use:enhance={() =>
+						async ({ update }) =>
+							update({ reset: false })}
+				>
+					<input type="hidden" name="which" value={which} />
+					<button class="au-btn au-btn--small au-btn--primary" type="submit" name="verdict" value="accept"
+						>Accept the {which}</button
+					>
+					<button class="au-btn au-btn--small au-btn--ghost" type="submit" name="verdict" value="reject"
+						>Reject</button
+					>
+				</form>
+			</div>
+		{/if}
+	{/each}
 	{#if editing}
 		<form
 			method="POST"

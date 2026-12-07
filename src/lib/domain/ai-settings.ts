@@ -78,7 +78,19 @@ export const AI_ACTIONS = {
 	// The auditee's filled-in corrective action plan, read into answers to accept (#166).
 	read_responses: {
 		label: 'Read the answers with AI',
-		skill: 'audit-assurance-review',
+		skill: 'audit-response-review',
+		scope: 'engagement'
+	},
+	// Is each answer to a non-conformity good enough (#167): comments for the auditor, nothing changed.
+	review_responses: {
+		label: 'Review the answers with AI',
+		skill: 'audit-response-review',
+		scope: 'engagement'
+	},
+	// Page one's verdict and part 8's conclusion, drafted for the lead auditor to accept (#167).
+	write_report: {
+		label: 'Draft the verdict and conclusion',
+		skill: 'audit-report-writer',
 		scope: 'engagement'
 	},
 	library_roles: {

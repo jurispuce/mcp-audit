@@ -3,6 +3,7 @@
 	import { enhance } from '$app/forms';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import FindingList from '#lib/components/findings/FindingList.svelte';
+	import AiAction from '#lib/components/ai/AiAction.svelte';
 
 	let { data, form } = $props();
 	type Result = {
@@ -47,6 +48,11 @@
 				>{/if}
 		</form>
 	</div>
+	<AiAction
+		action="write_report"
+		label="Draft the verdict and conclusion"
+		hint="Drafts page one's verdict and the conclusion from the approved findings, for you to accept on Home."
+	/>
 	<section class="au-item" aria-labelledby="checks-title" data-testid="report-checks">
 		<h3 class="au-section__title" id="checks-title">
 			Before you send it: {data.checks.filter((c) => c.ok).length} of {data.checks.length} checks pass
