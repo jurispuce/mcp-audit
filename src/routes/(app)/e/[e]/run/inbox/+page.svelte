@@ -32,7 +32,8 @@
 						>{/if}
 					<div class="au-row au-between au-wrap au-inbox__head">
 						<a class="au-titlelink" href="?item=artifact:{a.id}" data-sveltekit-reset="false"
-							><strong>{a.title}</strong></a
+							>{#if a.registerCode}<span class="au-ref">{a.registerCode}</span>
+							{/if}<strong>{a.title}</strong></a
 						>
 						<span class="au-muted"
 							>{ORIGIN[a.origin] ?? a.origin}{a.eventTitle ? ` · ${a.eventTitle}` : ''}</span

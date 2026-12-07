@@ -365,6 +365,7 @@ export function registerRunTools(
 						suspected_issues: c.suspectedIssues.length,
 						finding: c.finding && {
 							id: c.finding.id,
+							ref: c.finding.refCode,
 							value: c.finding.value?.code ?? null,
 							status: c.finding.status
 						}
@@ -417,10 +418,15 @@ export function registerRunTools(
 					suspected_issues: c.suspectedIssues.map((n) => n.text),
 					finding: c.finding && {
 						id: c.finding.id,
+						ref: c.finding.refCode,
 						value: c.finding.value?.code ?? null,
+						statement: c.finding.statement,
 						rationale: c.finding.rationale,
+						recommendation: c.finding.recommendation,
+						priority: c.finding.priority,
 						status: c.finding.status,
 						evidence_item_ids: c.finding.evidenceItemIds,
+						limitation_ids: c.finding.limitationIds,
 						version: c.finding.version
 					},
 					finding_scale: findingScaleOf(app, e.id).map((v) => ({
@@ -448,6 +454,26 @@ export function registerRunTools(
 						'Finding value code, for example na, c, cp, cn, ofi, obs, minor, major. Prefer obs or ofi to a non-conformity unless obtained evidence shows the requirement is not met.'
 					),
 				rationale: z.string().min(1).max(5000),
+				statement: z
+					.string()
+					.max(5000)
+					.optional()
+					.describe(
+						'The fact found, in one or two sentences a reader can verify without the auditor present, citing evidence IDs (DOC-nn, SYS-nn, ITV-nn, OBV-nn). For a non-conformity, as ISO 19011 asks: the requirement, what is not met, and the objective evidence.'
+					),
+				recommendation: z
+					.string()
+					.max(5000)
+					.optional()
+					.describe(
+						'Optional advice, kept apart from the statement. Never advice that would fit any organisation.'
+					),
+				priority: z
+					.enum(['high', 'medium', 'low'])
+					.optional()
+					.describe(
+						'How soon to act, for a non-conformity, observation or opportunity for improvement: high for a major non-conformity or a high-criticality requirement, low for an improvement on a low-criticality one, else medium.'
+					),
 				evidence_item_ids: z.array(z.string()).optional(),
 				limitations: z
 					.array(z.string())
@@ -458,7 +484,18 @@ export function registerRunTools(
 				confidence: z.enum(['high', 'medium', 'low']).optional()
 			}
 		},
-		({ engagement_id, unit_id, value, rationale, evidence_item_ids, limitations, confidence }) =>
+		({
+			engagement_id,
+			unit_id,
+			value,
+			rationale,
+			statement,
+			recommendation,
+			priority,
+			evidence_item_ids,
+			limitations,
+			confidence
+		}) =>
 			run(() => {
 				const e = engagement(engagement_id);
 				const v = findingScaleOf(app, e.id).find((x) => x.code === value || x.id === value);
@@ -468,11 +505,14 @@ export function registerRunTools(
 				const f = proposeFinding(app, actor, e.id, unit_id, {
 					findingValueId: v.id,
 					rationale,
+					...(statement !== undefined ? { statement } : {}),
+					...(recommendation !== undefined ? { recommendation } : {}),
+					...(priority !== undefined ? { priority } : {}),
 					evidenceItemIds: evidence_item_ids,
 					limitationIds: limitations?.map((ref) => resolveLimitation(app, e.id, ref).id),
 					confidence: confidence ?? null
 				});
-				return { id: f.id, unit_id, value: v.code, status: f.status };
+				return { id: f.id, ref: f.refCode, unit_id, value: v.code, priority: f.priority, status: f.status };
 			})
 	);
 

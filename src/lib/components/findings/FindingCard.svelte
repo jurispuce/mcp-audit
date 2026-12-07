@@ -25,7 +25,13 @@
 			id: string;
 			text: string;
 			status: string;
-			links: { sufficiency: string; status: string; artifactTitle: string; locator: string | null }[];
+			links: {
+				sufficiency: string;
+				status: string;
+				artifactTitle: string;
+				artifactCode?: string | null;
+				locator: string | null;
+			}[];
 		}[];
 		evidenceSummary: {
 			total: number;
@@ -50,6 +56,10 @@
 			rationale: string | null;
 			evidenceItemIds: string[];
 			limitationIds?: string[];
+			refCode?: string | null;
+			statement?: string | null;
+			recommendation?: string | null;
+			priority?: string | null;
 			confidence: string | null;
 			status: 'proposed' | 'draft' | 'approved';
 			approvedByName: string | null;
@@ -118,6 +128,15 @@
 		async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) =>
 			update({ reset: false });
 	const id = $derived(`u-${card.unitId.slice(0, 8)}`);
+	// The priority to propose (#163): from the finding and the requirement's criticality; none for a
+	// conformity or Not verified.
+	const suggested = $derived.by(() => {
+		const code = scale.find((x) => x.id === chosen)?.code;
+		if (!code || ['na', 'c', 'cp', 'cn'].includes(code)) return null;
+		if (code === 'major' || card.criticality === 'high') return 'high';
+		if (code === 'ofi' && card.criticality === 'low') return 'low';
+		return 'medium';
+	});
 	// The value chosen in the dropdown, saved or not: Reword with AI rewrites the rationale for it (#151).
 	let chosen = $derived(v?.finding_value_id ?? f?.value?.id ?? '');
 	// The rationale reads in full: the field grows with its text (and field-sizing does it live).
@@ -141,7 +160,9 @@
 	<div class="au-item__head">
 		<div>
 			<span class="au-ref"
-				>{card.refCode} · {card.sourceCode}{multipleScopes ? ` · ${card.scopeName}` : ''} ·
+				>{f?.refCode ? `${f.refCode} · ` : ''}{card.refCode} · {card.sourceCode}{multipleScopes
+					? ` · ${card.scopeName}`
+					: ''} ·
 				<span class="au-crit au-crit--{card.criticality}">{card.criticality}</span></span
 			>
 			<h3 class="au-item__title">{card.title}</h3>
@@ -175,10 +196,9 @@
 				<li>
 					{x.text} <span class="au-muted">({STATUS[x.status]})</span>
 					{#each x.links as l, i (i)}<br /><span class="au-muted"
-							>{l.artifactTitle}{l.locator ? `, ${l.locator}` : ''}: {SUFF[l.sufficiency]}{l.status ===
-							'proposed'
-								? ' (proposed)'
-								: ''}</span
+							>{l.artifactCode ? `${l.artifactCode} ` : ''}{l.artifactTitle}{l.locator
+								? `, ${l.locator}`
+								: ''}: {SUFF[l.sufficiency]}{l.status === 'proposed' ? ' (proposed)' : ''}</span
 						>{/each}
 				</li>
 			{/each}
@@ -216,7 +236,10 @@
 	{/if}
 
 	{#if f?.status === 'approved'}
+		{#if f.statement}<p><strong>{f.statement}</strong></p>{/if}
 		<p>{f.rationale ?? ''}</p>
+		{#if f.recommendation}<p class="au-muted">Recommendation: {f.recommendation}</p>{/if}
+		{#if f.priority}<p class="au-muted">Priority: {f.priority}</p>{/if}
 		{#if f.limitationIds?.length}
 			<p class="au-muted" data-testid="finding-limitation-refs">
 				Not verified because of: {limitations
@@ -272,10 +295,45 @@
 			<!-- After a save the text fields start again from the stored finding; the AI button keeps its run. -->
 			{#key `${f?.version ?? 0}`}
 				<div class="au-field">
+					<label for="{id}-statement">Statement</label>
+					<textarea
+						id="{id}-statement"
+						name="statement"
+						rows="2"
+						defaultValue={v?.statement ?? f?.statement ?? ''}
+						aria-describedby="{id}-statement-hint"></textarea>
+					<span class="au-muted" id="{id}-statement-hint"
+						>The fact found, so the auditee can act on it and another auditor can check it.</span
+					>
+				</div>
+				<div class="au-field">
 					<label for="{id}-why">Rationale</label>
 					<textarea id="{id}-why" class="au-finding__why" name="rationale" rows={whyRows} defaultValue={why}
 					></textarea>
 				</div>
+				<div class="au-field">
+					<label for="{id}-rec">Recommendation (optional)</label>
+					<textarea
+						id="{id}-rec"
+						name="recommendation"
+						rows="2"
+						defaultValue={v?.recommendation ?? f?.recommendation ?? ''}></textarea>
+				</div>
+				{#if suggested}
+					<div class="au-field au-finding__priority">
+						<label for="{id}-priority">Priority</label>
+						<select id="{id}-priority" name="priority">
+							{#each ['high', 'medium', 'low'] as p (p)}
+								<option value={p} selected={(v?.priority || f?.priority || suggested) === p}
+									>{p.replace(/^./, (c) => c.toUpperCase())}{!f?.priority && p === suggested
+										? ' (suggested)'
+										: ''}</option
+								>
+							{/each}
+						</select>
+						<span class="au-muted">How soon to act: a scale of its own beside the finding.</span>
+					</div>
+				{/if}
 				{#if scale.find((x) => x.id === chosen)?.code === 'na'}
 					<fieldset class="au-stack" data-testid="finding-limitations">
 						<legend>Why it could not be verified</legend>

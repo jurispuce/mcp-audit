@@ -224,6 +224,36 @@ describe('report basis and limitations (#162)', () => {
 	});
 });
 
+describe('findings as statements with IDs and priority (#163)', () => {
+	it('proposes a finding with its statement, recommendation and priority, and reads them back with its F-code', async () => {
+		const units = (await call('list_assessment_units', { engagement_id: e.id })).data.units;
+		const res = await call('propose_finding', {
+			engagement_id: e.id,
+			unit_id: units[0].id,
+			value: 'obs',
+			rationale: 'Reviews are planned but not recorded.',
+			statement: 'No access review record exists for 2026.',
+			recommendation: 'Keep a record of each review.',
+			priority: 'medium'
+		});
+		expect(res.data).toMatchObject({ ref: 'F-01', value: 'obs', priority: 'medium', status: 'proposed' });
+		const card = (await call('get_assessment_unit', { engagement_id: e.id, unit_id: units[0].id })).data;
+		expect(card.finding).toMatchObject({
+			ref: 'F-01',
+			statement: 'No access review record exists for 2026.',
+			recommendation: 'Keep a record of each review.',
+			priority: 'medium'
+		});
+		const docs = (await call('list_artifacts', { engagement_id: e.id })).data.artifacts;
+		expect(
+			docs.every(
+				(d: { evidence_id: string | null }) =>
+					d.evidence_id === null || /^(DOC|SYS)-\d\d$/.test(d.evidence_id)
+			)
+		).toBe(true);
+	});
+});
+
 describe('assessment units in pages (#168)', () => {
 	it('lists only the units without a finding, a page at a time', async () => {
 		const first = (await call('list_assessment_units', { engagement_id: e.id, limit: 3 })).data;

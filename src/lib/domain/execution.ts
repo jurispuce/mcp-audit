@@ -783,6 +783,8 @@ export interface EvidenceLink {
 	id: string;
 	artifactId: string;
 	artifactTitle: string;
+	/** DOC-nn or SYS-nn (#163). */
+	artifactCode: string | null;
 	evidenceItemId: string;
 	evidenceText: string;
 	locator: string | null;
@@ -814,6 +816,7 @@ export function listLinks(
 			id: String(r.id),
 			artifactId: String(r.artifact_id),
 			artifactTitle: artifacts.get(String(r.artifact_id))?.displayName ?? '(removed document)',
+			artifactCode: artifacts.get(String(r.artifact_id))?.registerCode ?? null,
 			evidenceItemId: String(r.evidence_item_id),
 			evidenceText: items.get(String(r.evidence_item_id))?.text ?? '(removed evidence)',
 			locator: (r.locator as string | null) ?? null,

@@ -92,6 +92,8 @@ export function registerPlanTools(
 				return {
 					events: listEvents(app, e.id).map((x) => ({
 						id: x.id,
+						// ITV-nn, OBV-nn or SYS-nn (#163): how reports cite what the event showed.
+						evidence_id: x.registerCode,
 						title: x.title,
 						format: x.format,
 						date: x.date,

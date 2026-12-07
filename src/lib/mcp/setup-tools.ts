@@ -483,6 +483,8 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 				return {
 					artifacts: listArtifacts(app, id).map((a) => ({
 						id: a.id,
+						// The evidence register ID (#163) reports and statements cite: DOC-nn or SYS-nn.
+						evidence_id: a.registerCode,
 						title: a.displayName,
 						filename: a.filename,
 						kind: a.kind,

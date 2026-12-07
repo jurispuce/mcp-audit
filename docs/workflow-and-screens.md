@@ -140,6 +140,7 @@ Any record opens as an item sheet (right panel on desktop, full screen on a phon
 
 ### Findings
 - Tabs: Matrix, To approve, Conclusions, Limitations.
+- Each finding has an ID, F-01, F-02, … (#163), a **Statement** (the fact found, verifiable by someone else), the rationale, an optional **Recommendation** kept apart from the fact, and for a non-conformity, observation or opportunity for improvement a **Priority** (high, medium, low; suggested from the finding and the requirement's criticality). Evidence is cited by register ID: DOC-nn, SYS-nn, ITV-nn, OBV-nn, shown on Set-up, Documents, the event screen, the Inbox and the card.
 - **Limitations** (#162): L-1, L-2, …: what could not be verified, and why; add, edit, remove (not while a finding names it), accept or reject AI's. A finding of value Not verified (no reasonable assurance) shows the limitations to name; approving it without one makes one from the finding.
 - Home, **For the report** (#162): objective, exclusions, independence (a default statement offered), method and sampling, distribution and classification, edited in place and versioned with the engagement.
 - One card per assessment unit: requirement, scope, evidence summary, internal rules, suspected issues, finding value, rationale.

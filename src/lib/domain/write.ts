@@ -87,8 +87,9 @@ export interface EntityDefinition {
 	/** Optional: columns to show in the details tab, in order. Defaults to `columns`. */
 	detailColumns?: readonly string[];
 	/**
-	 * Optional: columns the app gives a new row itself, from the parsed values (for example an identifier
-	 * such as F-03 or DOC-12, #163). Runs inside the write's transaction, before the row is inserted.
+	 * Optional: columns the app gives a row itself (for example an identifier such as F-03 or DOC-12,
+	 * #163), from the row as it will be. Runs inside the write's transaction. Only empty columns are filled:
+	 * once given, such a value never changes.
 	 */
 	assign?(app: AppDatabase, row: Row): Row;
 }
@@ -221,7 +222,11 @@ export function write(
 		}
 
 		if (actor.channel !== 'ui') applyAiGuardRails(app, def, op, existing, changes);
-		if (op.op === 'create' && def.assign) Object.assign(changes, def.assign(app, changes));
+		if (def.assign && (op.op === 'create' || op.op === 'update')) {
+			const merged: Row = { ...(existing ?? {}), ...changes };
+			for (const [col, val] of Object.entries(def.assign(app, merged)))
+				if (allowed.has(col) && merged[col] == null && val != null) changes[col] = val;
+		}
 
 		let id: string;
 		let version: number;

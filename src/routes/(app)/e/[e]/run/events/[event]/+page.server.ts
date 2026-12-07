@@ -59,6 +59,7 @@ export const load: PageServerLoad = ({ params }) => {
 			artifacts: listArtifacts(app, params.e, { eventId: event.id }).map((a) => ({
 				id: a.id,
 				title: a.displayName,
+				registerCode: a.registerCode,
 				filename: a.filename,
 				kind: a.kind,
 				state: a.state,

@@ -12,6 +12,7 @@ export const load: PageServerLoad = ({ params }) => {
 		items: inbox(app, params.e).map((a) => ({
 			id: a.id,
 			title: a.displayName,
+			registerCode: a.registerCode,
 			filename: a.filename,
 			kind: a.kind,
 			origin: a.origin,
