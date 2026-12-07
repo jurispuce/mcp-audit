@@ -127,7 +127,8 @@ export async function keyInfo(cfg, key) {
  * @returns {Promise<SpendCall[]>}
  */
 export async function spendLogs(cfg, key, since) {
-	if (since && !/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new Error(`"${since}" is not a date like 2026-12-01.`);
+	if (since && !/^\d{4}-\d{2}-\d{2}$/.test(since))
+		throw new Error(`"${since}" is not a date like 2026-12-01.`);
 	const body = await api(cfg, `/spend/logs?api_key=${encodeURIComponent(key)}`, { method: 'GET' });
 	/** @type {Record<string, unknown>[]} */
 	const rows = Array.isArray(body) ? body : Array.isArray(body.data) ? /** @type {any[]} */ (body.data) : [];
