@@ -547,6 +547,8 @@ const COST = 0.25;
 const keys = new Map();
 /** Keys that were revoked: they are refused from then on. */
 const revoked = new Set();
+/** Every completion of a key made here, as LiteLLM's spend logs keep them (#159). */
+const spendLogs = [];
 let keySeq = 0;
 
 // The answers below are what LiteLLM 1.110 gives, word for word.
@@ -616,6 +618,7 @@ const nextReset = () => {
 /** Forget every key: for tests that start from nothing. */
 export function resetFakeKeys() {
 	keys.clear();
+	spendLogs.length = 0;
 	revoked.clear();
 	keySeq = 0;
 }
@@ -697,12 +700,28 @@ export async function handleFakeLlm(method, pathname, body, bearer = '', query =
 		// As LiteLLM does (#157): each answer's cost in US dollars and its call id, in headers.
 		const out = await completion(body ?? {});
 		callSeq += 1;
+		const callId = `fake-call-${Date.now()}-${callSeq}`;
+		if (keys.has(bearer))
+			spendLogs.push({
+				request_id: callId,
+				api_key: bearer,
+				model: body?.model ?? '',
+				spend: COST,
+				prompt_tokens: 20,
+				completion_tokens: 5,
+				total_tokens: 25,
+				startTime: new Date().toISOString()
+			});
+		return { ...out, headers: { 'x-litellm-response-cost': '0.0125', 'x-litellm-call-id': callId } };
+	}
+	// LiteLLM's spend logs (#159): the master key reads one key's calls.
+	if (method === 'GET' && path === '/spend/logs') {
+		if (bearer !== MASTER) return keys.has(bearer) ? notAdmin(path) : unknownKey();
+		const key = query.get('api_key');
+		// LiteLLM keeps a hash of the key and never shows the key itself.
 		return {
-			...out,
-			headers: {
-				'x-litellm-response-cost': '0.0125',
-				'x-litellm-call-id': `fake-call-${Date.now()}-${callSeq}`
-			}
+			status: 200,
+			json: spendLogs.filter((l) => !key || l.api_key === key).map((l) => ({ ...l, api_key: 'hashed' }))
 		};
 	}
 	return { status: 404, json: { error: { message: `No route ${method} ${pathname}` } } };

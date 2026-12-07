@@ -269,3 +269,28 @@ describe('a copy restored from a backup', () => {
 		expect(h.tenant(['ai', 'acme-check']).out).toContain('$0.25 of $20.00 used');
 	});
 });
+
+describe('tenant ai usage (#159)', () => {
+	it('reads the tenant’s calls from the gateway’s spend logs and hands them to its instance', async () => {
+		h.create('acme');
+		h.create('bolt');
+		await use(keyOf('acme'));
+		await use(keyOf('acme'));
+		await use(keyOf('bolt'));
+
+		const dry = h.tenant(['ai', 'usage', 'acme', '--dry-run']);
+		expect(dry.out).toContain("Would read the calls of \"acme\" from the gateway's spend logs");
+		const r = h.tenant(['ai', 'usage', 'acme']);
+		expect(r.err).toBe('');
+		expect(r.out).toContain('AI cost of "acme" filled in: 2 calls added');
+		const handed = JSON.parse(readFileSync(path.join(h.state, 'usage-mcp-audit-tenant-acme'), 'utf8'));
+		expect(handed).toHaveLength(2);
+		expect(handed[0]).toMatchObject({ model: 'fake-tools', spend: 0.25, prompt_tokens: 20 });
+		// Only that tenant's calls, and never a key.
+		expect(JSON.stringify(handed)).not.toContain('sk-');
+		expect(h.dockerCalls().join('\n')).not.toContain(keyOf('acme'));
+
+		expect(h.tenant(['ai', 'usage', 'acme', '--since', '2999-01-01']).out).toContain('0 calls added');
+		expect(h.tenant(['ai', 'usage', 'acme', '--since', 'yesterday']).err).toContain('Give --since as a date');
+	});
+});

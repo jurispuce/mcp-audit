@@ -6,6 +6,8 @@
 //       prints the new key, and nothing else, on standard output
 //   node scripts/gateway-keys.mjs budget <amount>
 //   node scripts/gateway-keys.mjs off | on | revoke | info
+//   node scripts/gateway-keys.mjs spend-logs [--since YYYY-MM-DD]
+//       the key's calls from the gateway's spend logs, as JSON, for scripts/import-ai-usage.mjs (#159)
 //
 // Every command but create acts on the key in TENANT_AI_KEY: a key travels in the environment, never
 // on a command line. Needs AI_GATEWAY_ADMIN_URL (or AI_GATEWAY_URL) and AI_GATEWAY_MASTER_KEY.
@@ -114,6 +116,36 @@ export async function keyInfo(cfg, key) {
 	};
 }
 
+/**
+ * @typedef {{ request_id: string, model: string, spend: number | null, prompt_tokens: number | null, completion_tokens: number | null, start_time: string }} SpendCall
+ */
+
+/**
+ * The key's calls from LiteLLM's spend logs (#159), oldest first, from a day on when given. LiteLLM
+ * gives every call of a key when no dates are asked for (with dates it sums them per day).
+ * @param {GatewayConfig} cfg @param {string} key @param {string} [since] YYYY-MM-DD
+ * @returns {Promise<SpendCall[]>}
+ */
+export async function spendLogs(cfg, key, since) {
+	if (since && !/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new Error(`"${since}" is not a date like 2026-12-01.`);
+	const body = await api(cfg, `/spend/logs?api_key=${encodeURIComponent(key)}`, { method: 'GET' });
+	/** @type {Record<string, unknown>[]} */
+	const rows = Array.isArray(body) ? body : Array.isArray(body.data) ? /** @type {any[]} */ (body.data) : [];
+	const num = (/** @type {unknown} */ v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+	return rows
+		.map((r) => ({
+			request_id: String(r.request_id ?? ''),
+			model: String(r.model ?? ''),
+			spend: num(r.spend),
+			prompt_tokens: num(r.prompt_tokens),
+			completion_tokens: num(r.completion_tokens),
+			start_time: String(r.startTime ?? r.start_time ?? '')
+		}))
+		.filter((r) => r.request_id && !Number.isNaN(Date.parse(r.start_time)))
+		.filter((r) => !since || r.start_time.slice(0, 10) >= since)
+		.sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time));
+}
+
 /** One line for the operator: what is used, what is left, when it starts again. @param {KeyInfo} i */
 export function describe(i) {
 	const money = (/** @type {number} */ n) => `$${n.toFixed(2)}`;
@@ -155,9 +187,9 @@ export async function main(argv, env = process.env, doFetch) {
 		});
 	}
 	const key = (env.TENANT_AI_KEY ?? '').trim();
-	if (!['budget', 'off', 'on', 'revoke', 'info'].includes(command))
+	if (!['budget', 'off', 'on', 'revoke', 'info', 'spend-logs'].includes(command))
 		throw new Error(
-			'Usage: gateway-keys.mjs create <tenant> --budget N | budget N | off | on | revoke | info'
+			'Usage: gateway-keys.mjs create <tenant> --budget N | budget N | off | on | revoke | info | spend-logs [--since YYYY-MM-DD]'
 		);
 	if (!key) throw new Error('Give the key in TENANT_AI_KEY.');
 	if (command === 'budget') {
@@ -168,6 +200,7 @@ export async function main(argv, env = process.env, doFetch) {
 		await setBlocked(cfg, key, command === 'off');
 		return describe(await keyInfo(cfg, key));
 	}
+	if (command === 'spend-logs') return JSON.stringify(await spendLogs(cfg, key, option('--since')));
 	if (command === 'revoke') {
 		await revokeKey(cfg, key);
 		return 'revoked';

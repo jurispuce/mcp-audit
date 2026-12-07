@@ -17,7 +17,8 @@ import {
 	main,
 	revokeKey,
 	setBlocked,
-	setBudget
+	setBudget,
+	spendLogs
 } from '../../scripts/gateway-keys.mjs';
 
 /**
@@ -227,5 +228,23 @@ describe('what an instance sees of its own budget', () => {
 			throw new Error('down');
 		};
 		expect(await keyUsage({ baseUrl: 'http://gateway.test', apiKey: key }, { fetch: down })).toBeNull();
+	});
+});
+
+describe('spend logs (#159)', () => {
+	it('reads one key’s calls with the master key, oldest first, from a day on', async () => {
+		const key = await createKey(cfg, { tenant: 'acme', budget: 10 });
+		const other = await createKey(cfg, { tenant: 'bolt', budget: 10 });
+		await ask(key);
+		await ask(key);
+		await ask(other);
+		const calls = await spendLogs(cfg, key);
+		expect(calls).toHaveLength(2);
+		expect(calls[0]).toMatchObject({ model: 'fake-tools', spend: 0.25, prompt_tokens: 20, completion_tokens: 5 });
+		expect(Date.parse(calls[0]!.start_time)).toBeLessThanOrEqual(Date.parse(calls[1]!.start_time));
+		expect(await spendLogs(cfg, key, '2999-01-01')).toEqual([]);
+		await expect(spendLogs(cfg, key, 'soon')).rejects.toThrow(/not a date/);
+		await expect(spendLogs({ ...cfg, masterKey: key }, key)).rejects.toThrow(/refused/);
+		expect(JSON.parse(await main(['spend-logs'], { ...ENV, TENANT_AI_KEY: key }, fetch))).toHaveLength(2);
 	});
 });

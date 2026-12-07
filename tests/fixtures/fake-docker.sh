@@ -46,6 +46,13 @@ if [[ "$*" == *"scripts/gateway-keys.mjs"* ]]; then
 	done
 	exec node "$FAKE_DOCKER_REPO/scripts/gateway-keys.mjs" "${args[@]}"
 fi
+if [[ "$*" == *"scripts/import-ai-usage.mjs"* ]]; then
+	# What the instance's import would read (#159): kept for the test, with a count as the answer.
+	for a in "$@"; do [[ "$a" == mcp-audit-tenant-* ]] && c="$a"; done
+	cat > "$FAKE_DOCKER_STATE/usage-$c"
+	echo "$(node -e 'console.log(JSON.parse(require("fs").readFileSync(0, "utf8")).length)' < "$FAKE_DOCKER_STATE/usage-$c") calls added (0 not tied to an AI run), 0 already recorded."
+	exit 0
+fi
 if [[ "$*" == *"scripts/check-edge.mjs"* ]]; then
 	# The real check (#92), run here against the test's stand-in for Cloudflare and the app.
 	args=()
