@@ -598,6 +598,8 @@ describe('Process with AI on Run, Inbox (#160)', () => {
 			artifactExtra({ ...png!.artifact!, description: '[Image described by m for A]\n\nA login page.' }, e.id)
 				.description
 		).toBe('A login page.');
+	});
+});
 
 describe('Propose findings on a long engagement (#168)', () => {
 	it('works through the units without a finding in batches, and a run again continues with the rest', async () => {
