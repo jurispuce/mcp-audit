@@ -9,7 +9,7 @@ import type { Engagement } from '#lib/domain/engagements.ts';
 import { findingScaleOf, updateEngagement, getEngagement } from '#lib/domain/engagements.ts';
 import { listLinks } from '#lib/domain/execution.ts';
 import { listFindings, saveDraft, unitCards } from '#lib/domain/findings.ts';
-import { getArtifact, getArtifactText, uploadArtifacts } from '#lib/domain/artifacts.ts';
+import { artifactExtra, getArtifact, getArtifactText, uploadArtifacts } from '#lib/domain/artifacts.ts';
 import { describeImage } from '#lib/domain/image-descriptions.ts';
 import { getItemHistory } from '#lib/domain/items.ts';
 import { listInternal } from '#lib/domain/internal.ts';
@@ -559,5 +559,44 @@ describe('Reword with AI (#151)', () => {
 		expect(f).toMatchObject({ status: 'proposed', value: { code: 'obs' } });
 		expect(f.rationale).toContain('Reworded for Observation');
 		expect(getItemHistory(app, 'finding', f.id).map((h) => h.channel)).toEqual(['ai', 'ui']);
+	});
+});
+
+describe('Process with AI on Run, Inbox (#160)', () => {
+	it('processes one file without an event: proposes links to planned evidence anywhere in the engagement', async () => {
+		const files = path.join(dir, 'files');
+		const [up] = await uploadArtifacts(app, human, files, e.id, [
+			{ name: 'leavers.txt', type: 'text/plain', bytes: new TextEncoder().encode('Leaver list 2026.') }
+		]);
+		const file = up!.artifact!;
+		expect(taskText('process_files', { artifact_id: file.id })).toMatch(
+			/Process file .* from Run, Inbox: .*belongs to no event.*get_event_status for each event/s
+		);
+		await expect(run('process_files', {})).rejects.toThrow(/Choose the event/);
+
+		const job = await run('process_files', { artifact_id: file.id });
+		expect(job.status).toBe('succeeded');
+		expect(job.context).toEqual({ engagement_id: e.id, artifact_id: file.id });
+		const links = listLinks(app, e.id).filter((l) => l.artifactId === file.id);
+		expect(links).toHaveLength(1);
+		expect(links[0]).toMatchObject({ status: 'proposed', locator: 'whole image' });
+	});
+
+	it('shows an image and what it shows; other files have neither', async () => {
+		const files = path.join(dir, 'files');
+		const [png, txt] = await uploadArtifacts(app, human, files, e.id, [
+			{ name: 'shot.png', type: 'image/png', bytes: new TextEncoder().encode('png') },
+			{ name: 'notes.txt', type: 'text/plain', bytes: new TextEncoder().encode('Notes.') }
+		]);
+		expect(artifactExtra(png!.artifact!, e.id)).toEqual({
+			kind: 'artifact',
+			imageUrl: `/e/${e.id}/documents/${png!.artifact!.id}/file`,
+			description: null
+		});
+		expect(artifactExtra({ ...txt!.artifact!, description: null }, e.id).imageUrl).toBeNull();
+		expect(
+			artifactExtra({ ...png!.artifact!, description: '[Image described by m for A]\n\nA login page.' }, e.id)
+				.description
+		).toBe('A login page.');
 	});
 });

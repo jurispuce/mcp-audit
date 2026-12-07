@@ -216,6 +216,31 @@ const SCRIPTS = {
 	],
 	// Process uploaded files (#139): an internal requirement from the event's file, a follow-up item that
 	// tests it, and a link from the file to the event's first open item.
+	// One file from Run, Inbox (#160): link it to the first planned evidence of the first event.
+	process_file: [
+		({ ctx }) => [toolCall('list_events', { engagement_id: ctx.engagement_id })],
+		({ ctx, results }) => {
+			const ev = ctx.event_id ?? results[0]?.events?.[0]?.id;
+			return ev ? [toolCall('get_event_status', { engagement_id: ctx.engagement_id, event_id: ev })] : null;
+		},
+		({ ctx, results }) => {
+			const item = results[1]?.evidence?.[0];
+			if (!item) return null;
+			return [
+				toolCall('link_evidence', {
+					engagement_id: ctx.engagement_id,
+					links: [
+						{
+							artifact_id: ctx.artifact_id,
+							evidence_item_id: item.id,
+							locator: 'whole image',
+							sufficiency: 'supports'
+						}
+					]
+				})
+			];
+		}
+	],
 	process_files: [
 		({ ctx }) => [
 			toolCall('get_event_status', { engagement_id: ctx.engagement_id, event_id: ctx.event_id }),
@@ -476,7 +501,8 @@ async function completion(body) {
 	}
 
 	const { action, ctx } = contextOf(messages);
-	const script = SCRIPTS[action];
+	// Process uploaded files for one Inbox file (#160) has a script of its own.
+	const script = SCRIPTS[action === 'process_files' && ctx.artifact_id ? 'process_file' : action];
 	if (!script) return { status: 200, json: reply(`No script for action "${action}".`) };
 	const results = toolResults(messages);
 	// Each script step makes one round of calls; the step is how many assistant turns came before.
