@@ -10,7 +10,8 @@ export const PROPOSAL_TYPES = [
 	'evidence',
 	'evidence_change',
 	'link',
-	'finding'
+	'finding',
+	'limitation'
 ] as const;
 export type ProposalType = (typeof PROPOSAL_TYPES)[number];
 
@@ -24,7 +25,8 @@ export const PROPOSAL_LABELS: Record<ProposalType, [string, string]> = {
 	evidence: ['planned evidence item', 'planned evidence items'],
 	evidence_change: ['change to planned evidence', 'changes to planned evidence'],
 	link: ['evidence link', 'evidence links'],
-	finding: ['finding', 'findings']
+	finding: ['finding', 'findings'],
+	limitation: ['limitation', 'limitations']
 };
 
 /** The source of evidence links the app proposes itself from documents already received (#83). */

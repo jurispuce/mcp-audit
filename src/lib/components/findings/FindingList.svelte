@@ -9,7 +9,8 @@
 		form,
 		label,
 		selectForm,
-		selected = $bindable([])
+		selected = $bindable([]),
+		limitations = []
 	}: {
 		cards: Parameters<typeof FindingCard>[1]['card'][];
 		scale: Parameters<typeof FindingCard>[1]['scale'];
@@ -19,6 +20,7 @@
 		/** The selection bar's form id, where findings can be selected (#151). */
 		selectForm?: string;
 		selected?: string[];
+		limitations?: { id: string; refCode: string; text: string }[];
 	} = $props();
 </script>
 
@@ -32,6 +34,7 @@
 				error={form?.values?.unit === card.unitId ? form : null}
 				{selectForm}
 				bind:selected
+				{limitations}
 			/>
 		</li>
 	{/each}

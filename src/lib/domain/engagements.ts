@@ -91,7 +91,8 @@ export const engagementDefinition: EntityDefinition = registerEntity({
 		'llm_profile',
 		'plan_status',
 		'plan_status_at',
-		'plan_inputs'
+		'plan_inputs',
+		'report_basis'
 	],
 	detailColumns: [
 		'name',
@@ -120,7 +121,8 @@ export const engagementDefinition: EntityDefinition = registerEntity({
 		llm_profile: 'Model',
 		plan_status: 'Plan status',
 		plan_status_at: 'Plan status set',
-		plan_inputs: 'Planning inputs'
+		plan_inputs: 'Planning inputs',
+		report_basis: 'Report basis'
 	},
 	formatValue(column, value) {
 		if (['carry_over_internal', 'ai_allowed', 'deleted'].includes(column))
@@ -136,6 +138,13 @@ export const engagementDefinition: EntityDefinition = registerEntity({
 			);
 		if (column === 'plan_status_at')
 			return value ? new Date(Number(value)).toISOString().slice(0, 16).replace('T', ' ') : '';
+		if (column === 'report_basis') {
+			if (!value) return '';
+			const b = JSON.parse(String(value)) as ReportBasis;
+			return REPORT_BASIS_FIELDS.filter((k) => b[k])
+				.map((k) => `${REPORT_BASIS_LABELS[k]}: ${b[k]}`)
+				.join(' · ');
+		}
 		if (column === 'plan_inputs') {
 			if (!value) return '';
 			const p = JSON.parse(String(value)) as PlanInputs;
@@ -193,6 +202,10 @@ export const engagementDefinition: EntityDefinition = registerEntity({
 		if ('plan_inputs' in input)
 			set('plan_inputs', () =>
 				input.plan_inputs == null ? null : JSON.stringify(validatePlanInputs(input.plan_inputs))
+			);
+		if ('report_basis' in input)
+			set('report_basis', () =>
+				input.report_basis == null ? null : JSON.stringify(validateReportBasis(input.report_basis))
 			);
 		if ('plan_status_at' in input)
 			out.plan_status_at = input.plan_status_at == null ? null : Number(input.plan_status_at);
@@ -367,7 +380,74 @@ export interface Engagement {
 	planStatusAt: Date | null;
 	/** Set on Plan, Events (or by the plan-builder skill) before the plan is drafted. */
 	planInputs: PlanInputs | null;
+	/** What the report states about the audit itself (#162). */
+	reportBasis: ReportBasis;
 	version: number;
+}
+
+/** What the report says about the audit itself (#162), as ISO 19011 cl. 6.5 asks. */
+export interface ReportBasis {
+	/** Why the audit is done, and which decision it supports. */
+	objective: string | null;
+	/** What was out of scope, and why. */
+	exclusions: string | null;
+	/** That nobody audited their own work, and the team's competence. */
+	independence: string | null;
+	/** Methods, and how evidence was sampled. */
+	method: string | null;
+	/** Who may receive the report. */
+	distribution: string | null;
+	/** For example Confidential. */
+	classification: string | null;
+}
+
+export const REPORT_BASIS_FIELDS = [
+	'objective',
+	'exclusions',
+	'independence',
+	'method',
+	'distribution',
+	'classification'
+] as const;
+
+export const REPORT_BASIS_LABELS: Record<(typeof REPORT_BASIS_FIELDS)[number], string> = {
+	objective: 'Objective',
+	exclusions: 'Exclusions',
+	independence: 'Independence',
+	method: 'Method and sampling',
+	distribution: 'Distribution',
+	classification: 'Classification'
+};
+
+/** The independence statement offered until the team writes its own. */
+export const DEFAULT_INDEPENDENCE =
+	'The auditors were not involved in designing or operating the activities audited, and nobody audited their own work.';
+
+export function emptyReportBasis(): ReportBasis {
+	return {
+		objective: null,
+		exclusions: null,
+		independence: null,
+		method: null,
+		distribution: null,
+		classification: null
+	};
+}
+
+export function validateReportBasis(value: unknown): ReportBasis {
+	if (typeof value !== 'object' || value === null || Array.isArray(value))
+		throw new ValidationError('The report basis is a set of named texts.');
+	const v = value as Record<string, unknown>;
+	const out = emptyReportBasis();
+	for (const k of REPORT_BASIS_FIELDS) {
+		const t = v[k] == null ? '' : String(v[k]).trim();
+		if (t.length > 4000)
+			throw new ValidationError(`Keep ${REPORT_BASIS_LABELS[k].toLowerCase()} under 4,000 characters.`, {
+				[k]: 'Too long'
+			});
+		out[k] = t || null;
+	}
+	return out;
 }
 
 function toEngagement(r: Row): Engagement {
@@ -390,6 +470,9 @@ function toEngagement(r: Row): Engagement {
 		planStatus: r.plan_status as Engagement['planStatus'],
 		planStatusAt: r.plan_status_at ? new Date(Number(r.plan_status_at)) : null,
 		planInputs: r.plan_inputs ? (JSON.parse(String(r.plan_inputs)) as PlanInputs) : null,
+		reportBasis: r.report_basis
+			? { ...emptyReportBasis(), ...(JSON.parse(String(r.report_basis)) as Partial<ReportBasis>) }
+			: emptyReportBasis(),
 		version: Number(r.current_version)
 	};
 }
@@ -604,3 +687,17 @@ export function updateAuditee(
 }
 
 export type { WriteOp };
+
+/** Set what the report states about the audit (#162): only the fields given change. */
+export function setReportBasis(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	input: Partial<ReportBasis>,
+	baseVersion?: number
+): Engagement {
+	const e = getEngagement(app, engagementId);
+	const next = { ...e.reportBasis };
+	for (const k of REPORT_BASIS_FIELDS) if (k in input) next[k] = input[k] ?? null;
+	return updateEngagement(app, actor, e.id, baseVersion ?? e.version, { report_basis: next });
+}

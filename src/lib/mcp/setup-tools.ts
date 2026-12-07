@@ -1,4 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { listLimitations } from '#lib/domain/limitations.ts';
 import { z } from 'zod';
 import type { AppDatabase } from '#lib/db/client.ts';
 import {
@@ -147,8 +148,18 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 						planning_inputs: e.planInputs
 							? { ...e.planInputs, meetings_that_fit: capacity(e.planInputs).meetingsThatFit }
 							: null,
+						// What the report states about the audit itself (#162): set with set_report_basis.
+						report_basis: e.reportBasis,
 						version: e.version
 					},
+					// What could not be verified, and why (#162): every Not verified finding names one.
+					limitations: listLimitations(app, e.id).map((l) => ({
+						id: l.id,
+						ref: l.refCode,
+						text: l.text,
+						reason: l.reason,
+						...(l.proposed ? { proposed: true } : {})
+					})),
 					// The audit path (#115): five steps, each with its substeps in the order the work is done.
 					path: o.path.steps.map((st) => ({
 						step: st.number,

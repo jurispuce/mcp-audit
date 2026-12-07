@@ -174,6 +174,46 @@ describe('conclusion tools (#60)', () => {
 	});
 });
 
+describe('report basis and limitations (#162)', () => {
+	it('sets what the report states, proposes limitations and names them on a Not verified finding', async () => {
+		const basis = await call('set_report_basis', {
+			engagement_id: e.id,
+			objective: 'Annual NIS2 compliance review for the board',
+			classification: 'Confidential'
+		});
+		expect(basis.data.report_basis).toMatchObject({
+			objective: 'Annual NIS2 compliance review for the board',
+			classification: 'Confidential',
+			exclusions: null
+		});
+		const lim = await call('upsert_limitations', {
+			engagement_id: e.id,
+			limitations: [{ text: 'Backup restore not tested on site', reason: 'No test window during fieldwork' }]
+		});
+		expect(lim.data.limitations).toEqual([
+			expect.objectContaining({ ref: 'L-1', text: 'Backup restore not tested on site', proposed: true })
+		]);
+		const units = (await call('list_assessment_units', { engagement_id: e.id })).data.units;
+		const f = await call('propose_finding', {
+			engagement_id: e.id,
+			unit_id: units[0].id,
+			value: 'na',
+			rationale: 'Restore not tested',
+			limitations: ['L-1']
+		});
+		expect(f.isError).toBe(false);
+		const overview = (await call('get_engagement_overview', { engagement_id: e.id })).data;
+		expect(overview.engagement.report_basis.classification).toBe('Confidential');
+		expect(overview.limitations).toEqual([expect.objectContaining({ ref: 'L-1', proposed: true })]);
+		const changed = await call('upsert_limitations', {
+			engagement_id: e.id,
+			limitations: [{ ref: 'L-1', text: 'Backup restore not tested', reason: 'No test window' }]
+		});
+		expect(changed.data.limitations[0]).toMatchObject({ ref: 'L-1', text: 'Backup restore not tested' });
+		expect((await call('propose_finding', { engagement_id: e.id, unit_id: units[1].id, value: 'na', rationale: 'x', limitations: ['L-9'] })).text).toContain('No limitation L-9');
+	});
+});
+
 describe('assessment units in pages (#168)', () => {
 	it('lists only the units without a finding, a page at a time', async () => {
 		const first = (await call('list_assessment_units', { engagement_id: e.id, limit: 3 })).data;
