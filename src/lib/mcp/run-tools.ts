@@ -1,8 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { addLimitation, resolveLimitation, updateLimitation } from '#lib/domain/limitations.ts';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import type { AppDatabase } from '#lib/db/client.ts';
-import { findingScaleOf, getEngagement, type Engagement } from '#lib/domain/engagements.ts';
+import { findingScaleOf, getEngagement, setReportBasis, type Engagement } from '#lib/domain/engagements.ts';
 import { NotFoundError, ValidationError } from '#lib/domain/errors.ts';
 import {
 	addEvidenceLink,
@@ -448,10 +449,16 @@ export function registerRunTools(
 					),
 				rationale: z.string().min(1).max(5000),
 				evidence_item_ids: z.array(z.string()).optional(),
+				limitations: z
+					.array(z.string())
+					.optional()
+					.describe(
+						'For na (Not verified): the limitations, by id or L code, that say what could not be verified and why. Propose one with upsert_limitations first if none fits.'
+					),
 				confidence: z.enum(['high', 'medium', 'low']).optional()
 			}
 		},
-		({ engagement_id, unit_id, value, rationale, evidence_item_ids, confidence }) =>
+		({ engagement_id, unit_id, value, rationale, evidence_item_ids, limitations, confidence }) =>
 			run(() => {
 				const e = engagement(engagement_id);
 				const v = findingScaleOf(app, e.id).find((x) => x.code === value || x.id === value);
@@ -462,9 +469,79 @@ export function registerRunTools(
 					findingValueId: v.id,
 					rationale,
 					evidenceItemIds: evidence_item_ids,
+					limitationIds: limitations?.map((ref) => resolveLimitation(app, e.id, ref).id),
 					confidence: confidence ?? null
 				});
 				return { id: f.id, unit_id, value: v.code, status: f.status };
+			})
+	);
+
+	server.registerTool(
+		'set_report_basis',
+		{
+			title: 'Set the report basis',
+			description:
+				'What the findings report states about the audit itself (ISO 19011 cl. 6.5): objective (why the audit is done and which decision it supports), exclusions (what was out of scope and why), independence (that nobody audited their own work), method (methods and how evidence was sampled), distribution (who may receive the report) and classification (for example Confidential). Only the fields given change; an empty text clears one. Ask the auditor for what you cannot read from the documents.',
+			inputSchema: {
+				engagement_id: engagementId,
+				objective: z.string().max(4000).optional(),
+				exclusions: z.string().max(4000).optional(),
+				independence: z.string().max(4000).optional(),
+				method: z.string().max(4000).optional(),
+				distribution: z.string().max(4000).optional(),
+				classification: z.string().max(4000).optional()
+			}
+		},
+		({ engagement_id, ...fields }) =>
+			run(() => {
+				const e = engagement(engagement_id);
+				const given = Object.fromEntries(
+					Object.entries(fields)
+						.filter(([, v]) => v !== undefined)
+						.map(([k, v]) => [k, v || null])
+				);
+				return { report_basis: setReportBasis(app, actor, e.id, given).reportBasis };
+			})
+	);
+
+	server.registerTool(
+		'upsert_limitations',
+		{
+			title: 'Propose limitations',
+			description:
+				'Limitations of the audit: what could not be verified, and why (a document confirmed but not handed over, no tests run on site, a third party outside scope, evidence missing at the end of fieldwork). Each gets an L code. Give ref (L-n) to change one; without it a new one is made. Written by AI they are proposed until the auditor accepts them. Every finding with value na names at least one (propose_finding limitations).',
+			inputSchema: {
+				engagement_id: engagementId,
+				limitations: z
+					.array(
+						z.object({
+							ref: z.string().optional(),
+							text: z.string().min(1).max(2000),
+							reason: z.string().max(2000).optional()
+						})
+					)
+					.min(1)
+					.max(50)
+			}
+		},
+		({ engagement_id, limitations }) =>
+			run(() => {
+				const e = engagement(engagement_id);
+				const out = app.sqlite.transaction(() =>
+					limitations.map((l) => {
+						if (l.ref) {
+							const old = resolveLimitation(app, e.id, l.ref);
+							return updateLimitation(app, actor, e.id, old.id, old.version, {
+								text: l.text,
+								reason: l.reason ?? null
+							});
+						}
+						return addLimitation(app, actor, e.id, { text: l.text, reason: l.reason ?? null });
+					})
+				)();
+				return {
+					limitations: out.map((l) => ({ id: l.id, ref: l.refCode, text: l.text, proposed: l.proposed }))
+				};
 			})
 	);
 

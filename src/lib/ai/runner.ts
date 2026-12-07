@@ -147,6 +147,7 @@ export const ACTION_TOOLS: Record<AiAction, string[]> = {
 		'list_assessment_units',
 		'get_assessment_unit',
 		'propose_finding',
+		'upsert_limitations',
 		'get_event_status',
 		'list_artifacts',
 		'get_artifact_text'

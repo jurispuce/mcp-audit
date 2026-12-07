@@ -66,6 +66,7 @@
 	<FindingList
 		cards={data.cards}
 		scale={data.scale}
+		limitations={data.limitations}
 		multipleScopes={multiple}
 		form={form as never}
 		label="Assessment units"

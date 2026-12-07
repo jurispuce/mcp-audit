@@ -13,6 +13,7 @@ import {
 	unitCards
 } from '#lib/domain/findings.ts';
 import { bulkMessage, reviewProposalItems } from '#lib/domain/proposals.ts';
+import { listLimitations } from '#lib/domain/limitations.ts';
 import { appDatabase } from './db';
 import { formFailure, uiActor } from './http';
 
@@ -24,7 +25,16 @@ export function findingsData(engagementId: string) {
 		suspectedIssues: c.suspectedIssues.map((n) => ({ ...n, at: n.at.toISOString() })),
 		finding: c.finding && { ...c.finding, approvedAt: c.finding.approvedAt?.toISOString() ?? null }
 	}));
-	return { cards, scale: findingScaleOf(app, engagementId) };
+	return {
+		cards,
+		scale: findingScaleOf(app, engagementId),
+		// For a Not verified finding to name (#162).
+		limitations: listLimitations(app, engagementId).map((l) => ({
+			id: l.id,
+			refCode: l.refCode,
+			text: l.text
+		}))
+	};
 }
 
 export const findingActions = {
@@ -36,6 +46,7 @@ export const findingActions = {
 			rationale: String(data.get('rationale') ?? ''),
 			confidence: String(data.get('confidence') ?? ''),
 			evidence: data.getAll('evidence').map(String).join(','),
+			limitations: data.getAll('limitation').map(String).join(','),
 			unit,
 			action: 'save'
 		};
@@ -49,7 +60,8 @@ export const findingActions = {
 					findingValueId: values.finding_value_id || null,
 					rationale: values.rationale || null,
 					confidence: values.confidence || null,
-					evidenceItemIds: data.getAll('evidence').map(String)
+					evidenceItemIds: data.getAll('evidence').map(String),
+					limitationIds: data.getAll('limitation').map(String)
 				},
 				data.get('base_version') ? Number(data.get('base_version')) : undefined
 			);
@@ -78,7 +90,8 @@ export const findingActions = {
 				{
 					findingValueId: values.finding_value_id || null,
 					rationale: values.rationale || null,
-					evidenceItemIds: data.getAll('evidence').map(String)
+					evidenceItemIds: data.getAll('evidence').map(String),
+					limitationIds: data.getAll('limitation').map(String)
 				},
 				data.get('base_version') ? Number(data.get('base_version')) : undefined
 			);

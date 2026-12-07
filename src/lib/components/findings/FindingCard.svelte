@@ -9,6 +9,7 @@
 	 */
 	interface ScaleValue {
 		id: string;
+		code?: string;
 		label: string;
 		tone: string;
 		isNonconformity: boolean;
@@ -48,6 +49,7 @@
 			value: ScaleValue | null;
 			rationale: string | null;
 			evidenceItemIds: string[];
+			limitationIds?: string[];
 			confidence: string | null;
 			status: 'proposed' | 'draft' | 'approved';
 			approvedByName: string | null;
@@ -64,8 +66,18 @@
 		/** The selection bar's form id, when findings can be selected to review together (#151). */
 		selectForm?: string;
 		selected?: string[];
+		/** The engagement's limitations, for a Not verified finding to name (#162). */
+		limitations?: { id: string; refCode: string; text: string }[];
 	}
-	let { card, scale, multipleScopes, error = null, selectForm, selected = $bindable([]) }: Props = $props();
+	let {
+		card,
+		scale,
+		multipleScopes,
+		error = null,
+		selectForm,
+		selected = $bindable([]),
+		limitations = []
+	}: Props = $props();
 	const f = $derived(card.finding);
 	const TONE: Record<string, string> = {
 		ok: 'au-badge--ok',
@@ -205,6 +217,14 @@
 
 	{#if f?.status === 'approved'}
 		<p>{f.rationale ?? ''}</p>
+		{#if f.limitationIds?.length}
+			<p class="au-muted" data-testid="finding-limitation-refs">
+				Not verified because of: {limitations
+					.filter((l) => f.limitationIds?.includes(l.id))
+					.map((l) => `${l.refCode} ${l.text}`)
+					.join('; ')}
+			</p>
+		{/if}
 		<p class="au-muted">
 			Approved by {f.approvedByName ?? 'someone'}{f.approvedAt ? `, ${formatWhen(f.approvedAt)}` : ''},
 			version {f.approvedVersion}. Locked.
@@ -256,6 +276,27 @@
 					<textarea id="{id}-why" class="au-finding__why" name="rationale" rows={whyRows} defaultValue={why}
 					></textarea>
 				</div>
+				{#if scale.find((x) => x.id === chosen)?.code === 'na'}
+					<fieldset class="au-stack" data-testid="finding-limitations">
+						<legend>Why it could not be verified</legend>
+						{#each limitations as l (l.id)}
+							<label class="au-check-row"
+								><input
+									type="checkbox"
+									name="limitation"
+									value={l.id}
+									checked={(v ? (v.limitations ?? '').split(',') : (f?.limitationIds ?? [])).includes(l.id)}
+								/>
+								{l.refCode}
+								{l.text}</label
+							>
+						{:else}
+							<p class="au-muted">
+								No limitation yet. Approving makes one from this finding; or add one on Findings, Limitations.
+							</p>
+						{/each}
+					</fieldset>
+				{/if}
 				{#if card.evidence.length}
 					<fieldset class="au-stack">
 						<legend>Evidence relied on</legend>

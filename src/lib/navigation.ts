@@ -57,7 +57,8 @@ export const DESTINATIONS: Destination[] = [
 		tabs: [
 			{ label: 'Matrix', path: '/findings/matrix' },
 			{ label: 'To approve', path: '/findings/to-approve' },
-			{ label: 'Conclusions', path: '/findings/conclusions' }
+			{ label: 'Conclusions', path: '/findings/conclusions' },
+			{ label: 'Limitations', path: '/findings/limitations' }
 		]
 	}
 ];

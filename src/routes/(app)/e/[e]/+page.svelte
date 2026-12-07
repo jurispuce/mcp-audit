@@ -7,6 +7,7 @@
 	import StaleNotice from '#lib/components/StaleNotice.svelte';
 	import AuditPath from '#lib/components/guide/AuditPath.svelte';
 	import WelcomeCard from '#lib/components/guide/WelcomeCard.svelte';
+	import ReportBasis from '#lib/components/ReportBasis.svelte';
 
 	let { data, form } = $props();
 	type Result = {
@@ -107,7 +108,7 @@
 				onredo={() => (redoing = true)}
 				onkeep={() => (redoing = false)}
 			/>
-		{:else}
+		{:else if (result as { action?: string } | null)?.action !== 'reportBasis'}
 			<FormMessage form={result} />
 		{/if}
 		{#if editing || result?.message}
@@ -204,4 +205,5 @@
 			</dl>
 		{/if}
 	</section>
+	<ReportBasis basis={e.reportBasis} version={e.version} defaultIndependence={data.defaultIndependence} />
 </section>

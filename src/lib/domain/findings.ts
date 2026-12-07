@@ -6,6 +6,7 @@ import { requireHuman } from './guards';
 import { listInternal } from './internal';
 import { listEvidence, type EvidenceItem } from './planning';
 import { registerEntity } from './registry';
+import { addLimitation, listLimitations } from './limitations';
 import { criticalityOf, idList } from './risks';
 import { listAssessmentUnits, listSelected, type AssessmentUnit, type Criticality } from './selection';
 import {
@@ -35,6 +36,7 @@ export const findingDefinition: EntityDefinition = registerEntity({
 		'finding_value_id',
 		'rationale',
 		'evidence_item_ids',
+		'limitation_ids',
 		'confidence',
 		'status',
 		'approved_by',
@@ -46,6 +48,7 @@ export const findingDefinition: EntityDefinition = registerEntity({
 		finding_value_id: 'Finding',
 		rationale: 'Rationale',
 		evidence_item_ids: 'Evidence relied on',
+		limitation_ids: 'Limitations',
 		confidence: 'Confidence',
 		status: 'Status',
 		approved_by: 'Approved by',
@@ -57,7 +60,7 @@ export const findingDefinition: EntityDefinition = registerEntity({
 			return value === 'approved' ? 'Approved (conclusion)' : value === 'draft' ? 'Draft' : 'Proposed';
 		if (column === 'approved_at')
 			return value ? new Date(Number(value)).toISOString().slice(0, 16).replace('T', ' ') : '';
-		if (column === 'evidence_item_ids') return `${idList(value).length}`;
+		if (column === 'evidence_item_ids' || column === 'limitation_ids') return `${idList(value).length}`;
 		if (column === 'deleted') return Number(value) === 1 ? 'Yes' : 'No';
 		return value == null ? '' : String(value);
 	},
@@ -86,6 +89,8 @@ export const findingDefinition: EntityDefinition = registerEntity({
 		if ('rationale' in input) out.rationale = str(input.rationale) || null;
 		if ('evidence_item_ids' in input || !existing)
 			out.evidence_item_ids = JSON.stringify(idList(input.evidence_item_ids));
+		if ('limitation_ids' in input || !existing)
+			out.limitation_ids = JSON.stringify(idList(input.limitation_ids));
 		if ('confidence' in input) {
 			const c = str(input.confidence) || null;
 			if (c && !(CONFIDENCE as readonly string[]).includes(c))
@@ -117,6 +122,9 @@ export const findingDefinition: EntityDefinition = registerEntity({
 			throw new ValidationError('Choose a value from the engagement’s finding scale.');
 		if (row.status === 'approved' && !value)
 			throw new ValidationError('Choose a finding value before approving.');
+		const limits = new Set(listLimitations(app, engagementId).map((l) => l.id));
+		if (idList(row.limitation_ids).some((id) => !limits.has(id)))
+			throw new ValidationError('Name limitations of this engagement.', { limitation_ids: 'Unknown' });
 		const evidence = listEvidence(app, engagementId);
 		const cited = idList(row.evidence_item_ids);
 		if (cited.some((id) => !evidence.some((x) => x.id === id)))
@@ -181,6 +189,8 @@ export interface Finding {
 	value: FindingValue | null;
 	rationale: string | null;
 	evidenceItemIds: string[];
+	/** Why a Not verified finding could not be verified (#162). */
+	limitationIds: string[];
 	confidence: string | null;
 	status: 'proposed' | 'draft' | 'approved';
 	approvedBy: string | null;
@@ -204,6 +214,7 @@ function toFinding(app: AppDatabase, r: Row, scale: FindingValue[]): Finding {
 		value: scale.find((v) => v.id === r.finding_value_id) ?? null,
 		rationale: (r.rationale as string | null) ?? null,
 		evidenceItemIds: idList(r.evidence_item_ids),
+		limitationIds: idList(r.limitation_ids),
 		confidence: (r.confidence as string | null) ?? null,
 		status: r.status as Finding['status'],
 		approvedBy,
@@ -330,6 +341,8 @@ export interface FindingInput {
 	findingValueId?: string | null;
 	rationale?: string | null;
 	evidenceItemIds?: string[];
+	/** Limitation ids (#162), for a Not verified finding. */
+	limitationIds?: string[];
 	confidence?: string | null;
 }
 
@@ -338,6 +351,7 @@ const toRow = (input: FindingInput): Row => {
 	if (input.findingValueId !== undefined) out.finding_value_id = input.findingValueId;
 	if (input.rationale !== undefined) out.rationale = input.rationale;
 	if (input.evidenceItemIds !== undefined) out.evidence_item_ids = JSON.stringify(input.evidenceItemIds);
+	if (input.limitationIds !== undefined) out.limitation_ids = JSON.stringify(input.limitationIds);
 	if (input.confidence !== undefined) out.confidence = input.confidence;
 	return out;
 };
@@ -451,10 +465,41 @@ export function approveFinding(
 ): Finding {
 	requireHuman(actor, 'Approving a finding');
 	if (actor.channel !== 'ui') throw new ForbiddenError('Approving a finding is done in the app.');
-	const f = findingById(app, engagementId, id);
+	return app.sqlite.transaction(() => approveIn(app, actor, engagementId, id, baseVersion))();
+}
+
+function approveIn(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	id: string,
+	baseVersion?: number
+): Finding {
+	let f = findingById(app, engagementId, id);
 	if (f.status === 'approved') return f;
 	if (f.status === 'proposed')
 		throw new ValidationError('Accept the proposal as a draft and review it before approving.');
+	// Not verified is a status with a reason (#162): without a limitation, one is made from the finding.
+	if (f.value?.code === 'na' && !f.limitationIds.length) {
+		if (baseVersion !== undefined && baseVersion !== f.version)
+			throw new ValidationError('The finding changed meanwhile. Reload to see the newest version.');
+		const card = unitCard(app, engagementId, f.unitId);
+		const l = addLimitation(app, actor, engagementId, {
+			text: `${card.refCode} ${card.title}${getEngagement(app, engagementId).scopeMode === 'multiple' ? `, ${card.scopeName}` : ''}: not verified.`,
+			reason: f.rationale ?? 'The evidence needed was not obtained.'
+		});
+		updateEntity(
+			app,
+			actor,
+			findingDefinition,
+			id,
+			f.version,
+			{ limitation_ids: [l.id] },
+			`Limitation ${l.refCode} named`
+		);
+		f = findingById(app, engagementId, id);
+		baseVersion = f.version;
+	}
 	updateEntity(
 		app,
 		actor,

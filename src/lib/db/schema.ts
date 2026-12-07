@@ -306,7 +306,12 @@ export const engagement = sqliteTable(
 		planStatus: text('plan_status', { enum: ['draft', 'sent', 'agreed'] }).notNull(),
 		planStatusAt: integer('plan_status_at', { mode: 'timestamp_ms' }),
 		/** JSON: fieldwork days, hours, target meetings and exceptions for drafting the plan (#79). */
-		planInputs: text('plan_inputs')
+		planInputs: text('plan_inputs'),
+		/**
+		 * JSON (#162): what the report states about the audit itself: objective, exclusions, independence,
+		 * method and sampling, distribution and classification.
+		 */
+		reportBasis: text('report_basis')
 	},
 	(t) => [index('engagement_auditee').on(t.auditeeId)]
 );
@@ -440,6 +445,25 @@ export const risk = sqliteTable(
 		proposed: integer('proposed').notNull().default(0)
 	},
 	(t) => [index('risk_engagement').on(t.engagementId)]
+);
+
+/**
+ * A limitation of the audit (#162): what could not be verified, and why. Numbered L-1, L-2, … per
+ * engagement, never reused. Every Not verified finding names at least one. AI writes stay proposed.
+ */
+export const limitation = sqliteTable(
+	'limitation',
+	{
+		...entityColumns(),
+		engagementId: text('engagement_id')
+			.notNull()
+			.references(() => engagement.id),
+		refCode: text('ref_code').notNull(),
+		text: text('text').notNull(),
+		reason: text('reason'),
+		proposed: integer('proposed').notNull().default(0)
+	},
+	(t) => [index('limitation_engagement').on(t.engagementId)]
 );
 
 /** Raw material: a document, photo or transcript. Files are immutable; only this metadata is versioned. */
@@ -642,6 +666,8 @@ export const finding = sqliteTable(
 		rationale: text('rationale'),
 		/** JSON array of evidence item ids the finding relies on. */
 		evidenceItemIds: text('evidence_item_ids', { mode: 'json' }).$type<string[]>().notNull().default([]),
+		/** JSON array of limitation ids (#162): why a Not verified finding could not be verified. */
+		limitationIds: text('limitation_ids', { mode: 'json' }).$type<string[]>().notNull().default([]),
 		confidence: text('confidence', { enum: ['high', 'medium', 'low'] }),
 		status: text('status', { enum: ['proposed', 'draft', 'approved'] }).notNull(),
 		approvedBy: text('approved_by'),

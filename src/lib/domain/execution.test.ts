@@ -32,6 +32,7 @@ import {
 	saveDraft,
 	unitCards
 } from './findings';
+import { addLimitation, listLimitations, removeLimitation } from './limitations';
 import { getItemHistory } from './items';
 import { addInternal } from './internal';
 import { findRequirement, getSourceByCode, resolveRequirementRef } from './library';
@@ -315,14 +316,17 @@ describe('findings and approval (#57, #58)', () => {
 		expect(d.status).toBe('draft');
 		expect(() => approveFinding(app, ai, e.id, d.id)).toThrow(ForbiddenError);
 		const approved = approveFinding(app, human, e.id, d.id);
-		expect(approved).toMatchObject({ status: 'approved', approvedByName: 'Juris', approvedVersion: 3 });
+		// Not verified without a limitation: one is made from the finding first (#162).
+		expect(approved).toMatchObject({ status: 'approved', approvedByName: 'Juris', approvedVersion: 4 });
+		expect(approved.limitationIds).toHaveLength(1);
 		expect(() => saveDraft(app, human, e.id, unit, { rationale: 'changed' })).toThrow(/locked/);
 		expect(() => proposeFinding(app, ai, e.id, unit, { rationale: 'AI edit' })).toThrow(/locked/);
 		const reopened = reopenFinding(app, human, e.id, d.id);
-		expect(reopened).toMatchObject({ status: 'draft', approvedAt: null, version: 4 });
+		expect(reopened).toMatchObject({ status: 'draft', approvedAt: null, version: 5 });
 		expect(getItemHistory(app, 'finding', d.id).map((h) => h.note)).toEqual([
 			'Reopened',
 			'Approved',
+			'Limitation L-1 named',
 			'Proposal accepted as draft',
 			null
 		]);
@@ -413,6 +417,35 @@ describe('findings and approval (#57, #58)', () => {
 			'Proposal accepted as draft',
 			null
 		]);
+	});
+
+	it('a Not verified finding names its limitations; approving one without makes it from the finding (#162)', () => {
+		const [b, i] = unitCards(app, e.id).map((c) => c.unitId) as [string, string];
+		const l = addLimitation(app, human, e.id, {
+			text: 'The leaver list was confirmed but not handed over',
+			reason: 'Its existence was assessed, not its content.'
+		});
+		expect(l.refCode).toBe('L-1');
+		expect(() =>
+			saveDraft(app, human, e.id, b, { findingValueId: value('na'), limitationIds: ['nope'] })
+		).toThrow(/Name limitations of this engagement/);
+		const named = saveDraft(app, human, e.id, b, {
+			findingValueId: value('na'),
+			rationale: 'Not handed over',
+			limitationIds: [l.id]
+		});
+		expect(approveFinding(app, human, e.id, named.id).limitationIds).toEqual([l.id]);
+		expect(listLimitations(app, e.id)).toHaveLength(1);
+		expect(() => removeLimitation(app, human, e.id, l.id)).toThrow(/named by 1 finding/);
+
+		const bare = saveDraft(app, human, e.id, i, {
+			findingValueId: value('na'),
+			rationale: 'Review records missing'
+		});
+		const approved = approveFinding(app, human, e.id, bare.id);
+		const made = listLimitations(app, e.id).find((x) => x.id === approved.limitationIds[0])!;
+		expect(made).toMatchObject({ refCode: 'L-2', reason: 'Review records missing', proposed: false });
+		expect(made.text).toMatch(/^Art\. 21\(2\)\(i\) .*: not verified\.$/);
 	});
 
 	it('an observation or opportunity for improvement can be proposed while a suspected issue is open (#145)', () => {

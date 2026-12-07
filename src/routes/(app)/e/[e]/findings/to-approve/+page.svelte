@@ -50,6 +50,7 @@
 		bind:selected
 		cards={data.cards}
 		scale={data.scale}
+		limitations={data.limitations}
 		multipleScopes={data.engagement.scopeMode === 'multiple'}
 		form={form as never}
 		label="Findings to approve"

@@ -15,6 +15,7 @@ import {
 	removeAfterRecheck
 } from './internal';
 import { isShowableImage, KIND_LABELS, listArtifacts, type Artifact } from './artifacts';
+import { acceptLimitation, listLimitations, rejectLimitation } from './limitations';
 import { acceptPerson, listPeople, rejectPerson } from './people';
 import { confirmKind, rejectKind } from './recognition';
 import {
@@ -51,7 +52,8 @@ const ENTITY: Record<ProposalType, string> = {
 	evidence: 'evidence_item',
 	evidence_change: 'evidence_item',
 	link: 'evidence_link',
-	finding: 'finding'
+	finding: 'finding',
+	limitation: 'limitation'
 };
 
 export interface ProposalItem {
@@ -178,6 +180,16 @@ export function listProposals(app: AppDatabase, engagementId: string, type?: Pro
 					.join(' · '),
 				path: '/setup/risks',
 				version: r.version
+			});
+	if (want('limitation'))
+		for (const l of listLimitations(app, e.id).filter((l) => l.proposed))
+			out.push({
+				type: 'limitation',
+				id: l.id,
+				title: `${l.refCode} ${l.text}`,
+				detail: l.reason,
+				path: '/findings/limitations',
+				version: l.version
 			});
 	if (want('internal'))
 		for (const r of internal().filter(
@@ -339,6 +351,7 @@ const WAITING: Record<ProposalType, string> = {
 	role: `SELECT 1 FROM person p JOIN engagement e ON e.auditee_id = p.auditee_id
 	        WHERE e.id = ? AND p.id = ? AND p.deleted = 0 AND p.status = 'proposed'`,
 	risk: `SELECT 1 FROM risk WHERE engagement_id = ? AND id = ? AND deleted = 0 AND proposed = 1`,
+	limitation: `SELECT 1 FROM limitation WHERE engagement_id = ? AND id = ? AND deleted = 0 AND proposed = 1`,
 	internal: `SELECT 1 FROM requirement r JOIN source s ON s.id = r.source_id
 	            WHERE s.engagement_id = ? AND r.id = ? AND r.deleted = 0 AND s.deleted = 0
 	              AND r.origin = 'internal' AND r.status = 'proposed' AND coalesce(r.recheck, '') <> 'needs_review'`,
@@ -379,6 +392,9 @@ export function acceptProposalItem(
 			break;
 		case 'risk':
 			acceptRisk(app, actor, engagementId, id);
+			break;
+		case 'limitation':
+			acceptLimitation(app, actor, engagementId, id);
 			break;
 		case 'internal':
 			acceptInternal(app, actor, engagementId, id);
@@ -424,6 +440,9 @@ export function rejectProposalItem(
 			break;
 		case 'risk':
 			rejectRisk(app, actor, engagementId, id);
+			break;
+		case 'limitation':
+			rejectLimitation(app, actor, engagementId, id);
 			break;
 		case 'internal':
 			rejectInternal(app, actor, engagementId, id);
