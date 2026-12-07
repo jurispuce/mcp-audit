@@ -488,7 +488,15 @@ function approveIn(
 			text: `${card.refCode} ${card.title}${getEngagement(app, engagementId).scopeMode === 'multiple' ? `, ${card.scopeName}` : ''}: not verified.`,
 			reason: f.rationale ?? 'The evidence needed was not obtained.'
 		});
-		updateEntity(app, actor, findingDefinition, id, f.version, { limitation_ids: [l.id] }, `Limitation ${l.refCode} named`);
+		updateEntity(
+			app,
+			actor,
+			findingDefinition,
+			id,
+			f.version,
+			{ limitation_ids: [l.id] },
+			`Limitation ${l.refCode} named`
+		);
 		f = findingById(app, engagementId, id);
 		baseVersion = f.version;
 	}

@@ -438,7 +438,10 @@ describe('findings and approval (#57, #58)', () => {
 		expect(listLimitations(app, e.id)).toHaveLength(1);
 		expect(() => removeLimitation(app, human, e.id, l.id)).toThrow(/named by 1 finding/);
 
-		const bare = saveDraft(app, human, e.id, i, { findingValueId: value('na'), rationale: 'Review records missing' });
+		const bare = saveDraft(app, human, e.id, i, {
+			findingValueId: value('na'),
+			rationale: 'Review records missing'
+		});
 		const approved = approveFinding(app, human, e.id, bare.id);
 		const made = listLimitations(app, e.id).find((x) => x.id === approved.limitationIds[0])!;
 		expect(made).toMatchObject({ refCode: 'L-2', reason: 'Review records missing', proposed: false });

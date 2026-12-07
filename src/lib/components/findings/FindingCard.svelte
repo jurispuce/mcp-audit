@@ -287,7 +287,8 @@
 									value={l.id}
 									checked={(v ? (v.limitations ?? '').split(',') : (f?.limitationIds ?? [])).includes(l.id)}
 								/>
-								{l.refCode} {l.text}</label
+								{l.refCode}
+								{l.text}</label
 							>
 						{:else}
 							<p class="au-muted">

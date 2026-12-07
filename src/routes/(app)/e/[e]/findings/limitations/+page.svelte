@@ -5,7 +5,12 @@
 	import ItemCard from '#lib/components/ItemCard.svelte';
 
 	let { data, form } = $props();
-	type Result = { message?: string; success?: string; fields?: Record<string, string>; values?: Record<string, string> };
+	type Result = {
+		message?: string;
+		success?: string;
+		fields?: Record<string, string>;
+		values?: Record<string, string>;
+	};
 	const result = $derived((form ?? null) as Result | null);
 	const keep = () => {
 		return async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) => {
@@ -21,13 +26,15 @@
 <FormMessage form={result} />
 <p class="au-muted">
 	What could not be verified, and why. "Not verified" is a status with a reason: every finding of that value
-	names a limitation here, and the report lists them. Approving a Not verified finding without one makes one from
-	the finding, to edit here.
+	names a limitation here, and the report lists them. Approving a Not verified finding without one makes one
+	from the finding, to edit here.
 </p>
 
 {#if proposed}
 	<div class="au-proposal">
-		<span class="au-proposal__text">{proposed} {proposed === 1 ? 'limitation' : 'limitations'} proposed by AI</span>
+		<span class="au-proposal__text"
+			>{proposed} {proposed === 1 ? 'limitation' : 'limitations'} proposed by AI</span
+		>
 		<form method="POST" action="?/acceptAll" use:enhance={keep}>
 			<button class="au-btn au-btn--small au-btn--primary" type="submit">Accept all</button>
 		</form>
@@ -63,8 +70,10 @@
 								</div>
 								<div class="au-row">
 									<button class="au-btn au-btn--small au-btn--primary" type="submit">Save</button>
-									<button class="au-btn au-btn--small au-btn--ghost" type="button" onclick={() => (editing = null)}
-										>Cancel</button
+									<button
+										class="au-btn au-btn--small au-btn--ghost"
+										type="button"
+										onclick={() => (editing = null)}>Cancel</button
 									>
 								</div>
 							</form>
@@ -74,8 +83,10 @@
 						{#if l.proposed}
 							<form method="POST" action="?/accept" use:enhance={keep}>
 								<input type="hidden" name="id" value={l.id} />
-								<button class="au-btn au-btn--small au-btn--primary" type="submit" aria-label="Accept {l.refCode}"
-									>Accept</button
+								<button
+									class="au-btn au-btn--small au-btn--primary"
+									type="submit"
+									aria-label="Accept {l.refCode}">Accept</button
 								>
 							</form>
 						{/if}
@@ -90,7 +101,8 @@
 							<button
 								class="au-btn au-btn--small au-btn--ghost"
 								type="submit"
-								aria-label="{l.proposed ? 'Reject' : 'Remove'} {l.refCode}">{l.proposed ? 'Reject' : 'Remove'}</button
+								aria-label="{l.proposed ? 'Reject' : 'Remove'} {l.refCode}"
+								>{l.proposed ? 'Reject' : 'Remove'}</button
 							>
 						</form>
 					{/snippet}
@@ -107,16 +119,19 @@
 	<form method="POST" action="?/add" class="au-form au-form--stack" use:enhance={keep}>
 		<div class="au-field" data-invalid={result?.fields?.text ? '' : undefined}>
 			<label for="new-text">What could not be verified</label>
-			<textarea id="new-text" name="text" rows="2" defaultValue={result?.values?.action === 'add' ? result.values.text : ''}
-			></textarea>
+			<textarea
+				id="new-text"
+				name="text"
+				rows="2"
+				defaultValue={result?.values?.action === 'add' ? result.values.text : ''}></textarea>
 			{#if result?.fields?.text}<span class="au-field__error">{result.fields.text}</span>{/if}
 		</div>
 		<div class="au-field">
 			<label for="new-reason">Why</label>
 			<textarea id="new-reason" name="reason" rows="3"></textarea>
 			<span class="au-muted"
-				>For example: the plan was confirmed as approved but not handed over, so its existence was assessed and not
-				its content.</span
+				>For example: the plan was confirmed as approved but not handed over, so its existence was assessed
+				and not its content.</span
 			>
 		</div>
 		<div><button class="au-btn au-btn--primary" type="submit">Add the limitation</button></div>

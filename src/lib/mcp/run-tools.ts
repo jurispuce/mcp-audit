@@ -496,7 +496,9 @@ export function registerRunTools(
 			run(() => {
 				const e = engagement(engagement_id);
 				const given = Object.fromEntries(
-					Object.entries(fields).filter(([, v]) => v !== undefined).map(([k, v]) => [k, v || null])
+					Object.entries(fields)
+						.filter(([, v]) => v !== undefined)
+						.map(([k, v]) => [k, v || null])
 				);
 				return { report_basis: setReportBasis(app, actor, e.id, given).reportBasis };
 			})

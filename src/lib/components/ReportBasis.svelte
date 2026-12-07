@@ -15,8 +15,18 @@
 	let { basis: given, version, defaultIndependence }: Props = $props();
 	const basis = $derived(given as Record<string, string | null>);
 	const FIELDS: { key: string; label: string; hint: string; rows: number }[] = [
-		{ key: 'objective', label: 'Objective', hint: 'Why the audit is done, and which decision it supports.', rows: 2 },
-		{ key: 'exclusions', label: 'Exclusions', hint: 'Sites, services, processes or suppliers left out, and why.', rows: 2 },
+		{
+			key: 'objective',
+			label: 'Objective',
+			hint: 'Why the audit is done, and which decision it supports.',
+			rows: 2
+		},
+		{
+			key: 'exclusions',
+			label: 'Exclusions',
+			hint: 'Sites, services, processes or suppliers left out, and why.',
+			rows: 2
+		},
 		{
 			key: 'independence',
 			label: 'Independence',
@@ -48,7 +58,9 @@
 		What the findings report states about the audit itself, so a reader can rely on its conclusions.
 		{filled} of {FIELDS.length} written.
 	</p>
-	{#if msg}<p class={msg.ok ? 'au-muted' : 'au-field__error'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>{/if}
+	{#if msg}<p class={msg.ok ? 'au-muted' : 'au-field__error'} role={msg.ok ? 'status' : 'alert'}>
+			{msg.text}
+		</p>{/if}
 	{#if editing}
 		<form
 			method="POST"
@@ -72,8 +84,7 @@
 						id="rb-{x.key}"
 						name={x.key}
 						rows={x.rows}
-						defaultValue={basis[x.key] ?? (x.key === 'independence' ? defaultIndependence : '')}
-					></textarea>
+						defaultValue={basis[x.key] ?? (x.key === 'independence' ? defaultIndependence : '')}></textarea>
 					<span class="au-muted">{x.hint}</span>
 				</div>
 			{/each}

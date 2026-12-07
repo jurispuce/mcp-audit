@@ -44,10 +44,17 @@ export const actions: Actions = {
 		const id = String(data.get('id'));
 		const values = { text: String(data.get('text') ?? ''), reason: String(data.get('reason') ?? ''), id };
 		try {
-			const l = updateLimitation(appDatabase(), uiActor(locals), params.e, id, Number(data.get('base_version')), {
-				text: values.text,
-				reason: values.reason || null
-			});
+			const l = updateLimitation(
+				appDatabase(),
+				uiActor(locals),
+				params.e,
+				id,
+				Number(data.get('base_version')),
+				{
+					text: values.text,
+					reason: values.reason || null
+				}
+			);
 			return { success: `${l.refCode} saved.` };
 		} catch (e) {
 			return formFailure(e, { ...values, action: 'save' });

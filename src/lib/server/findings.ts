@@ -29,7 +29,11 @@ export function findingsData(engagementId: string) {
 		cards,
 		scale: findingScaleOf(app, engagementId),
 		// For a Not verified finding to name (#162).
-		limitations: listLimitations(app, engagementId).map((l) => ({ id: l.id, refCode: l.refCode, text: l.text }))
+		limitations: listLimitations(app, engagementId).map((l) => ({
+			id: l.id,
+			refCode: l.refCode,
+			text: l.text
+		}))
 	};
 }
 

@@ -55,7 +55,8 @@ export const limitationDefinition: EntityDefinition = registerEntity({
 		}
 		if ('reason' in input) {
 			const r = str(input.reason);
-			if (r.length > 2000) throw new ValidationError('Keep it under 2,000 characters.', { reason: 'Too long' });
+			if (r.length > 2000)
+				throw new ValidationError('Keep it under 2,000 characters.', { reason: 'Too long' });
 			out.reason = r || null;
 		}
 		return out;
@@ -180,13 +181,25 @@ export function removeLimitation(app: AppDatabase, actor: Actor, engagementId: s
 	);
 }
 
-export function acceptLimitation(app: AppDatabase, actor: Actor, engagementId: string, id: string): Limitation {
+export function acceptLimitation(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	id: string
+): Limitation {
 	requireHuman(actor, 'Accepting a proposed limitation');
 	const row = limitationOf(app, engagementId, id);
 	if (Number(row.proposed) !== 1) return toLimitation(row);
 	return toLimitation(
-		updateEntity(app, actor, limitationDefinition, id, Number(row.current_version), { proposed: 0 }, 'Accepted')
-			.row
+		updateEntity(
+			app,
+			actor,
+			limitationDefinition,
+			id,
+			Number(row.current_version),
+			{ proposed: 0 },
+			'Accepted'
+		).row
 	);
 }
 

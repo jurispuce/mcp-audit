@@ -210,7 +210,17 @@ describe('report basis and limitations (#162)', () => {
 			limitations: [{ ref: 'L-1', text: 'Backup restore not tested', reason: 'No test window' }]
 		});
 		expect(changed.data.limitations[0]).toMatchObject({ ref: 'L-1', text: 'Backup restore not tested' });
-		expect((await call('propose_finding', { engagement_id: e.id, unit_id: units[1].id, value: 'na', rationale: 'x', limitations: ['L-9'] })).text).toContain('No limitation L-9');
+		expect(
+			(
+				await call('propose_finding', {
+					engagement_id: e.id,
+					unit_id: units[1].id,
+					value: 'na',
+					rationale: 'x',
+					limitations: ['L-9']
+				})
+			).text
+		).toContain('No limitation L-9');
 	});
 });
 

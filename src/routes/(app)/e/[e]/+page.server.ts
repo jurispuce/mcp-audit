@@ -1,6 +1,11 @@
 import { usableModels } from '#lib/domain/ai-settings.ts';
 import { engagementOverview } from '#lib/domain/overview.ts';
-import { DEFAULT_INDEPENDENCE, REPORT_BASIS_FIELDS, setReportBasis, updateEngagement } from '#lib/domain/engagements.ts';
+import {
+	DEFAULT_INDEPENDENCE,
+	REPORT_BASIS_FIELDS,
+	setReportBasis,
+	updateEngagement
+} from '#lib/domain/engagements.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { formFailure, formValues, uiActor } from '#lib/server/http.ts';
 import type { Actions, PageServerLoad } from './$types';
