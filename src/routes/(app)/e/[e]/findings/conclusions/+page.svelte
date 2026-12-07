@@ -54,7 +54,8 @@
 							<ul>
 								{#each c.problems as p (p)}<li>{p}</li>{/each}
 							</ul>
-							{#if c.fix}<a href="{base}{c.fix}">Fix it</a>{:else}<a href={base}
+							{#if c.fix}<a class="au-btn au-btn--small au-btn--ghost" href="{base}{c.fix}">Fix it</a
+								>{:else}<a class="au-btn au-btn--small au-btn--ghost" href={base}
 									>Fix it on Home, For the report</a
 								>{/if}
 						{/if}</span
