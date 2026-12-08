@@ -285,7 +285,11 @@
 				>
 					{#snippet details()}
 						{@const open = data.openSections[d.id]}
-						{#if d.state === 'mentioned'}<ReceiveMentioned artifactId={d.id} title={d.displayName} />{/if}
+						{#if d.state === 'mentioned'}<ReceiveMentioned
+								artifactId={d.id}
+								title={d.displayName}
+								received={data.received}
+							/>{/if}
 						{#if data.earlier[d.id]}<NewVersionOffer
 								artifactId={d.id}
 								name={d.displayName}

@@ -832,7 +832,7 @@
 					{#if a.state === 'received' && data.evidence.length}
 						<ArtifactLinker artifactId={a.id} picker={data.picker} eventId={ev.id} />
 					{:else if a.state === 'mentioned'}
-						<ReceiveMentioned artifactId={a.id} title={a.title} />
+						<ReceiveMentioned artifactId={a.id} title={a.title} received={data.received} />
 					{/if}
 				</li>
 			{:else}

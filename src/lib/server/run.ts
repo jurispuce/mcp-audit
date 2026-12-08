@@ -1,11 +1,11 @@
 import type { RequestEvent } from '@sveltejs/kit';
+import { likelyEarlierVersions, uploadArtifacts, type UploadResult } from '#lib/domain/artifacts.ts';
 import {
-	likelyEarlierVersions,
-	receiveMentionedFile,
-	receiveMentionedText,
-	uploadArtifacts,
-	type UploadResult
-} from '#lib/domain/artifacts.ts';
+	joinMentionedDocument,
+	receiveMentioned,
+	receiveMentionedAsText,
+	type Received
+} from '#lib/domain/mentioned.ts';
 import { makeNewVersion, recheckMessage } from '#lib/domain/document-versions.ts';
 import { ValidationError } from '#lib/domain/errors.ts';
 import { addEvidenceAndLink, linkToMany } from '#lib/domain/evidence-review.ts';
@@ -268,7 +268,7 @@ export const receiveActions = {
 		try {
 			if (!(f instanceof File) || !f.size)
 				throw new ValidationError('Choose the file.', { file: 'Required' });
-			const a = await receiveMentionedFile(
+			const r = await receiveMentioned(
 				appDatabase(),
 				uiActor(locals),
 				loadConfig().filesDir,
@@ -280,7 +280,7 @@ export const receiveActions = {
 					bytes: new Uint8Array(await f.arrayBuffer())
 				}
 			);
-			return { success: `${a.displayName} received. Link it to the planned evidence it shows.` };
+			return { success: received(r, 'received') };
 		} catch (e) {
 			return formFailure(e);
 		}
@@ -289,7 +289,7 @@ export const receiveActions = {
 		const data = await request.formData();
 		const values = formValues(data, ['text', 'received_from']);
 		try {
-			const a = receiveMentionedText(
+			const r = receiveMentionedAsText(
 				appDatabase(),
 				uiActor(locals),
 				loadConfig().filesDir,
@@ -300,9 +300,33 @@ export const receiveActions = {
 					receivedFrom: values.received_from || null
 				}
 			);
-			return { success: `${a.displayName} received as text. Link it to the planned evidence it shows.` };
+			return { success: received(r, 'received as text') };
 		} catch (e) {
 			return formFailure(e, { ...values, action: 'receiveText' });
 		}
+	},
+	/** The mentioned document is one already received (#185): picked by the auditor. */
+	joinMentioned: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		try {
+			const to = String(data.get('to') ?? '');
+			if (!to) throw new ValidationError('Choose the document.', { to: 'Required' });
+			const a = joinMentionedDocument(
+				appDatabase(),
+				uiActor(locals),
+				String(params.e),
+				String(data.get('id')),
+				to
+			);
+			return { success: `The mention now points to ${a.displayName}.` };
+		} catch (e) {
+			return formFailure(e);
+		}
 	}
 };
+
+function received(r: Received, how: string): string {
+	return r.joined
+		? `This file was already in the engagement as ${r.artifact.displayName}; the mention now points to it.`
+		: `${r.artifact.displayName} ${how}. Link it to the planned evidence it shows.`;
+}

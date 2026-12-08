@@ -46,6 +46,7 @@ import {
 import { buildPostEventReport, exportPostEventReport, type ReportFormat } from '#lib/domain/reports.ts';
 import { markdownToHtml } from '#lib/reports/render.ts';
 import { loadConfig } from '#lib/server/config.ts';
+import { joinCandidates } from '#lib/domain/mentioned.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ params }) => {
@@ -69,6 +70,8 @@ export const load: PageServerLoad = ({ params }) => {
 				description: imageDescription(a)
 			})),
 			earlier: earlierVersions(params.e),
+			// What a mentioned document can turn out to be (#185).
+			received: joinCandidates(app, params.e),
 			imagesToDescribe: imagesToDescribe(app, params.e, { eventId: event.id }).length,
 			images: describableImages(app, params.e, { eventId: event.id }).length,
 			links: listLinks(app, params.e, { eventId: event.id }),
