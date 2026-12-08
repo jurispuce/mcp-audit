@@ -55,6 +55,8 @@
 		async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) =>
 			update({ reset: false });
 	let promising = $state<string | null>(null);
+	// Will not be provided (#193): the item whose reason is being written.
+	let closing = $state<string | null>(null);
 	// Where Process uploaded files plans follow-up evidence (#139); empty: a Follow-up event.
 	let followup = $state('');
 	// Notes (#127): the one being edited, its type while editing, and the one being closed.
@@ -248,6 +250,8 @@
 								? ` · linked: ${links.map((l) => `${l.artifactTitle} (${where(l.locator)}${l.status === 'proposed' ? ', proposed' : ''})`).join('; ')}`
 								: ''}{x.status === 'promised'
 								? ` · promised${x.promisedBy ? ` by ${x.promisedBy}` : ''}${x.promisedDue ? `, due ${x.promisedDue}` : ''}`
+								: ''}{x.status === 'missing' && x.closedReason
+								? ` · will not be provided: ${x.closedReason}`
 								: ''}
 						</span>
 						<span class="au-crit au-crit--{x.criticality}"
@@ -328,6 +332,36 @@
 									/></span
 								>
 								<button class="au-btn au-btn--small au-btn--primary" type="submit">Save promise</button>
+							</form>
+						{/if}
+						{#if closing === x.id}
+							<form
+								method="POST"
+								action="?/status"
+								class="au-row au-wrap"
+								data-testid="close-form"
+								use:enhance={() =>
+									async ({ update, result: r }) => {
+										await update({ reset: false });
+										if (r.type === 'success') closing = null;
+									}}
+							>
+								<input type="hidden" name="id" value={x.id} />
+								<input type="hidden" name="base_version" value={x.version} />
+								<input type="hidden" name="status" value="missing" />
+								<span class="au-field au-grow"
+									><label for="why-{x.id}">Why it will not be provided</label><input
+										id="why-{x.id}"
+										name="closed_reason"
+										required
+									/></span
+								>
+								<button class="au-btn au-btn--small au-btn--primary" type="submit">Close it</button>
+								<button
+									class="au-btn au-btn--small au-btn--ghost"
+									type="button"
+									onclick={() => (closing = null)}>Cancel</button
+								>
 							</form>
 						{/if}
 						{#if x.rewrite}
@@ -472,6 +506,12 @@
 								id="st-{x.id}"
 								name="status"
 								onchange={(e) => {
+									// Will not be provided asks for the reason first (#193).
+									if (e.currentTarget.value === 'missing') {
+										closing = x.id;
+										e.currentTarget.value = x.status;
+										return;
+									}
 									if (e.currentTarget.value === 'promised') promising = x.id;
 									e.currentTarget.form?.requestSubmit();
 								}}

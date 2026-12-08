@@ -6,7 +6,10 @@ import type { AppDatabase } from '#lib/db/client.ts';
 import { createTestDatabase } from '#lib/db/test-db.ts';
 import { uploadArtifacts } from './artifacts';
 import './entities';
-import { createEngagement, type Engagement } from './engagements';
+import { createEngagement, findingScaleOf, type Engagement } from './engagements';
+import { closeEvidence } from './evidence-closure';
+import { listFindings, saveDraft, unitCards } from './findings';
+import { engagementOverview } from './overview';
 import { ForbiddenError, NotFoundError, ValidationError } from './errors';
 import {
 	acceptEventProposals,
@@ -377,10 +380,17 @@ describe('statuses from the notes (#128)', () => {
 			done: 1
 		});
 		expect(item(a.id)).toMatchObject({ status: 'planned', rewrite: null });
-		updateEvidence(app, human, e.id, a.id, item(a.id)!.version, { status: 'missing' });
+		expect(() => updateEvidence(app, human, e.id, a.id, item(a.id)!.version, { status: 'missing' })).toThrow(
+			/Say why it will not be provided/
+		);
+		updateEvidence(app, human, e.id, a.id, item(a.id)!.version, {
+			status: 'missing',
+			closed_reason: 'HR will not share it'
+		});
+		expect(item(a.id)!.closedReason).toBe('HR will not share it');
 		expect(() =>
 			proposeRewrite(app, ai, e.id, a.id, { action: 'status', status: 'missing', explanation: 'Not shown' })
-		).toThrow(/already missing/);
+		).toThrow(/already Will not be provided/);
 	});
 });
 
@@ -513,5 +523,68 @@ describe('editing an evidence link (#141)', () => {
 		);
 		expect(accepted.status).toBe('confirmed');
 		expect(item(a.id)!.status).toBe('partial');
+	});
+});
+
+describe('evidence that will not be provided (#193)', () => {
+	it('closes selected items with one reason, records a limitation that Not verified findings name', () => {
+		const a = addEvidence(app, human, e.id, ev.id, { text: 'Leaver list', requirement_ids: [req('i')] });
+		const b = addEvidence(app, human, e.id, ev.id, { text: 'Risk register', requirement_ids: [req('b')] });
+		const c = addEvidence(app, human, e.id, ev.id, { text: 'Policy', requirement_ids: [req('b')] });
+		updateEvidence(app, human, e.id, c.id, c.version, { status: 'received' });
+		const units = unitCards(app, e.id);
+		const unitOf = (r: string) => units.find((u) => u.requirementId === r)!.unitId;
+		const na = (code: string) => findingScaleOf(app, e.id).find((v) => v.code === code)!.id;
+		const draft = saveDraft(app, human, e.id, unitOf(req('i')), {
+			findingValueId: na('na'),
+			rationale: 'Leaver list not received.'
+		});
+
+		expect(() => closeEvidence(app, ai, e.id, [a.id], { reason: 'x' })).toThrow(ForbiddenError);
+		expect(() => closeEvidence(app, human, e.id, [a.id], { reason: ' ' })).toThrow(/Say why/);
+		expect(() => closeEvidence(app, human, e.id, [c.id], { reason: 'No' })).toThrow(/no longer expected/);
+		const r = closeEvidence(app, human, e.id, [a.id, b.id, c.id], {
+			reason: 'HR will not share personal data',
+			limitation: 'new'
+		});
+		expect(r).toMatchObject({ closed: 2, named: 1 });
+		expect(r.limitation!.text).toMatch(/^Not provided: EV-\d+ Leaver list; EV-\d+ Risk register$/);
+		expect(r.limitation!.reason).toBe('HR will not share personal data');
+		expect(item(a.id)).toMatchObject({ status: 'missing', closedReason: 'HR will not share personal data' });
+		expect(item(c.id)!.status).toBe('received');
+		expect(listFindings(app, e.id).find((f) => f.id === draft.id)!.limitationIds).toEqual([r.limitation!.id]);
+
+		// Step 4.3 no longer waits for them.
+		const sub = engagementOverview(app, e.id)
+			.path.steps.flatMap((s) => s.subs)
+			.find((x) => x.key === 'report')!;
+		expect(sub.fact).toMatch(/0 evidence still open$/);
+
+		// Another status clears the reason.
+		updateEvidence(app, human, e.id, a.id, item(a.id)!.version, { status: 'received' });
+		expect(item(a.id)!.closedReason).toBeNull();
+	});
+
+	it('an accepted AI proposal to close keeps its explanation as the reason', () => {
+		const a = gapList();
+		proposeRewrite(app, ai, e.id, a.id, {
+			action: 'status',
+			status: 'missing',
+			explanation: 'The CEO said at 10:42 that no such list exists.'
+		});
+		acceptRewrite(app, human, e.id, a.id);
+		expect(item(a.id)).toMatchObject({
+			status: 'missing',
+			closedReason: 'The CEO said at 10:42 that no such list exists.'
+		});
+	});
+
+	it('step 4.3 points at the evidence still expected', () => {
+		gapList();
+		const sub = engagementOverview(app, e.id)
+			.path.steps.flatMap((s) => s.subs)
+			.find((x) => x.key === 'report')!;
+		expect(sub).toMatchObject({ screen: '/run/evidence?status=waiting' });
+		expect(evidenceRegister(app, e.id, { status: 'waiting' }).rows).toHaveLength(1);
 	});
 });

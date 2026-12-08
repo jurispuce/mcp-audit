@@ -259,9 +259,9 @@ describe('Home audit path, Plan and Run (#115)', () => {
 		setPlanStatus(app, human, e.id, sent.version, 'agreed');
 		expect(sub('agree').done).toBe(true);
 		expect(sub('hold')).toMatchObject({ number: '4.1', done: false, fact: '0 of 1 event held' });
-		expect(sub('report').fact).toBe('0 post-event reports exported · 1 evidence still planned');
+		expect(sub('report').fact).toBe('0 post-event reports exported · 1 evidence still open');
 		updateEvidence(app, human, e.id, x.id, x.version, { status: 'received' });
-		expect(sub('report').fact).toBe('0 post-event reports exported · 0 evidence still planned');
+		expect(sub('report').fact).toBe('0 post-event reports exported · 0 evidence still open');
 	});
 });
 

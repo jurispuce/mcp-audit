@@ -56,3 +56,12 @@ When the task is to process the files captured at an event, follow the steps in 
 - For the internal requirements you proposed, draft follow-up planned evidence that tests them with `upsert_evidence_items` (`internal_requirements` by INT code), on the follow-up event the task names.
 - Propose links from each file to the planned evidence of the event it shows with `link_evidence`.
 - Summary per file: what it is, what you proposed, what you skipped and why.
+
+## Suggest which to close
+
+From Run, Evidence (#193): the auditor wants to close the planned evidence the auditee will not provide, so nothing is expected any more and the gap becomes a limitation.
+
+1. `list_events`, then `get_event_status` for each held event: its notes and its planned evidence.
+2. For each item still planned or promised, close it only when the notes say it will not come: it does not exist, the auditee will not or cannot share it, nobody owns it, or it was refused. Propose status `missing` (shown as Will not be provided) with `propose_evidence_rewrite`, action `status`; the explanation is the reason in one sentence, with the note's time and words. It becomes the reason the item keeps.
+3. Leave items the notes say will come later, and items the notes do not mention: absence of a note is not a refusal.
+4. Summary: how many you proposed per event, and which open items you left because the notes say nothing.

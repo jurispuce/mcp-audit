@@ -34,7 +34,7 @@
 		received: 'Received',
 		partial: 'Partly received',
 		promised: 'Promised',
-		missing: 'Missing'
+		missing: 'Will not be provided'
 	};
 	let open = $state(false);
 	let query = $state('');

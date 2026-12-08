@@ -658,6 +658,8 @@ export const evidenceItem = sqliteTable(
 		 * It waits for a person to accept or reject it; the item itself stays as it is until then.
 		 */
 		rewriteProposal: text('rewrite_proposal'),
+		/** Why it will not be provided (#193), when its status says so. */
+		closedReason: text('closed_reason'),
 		/** EV-n (#122): short identifier, unique in the engagement and never reused, to mention in notes. */
 		refCode: text('ref_code')
 	},

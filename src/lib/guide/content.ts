@@ -258,7 +258,7 @@ export const STEPS: GuideStep[] = [
 			{
 				key: 'hold',
 				title: 'Hold the meetings',
-				text: "Open today's event and choose **Mark held** when it starts. Take notes as you go: type / for a promise, a suspected issue or a document, and @ to mention a requirement, a role, a document or planned evidence. Add files and photos, and set each planned evidence item to received, partial, promised or missing.",
+				text: "Open today's event and choose **Mark held** when it starts. Take notes as you go: type / for a promise, a suspected issue or a document, and @ to mention a requirement, a role, a document or planned evidence. Add files and photos, and set each planned evidence item to received, partly received, promised or will not be provided (with the reason).",
 				screen: '/run/today'
 			},
 			{
@@ -270,7 +270,7 @@ export const STEPS: GuideStep[] = [
 			{
 				key: 'report',
 				title: 'Send the post-event reports',
-				text: 'Export the post-event report for the people who attended: what was received, what is outstanding, who promised what.',
+				text: 'Close what is still open: on Run, Evidence, mark what the auditee will not provide, with the reason, and record it as a limitation. Then export the post-event report for the people who attended: what was received, what is outstanding, who promised what.',
 				screen: '/run/events'
 			}
 		],
@@ -280,7 +280,7 @@ export const STEPS: GuideStep[] = [
 		],
 		decide:
 			'Whether each link really supports the evidence: supports, partly supports or contradicts. Suspected issues stay with you and never appear in what the auditee receives.',
-		done: 'Every event is held and no planned evidence is still waiting in status planned.',
+		done: 'Every event is held, and no planned evidence is still planned or promised: each is received, partly received or will not be provided.',
 		screens: [
 			{ label: 'Run, Today', path: '/run/today' },
 			{ label: 'Run, All events', path: '/run/events' },
@@ -574,6 +574,8 @@ export type StepState = 'done' | 'current' | 'todo';
 export interface SubstepFact {
 	done: boolean;
 	fact: string;
+	/** Where the work is now, when that is not the substep's usual screen (#193). */
+	screen?: string;
 }
 
 export interface SubstepProgress {
@@ -617,7 +619,7 @@ export function pathProgress(facts: Record<SubstepKey, SubstepFact>): PathProgre
 				key: sub.key,
 				number: `${step.number}.${i + 1}`,
 				title: sub.title,
-				screen: sub.screen,
+				screen: f.screen ?? sub.screen,
 				fact: f.fact,
 				done: f.done,
 				state: f.done ? 'done' : current ? 'todo' : 'current'
