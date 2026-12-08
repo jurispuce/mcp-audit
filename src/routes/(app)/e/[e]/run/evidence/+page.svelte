@@ -4,6 +4,7 @@
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import LinkEditor from '#lib/components/run/LinkEditor.svelte';
 	import AiAction from '#lib/components/ai/AiAction.svelte';
+	import NoteComposer from '#lib/components/run/NoteComposer.svelte';
 
 	/** Run, Evidence (#132): all planned evidence across events, filterable; the filter lives in the address. */
 	let { data, form } = $props();
@@ -22,6 +23,19 @@
 	const openRows = $derived(data.rows.filter((r) => expected(r.item.status) && !r.item.proposed));
 	let chosen = $state<string[]>([]);
 	let closing = $state<string | null>(null);
+	// Add evidence on a row (#198): the row whose form is open, and whether AI is there to judge it.
+	let adding = $state<string | null>(null);
+	// The row whose evidence AI was last asked to check: its run and summary stay shown after it ends.
+	let checked = $state<string | null>(null);
+	type Ai = {
+		allowed: boolean;
+		available: boolean;
+		running: { action: string; context: Record<string, string> }[];
+	};
+	const ai = $derived(page.data.ai as Ai | undefined);
+	const aiOn = $derived(!!ai?.allowed && !!ai?.available);
+	const checking = (id: string) =>
+		!!ai?.running.some((j) => j.action === 'assess_evidence' && j.context.evidence_item_id === id);
 	const filtered = $derived(
 		!!(f.status || f.event || f.requirement || f.criticality || f.kind || f.proposals || f.q)
 	);
@@ -312,6 +326,67 @@
 							</span>
 						</span>
 					{/if}
+					{#if checking(x.id) || checked === x.id}
+						<!-- Follows the run AI started when the evidence was added (#198). -->
+						<AiAction
+							action="assess_evidence"
+							label="Check the evidence with AI"
+							testid="ai-assess-{x.refCode}"
+							context={{ evidence_item_id: x.id }}
+						/>
+					{/if}
+					{#if adding === x.id}
+						<form
+							method="POST"
+							action={act('addEvidence')}
+							enctype="multipart/form-data"
+							class="au-form"
+							data-testid="add-evidence-{x.refCode}"
+							use:enhance={() =>
+								async ({ update, result: r }) => {
+									await update({ reset: r.type === 'success' });
+									if (r.type === 'success') {
+										adding = null;
+										checked = x.id;
+									}
+								}}
+						>
+							<input type="hidden" name="id" value={x.id} />
+							<div class="au-wide">
+								<NoteComposer options={data.mentions} embedded id="ie-note-{x.id}" />
+							</div>
+							<div class="au-field au-wide">
+								<label for="ie-files-{x.id}">Files</label>
+								<input id="ie-files-{x.id}" name="files" type="file" multiple />
+							</div>
+							<div class="au-field">
+								<label for="ie-how-{x.id}">How well it shows {x.refCode}</label>
+								<select id="ie-how-{x.id}" name="sufficiency" value={aiOn ? 'ai' : 'supports'}>
+									{#if aiOn}<option value="ai">Let AI judge it</option>{/if}
+									<option value="supports">Supports it</option>
+									<option value="partial">Partly supports it</option>
+									<option value="contradicts">Contradicts it</option>
+								</select>
+							</div>
+							<span class="au-row au-wrap au-wide">
+								<button class="au-btn au-btn--small au-btn--primary" type="submit">Add as evidence</button>
+								<button
+									class="au-btn au-btn--small au-btn--ghost"
+									type="button"
+									onclick={() => (adding = null)}>Cancel</button
+								>
+							</span>
+						</form>
+					{:else}
+						<span class="au-row au-wrap">
+							<button
+								class="au-btn au-btn--small"
+								type="button"
+								aria-label="Add evidence for {x.refCode}"
+								onclick={() => (adding = x.id)}>Add evidence</button
+							>
+						</span>
+					{/if}
 				</span>
 				<span class="au-stack au-evidence__state">
 					<span class="au-badge {STATUS_TONE[x.status]}">{statusLabel.get(x.status)}</span>
@@ -322,6 +397,7 @@
 						<select
 							id="rs-{x.id}"
 							name="status"
+							value={x.status}
 							onchange={(e) => {
 								// Will not be provided asks for the reason first (#193).
 								if (e.currentTarget.value === 'missing') {

@@ -14,6 +14,10 @@ import {
 import { CRITICALITY, listSelected } from '#lib/domain/selection.ts';
 import { closeEvidence } from '#lib/domain/evidence-closure.ts';
 import { listLimitations } from '#lib/domain/limitations.ts';
+import { mentionOptions, type Sufficiency } from '#lib/domain/execution.ts';
+import { addItemEvidence } from '#lib/domain/finding-evidence.ts';
+import { startJob } from '#lib/ai/runner.ts';
+import { loadConfig } from '#lib/server/config.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { formFailure, formValues, uiActor } from '#lib/server/http.ts';
 import { linkActions } from '#lib/server/run.ts';
@@ -46,6 +50,8 @@ export const load: PageServerLoad = ({ params, url }) => {
 		requirements: listSelected(app, params.e).map((s) => ({ id: s.requirementId, ref: s.refCode })),
 		statuses: EVIDENCE_STATUSES.map((s) => [s, STATUS_LABELS[s]] as [string, string]),
 		kinds: Object.entries(KIND_LABELS),
+		// What a note added on a row can reference with @ or / (#198), as in event notes.
+		mentions: mentionOptions(app, params.e),
 		// What closing can record the gap as (#193).
 		limitations: listLimitations(app, params.e)
 			.filter((l) => !l.proposed)
@@ -92,6 +98,65 @@ export const actions: Actions = {
 			};
 		} catch (e) {
 			return formFailure(e, values);
+		}
+	},
+	// Evidence provided on its row (#198): a note, pasted screenshots and files, judged by the auditor or AI.
+	addEvidence: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		const itemId = String(data.get('id'));
+		try {
+			const files = await Promise.all(
+				data
+					.getAll('files')
+					.filter((f): f is File => f instanceof File && f.size > 0)
+					.map(async (f) => ({ name: f.name, type: f.type, bytes: new Uint8Array(await f.arrayBuffer()) }))
+			);
+			let mentions: { type?: string; id?: string }[] = [];
+			try {
+				const parsed = JSON.parse(String(data.get('mentions') ?? '[]'));
+				if (Array.isArray(parsed)) mentions = parsed;
+			} catch {
+				mentions = [];
+			}
+			const how = String(data.get('sufficiency') ?? 'ai');
+			const sufficiency = (['supports', 'partial', 'contradicts'].includes(how) ? how : 'ai') as
+				Sufficiency | 'ai';
+			const app = appDatabase();
+			const actor = uiActor(locals);
+			const r = await addItemEvidence(app, actor, loadConfig().filesDir, params.e, itemId, {
+				note: String(data.get('text') ?? ''),
+				files,
+				documentIds: mentions.filter((m) => m.type === 'artifact' && m.id).map((m) => String(m.id)),
+				sufficiency
+			});
+			const ids = r.artifacts.map((a) => a.registerCode ?? a.displayName).join(', ');
+			let checking = '';
+			if (sufficiency === 'ai' && r.artifacts.length) {
+				try {
+					startJob(app, actor, {
+						action: 'assess_evidence',
+						context: {
+							engagement_id: params.e,
+							evidence_item_id: itemId,
+							artifact_ids: r.artifacts.map((a) => a.id).join(',')
+						}
+					});
+					checking = ' AI is checking it; its proposals appear on this row.';
+				} catch (e) {
+					checking = ` AI could not check it (${(e as Error).message}); link it yourself.`;
+				}
+			}
+			const look = r.findings.length
+				? ` Findings that may need another look: ${r.findings
+						.map(
+							(f) =>
+								`${f.refCode ?? f.requirement}${f.status === 'approved' ? ' (approved: reopen it to change it)' : ''}`
+						)
+						.join(', ')}.`
+				: '';
+			return { success: `Added as evidence: ${ids}.${checking}${look}` };
+		} catch (e) {
+			return formFailure(e, { add_evidence: itemId });
 		}
 	},
 	acceptRewrite: async ({ request, locals, params }) => {

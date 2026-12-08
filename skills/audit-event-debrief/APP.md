@@ -65,3 +65,12 @@ From Run, Evidence (#193): the auditor wants to close the planned evidence the a
 2. For each item still planned or promised, close it only when the notes say it will not come: it does not exist, the auditee will not or cannot share it, nobody owns it, or it was refused. Propose status `missing` (shown as Will not be provided) with `propose_evidence_rewrite`, action `status`; the explanation is the reason in one sentence, with the note's time and words. It becomes the reason the item keeps.
 3. Leave items the notes say will come later, and items the notes do not mention: absence of a note is not a refusal.
 4. Summary: how many you proposed per event, and which open items you left because the notes say nothing.
+
+## Check the evidence with AI
+
+From Run, Evidence (#198): the auditor added a note, screenshots or files for one planned evidence item and left the judgement to you. The images were described first.
+
+1. `get_event_status` for the item (its text, requirements, internal requirements and links), `get_requirement` for its requirements, and `get_artifact_text` for each added document.
+2. For each document, propose a link to the item with `link_evidence`: sufficiency by what it actually shows against what the item asks for (supports, partial, contradicts), and the place that shows it as the locator. Propose none for a document that shows nothing the item asks for, and say why.
+3. If the item's status should change with these links (received, partial, or back from will not be provided), propose it with `propose_evidence_rewrite`, action `status`, with the reason.
+4. Read the findings on its requirements (`list_assessment_units`, `get_assessment_unit`) and say in your summary whether this evidence would change each one. Do not change findings.
