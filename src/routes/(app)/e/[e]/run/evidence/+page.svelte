@@ -174,7 +174,8 @@
 				<button
 					class="au-btn au-btn--small au-btn--ghost"
 					type="button"
-					onclick={() => (chosen = openRows.map((r) => r.item.id))}>Select all {openRows.length} listed</button
+					onclick={() => (chosen = openRows.map((r) => r.item.id))}
+					>Select all {openRows.length} listed</button
 				>
 			</span>
 		</form>
