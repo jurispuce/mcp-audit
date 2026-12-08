@@ -312,6 +312,12 @@ test('planned evidence links the internal requirement it tests; its Links tab sh
 
 	// From the internal requirement's end, the planned evidence that tests it; the link can be removed (#187).
 	await sheet.getByRole('tab', { name: /Links/ }).click();
+	// Evidence for it (#191): the planned evidence that tests it, and a document can be linked from here.
+	await expect(sheet.getByTestId('internal-evidence')).toContainText(`Evidence for ${code}`);
+	await expect(sheet.getByTestId('internal-evidence')).toContainText(
+		'Leaver list for 2026 with account disable dates'
+	);
+	await expect(sheet.getByRole('button', { name: 'Link a document' })).toBeVisible();
 	const tests = sheet.getByTestId('links-planned-evidence');
 	await expect(tests).toContainText('Leaver list for 2026 with account disable dates');
 	await tests.getByRole('button', { name: /^Remove the link to .*Leaver list for 2026/ }).click();

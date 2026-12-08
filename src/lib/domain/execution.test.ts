@@ -36,6 +36,7 @@ import { itemLinks, unlinkItem } from './item-links';
 import { addLimitation, listLimitations, rejectLimitation, removeLimitation } from './limitations';
 import { getItemHistory } from './items';
 import { addInternal } from './internal';
+import { addTestingEvidence, internalEvidence, linkDocumentToInternal } from './internal-evidence';
 import { findRequirement, getSourceByCode, resolveRequirementRef } from './library';
 import { importBuiltInSource, importSourceYaml } from './library-import';
 import { engagementOverview } from './overview';
@@ -264,6 +265,53 @@ describe('evidence links (#55)', () => {
 		expect(confirmLink(app, human, e.id, p1.id).status).toBe('confirmed');
 		expect(acceptAllLinks(app, human, e.id)).toBe(1);
 		expect(listLinks(app, e.id).every((l) => l.status === 'confirmed')).toBe(true);
+	});
+});
+
+describe('evidence for an internal requirement (#191)', () => {
+	it('links a document through new or existing planned evidence, with how well it supports it', async () => {
+		const rule = addInternal(app, human, e.id, {
+			title: 'Leavers disabled within a day',
+			implements: [{ requirementId: req('i'), coverage: 'full' }]
+		});
+		const doc = await upload('leavers.txt', 'Leaver list 2026');
+		expect(internalEvidence(app, e.id, rule.id)).toMatchObject({ internal: { id: rule.id }, testing: [] });
+		expect(internalEvidence(app, e.id, req('i'))).toBeNull();
+
+		// No planned evidence tests it yet: a new one on the event, serving what it implements.
+		expect(() =>
+			linkDocumentToInternal(app, human, e.id, rule.id, { artifactId: doc.id, sufficiency: 'partial' })
+		).toThrow(/Choose the event/);
+		const { evidenceItemId } = linkDocumentToInternal(app, human, e.id, rule.id, {
+			artifactId: doc.id,
+			sufficiency: 'partial',
+			locator: 'row 4',
+			eventId: ev.id
+		});
+		const x = listEvidence(app, e.id).find((i) => i.id === evidenceItemId)!;
+		expect(x).toMatchObject({ internalIds: [rule.id], requirementIds: [req('i')], eventId: ev.id });
+		expect(internalEvidence(app, e.id, rule.id)!.testing).toEqual([
+			expect.objectContaining({
+				id: evidenceItemId,
+				documents: [
+					expect.objectContaining({ id: doc.id, sufficiency: 'partial', locator: 'row 4', proposed: false })
+				]
+			})
+		]);
+
+		// Existing planned evidence can test it too.
+		const other = leaverList();
+		addTestingEvidence(app, human, e.id, rule.id, other.id);
+		expect(internalEvidence(app, e.id, rule.id)!.testing.map((t) => t.id)).toEqual(
+			expect.arrayContaining([evidenceItemId, other.id])
+		);
+		expect(() =>
+			linkDocumentToInternal(app, human, e.id, rule.id, {
+				artifactId: doc.id,
+				sufficiency: 'maybe',
+				eventId: ev.id
+			})
+		).toThrow(/how well/);
 	});
 });
 
