@@ -65,6 +65,8 @@
 			limitationIds?: string[];
 			refCode?: string | null;
 			statement?: string | null;
+			/** What AI drafted for an empty statement (#194). */
+			proposedStatement?: string | null;
 			recommendation?: string | null;
 			priority?: string | null;
 			confidence: string | null;
@@ -267,7 +269,36 @@
 	{/if}
 
 	{#if f?.status === 'approved'}
-		{#if f.statement}<p><strong>{f.statement}</strong></p>{/if}
+		{#if f.statement}<p><strong>{f.statement}</strong></p>
+		{:else if f.value?.code && !['c', 'cp', 'cn', 'na'].includes(f.value.code)}
+			<!-- Approved before statements were asked for (#194): added without reopening. -->
+			<form method="POST" action="?/fillGap" class="au-form" use:enhance={keep} data-testid="add-statement">
+				<input type="hidden" name="id" value={f.id} /><input type="hidden" name="gap" value="statement" />
+				<div class="au-field au-wide">
+					<label for="{id}-add-statement">No statement yet</label>
+					{#key f.proposedStatement}<textarea
+							id="{id}-add-statement"
+							name="statement"
+							rows="2"
+							defaultValue={f.proposedStatement ?? ''}
+							aria-describedby="{id}-add-statement-hint"></textarea>{/key}
+					<span class="au-muted" id="{id}-add-statement-hint"
+						>{f.proposedStatement
+							? 'Drafted by AI from the rationale. Edit it if needed, then add it.'
+							: 'The fact found, for the report. The grade and the approval stay as they are.'}</span
+					>
+				</div>
+				<div class="au-row au-wrap au-wide">
+					<button class="au-btn au-btn--small" type="submit">Add statement</button>
+					<AiAction
+						action="complete_findings"
+						label="Draft it with AI"
+						testid="ai-statement"
+						context={{ gap: 'statement', unit_id: card.unitId }}
+					/>
+				</div>
+			</form>
+		{/if}
 		<p>{f.rationale ?? ''}</p>
 		{#if f.recommendation}<p class="au-muted">Recommendation: {f.recommendation}</p>{/if}
 		{#if f.priority}<p class="au-muted">Priority: {f.priority}</p>{/if}

@@ -8,7 +8,7 @@ import { ValidationError } from './errors';
 import { listLimitations } from './limitations';
 import { makeSpreadsheet } from '#lib/reports/xlsx.ts';
 import { listLinks, listNotes } from './execution';
-import { unitCards } from './findings';
+import { gapsOf, unitCards, type FindingGap } from './findings';
 import { evidenceLabel, getEvent, listEvents, listEvidence, testsLine } from './planning';
 import { listSelected } from './selection';
 import { listUsers } from './users';
@@ -219,8 +219,18 @@ export function buildFindingsReport(
 	const grade = (code: string, label: string) =>
 		CONFORM.has(code) ? words.conforms : code === 'na' ? words.notVerified : label;
 	const markOf = (v: { code: string; mark: string | null }) => v.mark ?? v.code.toUpperCase();
-	const limitations = listLimitations(app, engagementId).filter((l) => !l.proposed);
-	const limitById = new Map(limitations.map((l) => [l.id, l]));
+	const accepted = listLimitations(app, engagementId).filter((l) => !l.proposed);
+	// What the auditor excluded from the scope is listed under Exclusions, the rest in part 4 (#194).
+	const limitations = accepted.filter((l) => !l.excluded);
+	const excludedLimitations = accepted.filter((l) => l.excluded);
+	const limitById = new Map(accepted.map((l) => [l.id, l]));
+	/** Not verified, and every limitation it names is excluded from the audit scope (#194). */
+	const isExcluded = (c: (typeof cards)[number]) =>
+		c.finding?.value?.code === 'na' &&
+		c.finding.limitationIds.length > 0 &&
+		c.finding.limitationIds.every((id) => limitById.get(id)?.excluded);
+	const gradeOf = (c: (typeof cards)[number]) =>
+		isExcluded(c) ? words.excluded : grade(c.finding!.value!.code, c.finding!.value!.label);
 
 	// The evidence register (#163): the IDs of what each card's evidence rests on.
 	const events = listEvents(app, engagementId).filter((x) => !x.proposed);
@@ -259,7 +269,7 @@ export function buildFindingsReport(
 	const rowId = new Map(cards.map((c, i) => [c.unitId, `R-${String(i + 1).padStart(2, '0')}`]));
 	const statusOf = (c: (typeof cards)[number]) =>
 		isIncluded(c)
-			? `${markOf(c.finding!.value!)} ${grade(c.finding!.value!.code, c.finding!.value!.label)}${mark(c)}`
+			? `${isExcluded(c) ? '' : `${markOf(c.finding!.value!)} `}${gradeOf(c)}${mark(c)}`
 			: words.notConcluded;
 	const findingRef = (c: (typeof cards)[number]) => {
 		if (!isIncluded(c)) return '';
@@ -281,7 +291,7 @@ export function buildFindingsReport(
 		if (!counts.has(g)) counts.set(g, 0);
 	}
 	for (const c of cards) {
-		const g = isIncluded(c) ? grade(c.finding!.value!.code, c.finding!.value!.label) : words.notConcluded;
+		const g = isIncluded(c) ? gradeOf(c) : words.notConcluded;
 		counts.set(g, (counts.get(g) ?? 0) + 1);
 	}
 	const numbers = words.numbers(
@@ -354,7 +364,22 @@ export function buildFindingsReport(
 	const part2 = [
 		`**${words.objective}:** ${esc(basis.objective || words.notStated)}`,
 		`**${words.scopes}:** ${esc(scopes.map((s) => s.name).join(', '))}`,
-		`**${words.exclusions}:** ${esc(basis.exclusions || words.notStated)}`,
+		`**${words.exclusions}:** ${esc(basis.exclusions || (excludedLimitations.length ? '' : words.notStated))}`.trim(),
+		...(excludedLimitations.length
+			? [
+					esc(words.excludedIntro),
+					excludedLimitations
+						.map((l) => {
+							const reqs = included
+								.filter((c) => c.finding!.limitationIds.includes(l.id))
+								.map((c) => c.refCode);
+							return bullet(
+								`${l.refCode}${reqs.length ? ` ${reqs.join(', ')}` : ''}: ${l.text}${l.reason ? ` (${l.reason})` : ''}`
+							);
+						})
+						.join('\n')
+				]
+			: []),
 		`**${words.criteria}:**`,
 		[...bySource].map(([t, refs]) => bullet(`${t}: ${refs.join(', ')}`)).join('\n'),
 		`**${words.internalDocuments}:**`,
@@ -406,7 +431,7 @@ export function buildFindingsReport(
 	const areas = new Map<string, Map<string, number>>();
 	for (const c of cards) {
 		const a = areas.get(areaOf(c)) ?? new Map<string, number>();
-		const g = isIncluded(c) ? grade(c.finding!.value!.code, c.finding!.value!.label) : words.notConcluded;
+		const g = isIncluded(c) ? gradeOf(c) : words.notConcluded;
 		a.set(g, (a.get(g) ?? 0) + 1);
 		areas.set(areaOf(c), a);
 	}
@@ -733,6 +758,15 @@ export interface ReportCheck {
 	problems: string[];
 	/** Where to fix it, relative to /e/:e. */
 	fix: string;
+	/** The problems that are a gap in one finding, fixed right in the check (#194); each is also in problems. */
+	gaps: {
+		findingId: string;
+		name: string;
+		gap: FindingGap;
+		text: string;
+		proposedStatement: string | null;
+		proposedLimitationIds: string[];
+	}[];
 }
 
 const ADVICE = /\b(should|recommend|we suggest|ieteicams|vajadzētu|jā(?:ievieš|nodrošin))/i;
@@ -774,12 +808,36 @@ export function reportChecks(
 	const conforms = included.filter((c) => ['c', 'cp', 'cn'].includes(c.finding!.value!.code));
 	const notVerified = included.filter((c) => c.finding!.value!.code === 'na');
 	const members = listMembers(app, engagementId);
-	const check = (key: ReportCheck['key'], label: string, problems: string[], fix: string): ReportCheck => ({
+	const gap = (c: (typeof cards)[number], g: FindingGap, text: string) => ({
+		findingId: c.finding!.id,
+		name: name(c),
+		gap: g,
+		text,
+		proposedStatement: c.finding!.proposedStatement,
+		proposedLimitationIds: c.finding!.proposedLimitationIds
+	});
+	const statementGaps = included
+		.filter((c) => gapsOf(c.finding!).includes('statement'))
+		.map((c) => gap(c, 'statement', `${name(c)} has no statement.`));
+	const limitationGaps = notVerified
+		.filter((c) => gapsOf(c.finding!).includes('limitations'))
+		.map((c) => gap(c, 'limitations', `${name(c)} is Not verified without a limitation.`));
+	const excludedNamed = listLimitations(app, engagementId).some(
+		(l) => l.excluded && !l.proposed && notVerified.some((c) => c.finding!.limitationIds.includes(l.id))
+	);
+	const check = (
+		key: ReportCheck['key'],
+		label: string,
+		problems: string[],
+		fix: string,
+		gaps: ReportCheck['gaps'] = []
+	): ReportCheck => ({
 		key,
 		label,
-		ok: problems.length === 0,
-		problems,
-		fix
+		ok: problems.length + gaps.length === 0,
+		problems: [...gaps.map((g) => g.text), ...problems],
+		fix,
+		gaps
 	});
 	return [
 		check(
@@ -796,11 +854,9 @@ export function reportChecks(
 		check(
 			'findings',
 			'Every finding has a requirement, evidence IDs, a statement and a grade.',
-			graded.flatMap((c) => [
-				...(!c.finding!.statement ? [`${name(c)} has no statement.`] : []),
-				...(!confirmedEvidence(c) ? [`${name(c)} cites no confirmed evidence.`] : [])
-			]),
-			'/findings/matrix'
+			graded.filter((c) => !confirmedEvidence(c)).map((c) => `${name(c)} cites no confirmed evidence.`),
+			'/findings/matrix',
+			statementGaps
 		),
 		check(
 			'conformities',
@@ -815,12 +871,13 @@ export function reportChecks(
 			'Scope, exclusions and limitations are written down.',
 			[
 				...(!b.objective ? ['The objective is not written.'] : []),
-				...(!b.exclusions ? ['The exclusions are not written (say “None” if nothing was left out).'] : []),
-				...notVerified
-					.filter((c) => !c.finding!.limitationIds.length)
-					.map((c) => `${name(c)} is Not verified without a limitation (approving it makes one).`)
+				// Limitations the auditor excluded from the scope state exclusions of their own (#194).
+				...(!b.exclusions && !excludedNamed
+					? ['The exclusions are not written (say “None” if nothing was left out).']
+					: [])
 			],
-			''
+			'',
+			limitationGaps
 		),
 		check(
 			'advice',

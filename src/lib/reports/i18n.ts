@@ -203,6 +203,9 @@ export interface FindingsWords {
 	conforms: string;
 	notConcluded: string;
 	notVerified: string;
+	/** A Not verified requirement the auditor excluded from the audit scope (#194). */
+	excluded: string;
+	excludedIntro: string;
 	firstVersion: string;
 	verdictMissing: string;
 	conclusionMissing: string;
@@ -246,6 +249,9 @@ const FINDINGS_EN: FindingsWords = {
 	conforms: 'Conforms',
 	notConcluded: 'Not concluded',
 	notVerified: 'Not verified',
+	excluded: 'Excluded',
+	excludedIntro:
+		'Excluded from this audit because they could not be verified, so outside the conformity opinion:',
 	firstVersion: 'Draft for the auditee’s response',
 	verdictMissing: 'The lead auditor has not written the verdict yet.',
 	conclusionMissing: 'The lead auditor has not written the conclusion yet.',
@@ -306,6 +312,8 @@ const FINDINGS_LV: FindingsWords = {
 	conforms: 'Atbilst',
 	notConcluded: 'Nav izvērtēts',
 	notVerified: 'Nav pārbaudīts',
+	excluded: 'Izslēgts',
+	excludedIntro: 'Izslēgts no šī audita, jo to nevarēja pārbaudīt, tāpēc neietilpst atbilstības atzinumā:',
 	firstVersion: 'Melnraksts auditējamās organizācijas atbildei',
 	verdictMissing: 'Vadošais auditors vēl nav uzrakstījis vērtējumu.',
 	conclusionMissing: 'Vadošais auditors vēl nav uzrakstījis secinājumu.',

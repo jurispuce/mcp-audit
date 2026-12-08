@@ -15,7 +15,7 @@ import {
 	SUFFICIENCY,
 	type Mention
 } from '#lib/domain/execution.ts';
-import { proposeFinding, unitCard, unitCards } from '#lib/domain/findings.ts';
+import { proposeFinding, proposeFindingGap, unitCard, unitCards } from '#lib/domain/findings.ts';
 import { assertAiAllowed } from '#lib/domain/guards.ts';
 import { getEngagementArtifact } from '#lib/domain/artifacts.ts';
 import {
@@ -431,6 +431,10 @@ export function registerRunTools(
 						status: c.finding.status,
 						evidence_item_ids: c.finding.evidenceItemIds,
 						limitation_ids: c.finding.limitationIds,
+						...(c.finding.proposedStatement ? { proposed_statement: c.finding.proposedStatement } : {}),
+						...(c.finding.proposedLimitationIds.length
+							? { proposed_limitation_ids: c.finding.proposedLimitationIds }
+							: {}),
 						version: c.finding.version
 					},
 					finding_scale: findingScaleOf(app, e.id).map((v) => ({
@@ -519,6 +523,37 @@ export function registerRunTools(
 					confidence: confidence ?? null
 				});
 				return { id: f.id, ref: f.refCode, unit_id, value: v.code, priority: f.priority, status: f.status };
+			})
+	);
+
+	server.registerTool(
+		'propose_finding_completion',
+		{
+			title: 'Propose what a finding lacks',
+			description:
+				"Complete a finding that lacks something for the report (#194), without changing its grade, rationale or approval: the statement of a finding that has none, or the limitations of a Not verified (na) finding that names none. It works on approved findings too. The proposal waits on the finding until the auditor accepts it. Write the statement from the finding's own rationale and evidence: the fact found, in one or two sentences a reader can verify, citing evidence IDs. For limitations, name existing ones by L code where they fit (get_engagement_overview lists them); propose a new one with upsert_limitations first only if none fits.",
+			inputSchema: {
+				engagement_id: engagementId,
+				finding: z.string().min(1).describe('The finding, by F code (F-07) or id.'),
+				statement: z.string().min(1).max(5000).optional(),
+				limitations: z.array(z.string()).min(1).optional().describe('Limitations by L code or id.')
+			}
+		},
+		({ engagement_id, finding, statement, limitations }) =>
+			run(() => {
+				const e = engagement(engagement_id);
+				const f = proposeFindingGap(app, actor, e.id, finding, {
+					...(statement !== undefined ? { statement } : {}),
+					...(limitations
+						? { limitationIds: limitations.map((ref) => resolveLimitation(app, e.id, ref).id) }
+						: {})
+				});
+				return {
+					id: f.id,
+					ref: f.refCode,
+					proposed_statement: f.proposedStatement,
+					proposed_limitation_ids: f.proposedLimitationIds
+				};
 			})
 	);
 

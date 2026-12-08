@@ -50,7 +50,7 @@ The six checks, as `render_findings_report` returns them:
 5. Recommendations sit apart from findings; owner and date are left for the auditee.
 6. Version, date, authors, distribution and sign-off are on the document.
 
-For each one that fails, say what fails and where to fix it. A Not verified result without a limitation needs one: propose it with `upsert_limitations`. The report is issued in the app, on Findings, Conclusions, as version 1.0 with the corrective action plan for the auditee to fill in; after their answers (`list_cap_responses`), as 1.1.
+For each one that fails, say what fails and where to fix it. A finding without a statement, or a Not verified result without a limitation, is completed without reopening it: propose the statement or the limitations with `propose_finding_completion` (an existing limitation where one fits, else a new one with `upsert_limitations` first). The auditor accepts them on Findings, Conclusions, and decides there which limitations are excluded from the audit scope (listed under Exclusions) and which stay not verifiable (part 4). The report is issued in the app, on Findings, Conclusions, as version 1.0 with the corrective action plan for the auditee to fill in; after their answers (`list_cap_responses`), as 1.1.
 
 ## Judgement notes
 

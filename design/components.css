@@ -644,6 +644,12 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 .au-checks > li > span:first-child { flex: 0 0 1.25em; font-weight: 600; color: var(--ok, var(--accent)); }
 .au-checks__fail > span:first-child { color: var(--warn); }
 .au-checks ul { margin: var(--space-1) 0; padding-left: var(--space-4); color: var(--ink-muted); font-size: 14px; }
+/* What a check lists that can be fixed right there (#194): one finding per row, its form folded. */
+.au-checks > li > span:last-child { flex: 1; min-width: 0; }
+.au-checks ul.au-gaps { list-style: none; padding-left: 0; color: var(--ink); display: flex; flex-direction: column; gap: var(--space-1); }
+.au-gaps > li { border-bottom: 1px solid var(--border); padding: var(--space-1) 0; }
+.au-gaps summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.au-gaps form { margin-top: var(--space-2); }
 
 /* Adding evidence while deciding a finding (#179). */
 .au-finding__add > summary { cursor: pointer; min-height: var(--touch-target); display: inline-flex; align-items: center; color: var(--accent); font-weight: 600; }

@@ -7,7 +7,7 @@ import { requireHuman } from './guards';
 import { listInternal } from './internal';
 import { listEvidence, type EvidenceItem } from './planning';
 import { registerEntity } from './registry';
-import { addLimitation, listLimitations } from './limitations';
+import { acceptLimitation, addLimitation, listLimitations } from './limitations';
 import { criticalityOf, idList } from './risks';
 import { listAssessmentUnits, listSelected, type AssessmentUnit, type Criticality } from './selection';
 import {
@@ -28,6 +28,26 @@ import {
 export const CONFIDENCE = ['high', 'medium', 'low'] as const;
 const str = (v: unknown) => (v == null ? '' : String(v)).trim();
 
+/** Where AI's proposals for a gap in a finding wait for a person (#194). */
+const GAP_PROPOSALS = ['proposed_statement', 'proposed_limitation_ids'] as const;
+
+/**
+ * A gap an approved finding may have filled without reopening it (#194): an empty statement, or the
+ * limitations of a Not verified finding that names none, and the proposals for them. The grade, the
+ * rationale and the approval stay as they are.
+ */
+function fillsGap(existing: Row, input: Record<string, unknown>): boolean {
+	const keys = Object.keys(input);
+	if (!keys.length) return false;
+	return keys.every((k) => {
+		if (k === 'proposed_statement') return true;
+		if (k === 'proposed_limitation_ids') return true;
+		if (k === 'statement') return !str(existing.statement);
+		if (k === 'limitation_ids') return idList(existing.limitation_ids).length === 0;
+		return false;
+	});
+}
+
 export const findingDefinition: EntityDefinition = registerEntity({
 	type: 'finding',
 	table: 'finding',
@@ -46,7 +66,9 @@ export const findingDefinition: EntityDefinition = registerEntity({
 		'status',
 		'approved_by',
 		'approved_at',
-		'approved_version'
+		'approved_version',
+		'proposed_statement',
+		'proposed_limitation_ids'
 	],
 	detailColumns: [
 		'ref_code',
@@ -72,14 +94,17 @@ export const findingDefinition: EntityDefinition = registerEntity({
 		status: 'Status',
 		approved_by: 'Approved by',
 		approved_at: 'Approved at',
-		approved_version: 'Approved version'
+		approved_version: 'Approved version',
+		proposed_statement: 'Statement proposed by AI',
+		proposed_limitation_ids: 'Limitations proposed by AI'
 	},
 	formatValue(column, value) {
 		if (column === 'status')
 			return value === 'approved' ? 'Approved (conclusion)' : value === 'draft' ? 'Draft' : 'Proposed';
 		if (column === 'approved_at')
 			return value ? new Date(Number(value)).toISOString().slice(0, 16).replace('T', ' ') : '';
-		if (column === 'evidence_item_ids' || column === 'limitation_ids') return `${idList(value).length}`;
+		if (column === 'evidence_item_ids' || column === 'limitation_ids' || column === 'proposed_limitation_ids')
+			return value == null ? '' : `${idList(value).length}`;
 		if (column === 'priority') return value ? String(value).replace(/^./, (c) => c.toUpperCase()) : '';
 		if (column === 'deleted') return Number(value) === 1 ? 'Yes' : 'No';
 		return value == null ? '' : String(value);
@@ -90,8 +115,14 @@ export const findingDefinition: EntityDefinition = registerEntity({
 		row.ref_code ? {} : { ref_code: nextFindingCode(app, String(row.engagement_id)) },
 	/** Approval fields are set by a person in the app only (CLAUDE.md rule 3). */
 	humanOnly: ['approved_by', 'approved_at', 'approved_version'],
-	/** A finding is a judgement: AI writes leave it proposed. */
-	judgement: () => ({ column: 'status', proposed: 'proposed' }),
+	/**
+	 * A finding is a judgement: AI writes leave it proposed. A proposal for a gap in a finding (#194) waits
+	 * in its own columns instead, so the finding keeps its status.
+	 */
+	judgement: (_row, _op, changes) =>
+		Object.keys(changes).every((k) => (GAP_PROPOSALS as readonly string[]).includes(k))
+			? null
+			: { column: 'status', proposed: 'proposed' },
 	parse(input, existing) {
 		const out: Row = {};
 		if (
@@ -101,7 +132,8 @@ export const findingDefinition: EntityDefinition = registerEntity({
 				Object.keys(input).every((k) =>
 					['status', 'approved_by', 'approved_at', 'approved_version'].includes(k)
 				)
-			)
+			) &&
+			!fillsGap(existing, input)
 		)
 			throw new ValidationError('This finding is approved and locked. Reopen it to change it.');
 		if (!existing) {
@@ -141,6 +173,17 @@ export const findingDefinition: EntityDefinition = registerEntity({
 		}
 		for (const col of ['approved_by', 'approved_at', 'approved_version'] as const)
 			if (col in input) out[col] = input[col] == null ? null : (input[col] as string | number);
+		if ('proposed_statement' in input) {
+			const t = str(input.proposed_statement);
+			if (t.length > 5000)
+				throw new ValidationError('Keep it under 5,000 characters.', { statement: 'Too long' });
+			out.proposed_statement = t || null;
+		}
+		if ('proposed_limitation_ids' in input)
+			out.proposed_limitation_ids =
+				input.proposed_limitation_ids == null || !idList(input.proposed_limitation_ids).length
+					? null
+					: JSON.stringify(idList(input.proposed_limitation_ids));
 		return out;
 	},
 	afterWrite(app, _actor, row) {
@@ -159,7 +202,7 @@ export const findingDefinition: EntityDefinition = registerEntity({
 		if (row.status === 'approved' && !value)
 			throw new ValidationError('Choose a finding value before approving.');
 		const limits = new Set(listLimitations(app, engagementId).map((l) => l.id));
-		if (idList(row.limitation_ids).some((id) => !limits.has(id)))
+		if ([...idList(row.limitation_ids), ...idList(row.proposed_limitation_ids)].some((id) => !limits.has(id)))
 			throw new ValidationError('Name limitations of this engagement.', { limitation_ids: 'Unknown' });
 		const evidence = listEvidence(app, engagementId);
 		const cited = idList(row.evidence_item_ids);
@@ -265,6 +308,10 @@ export interface Finding {
 	approvedByName: string | null;
 	approvedAt: Date | null;
 	approvedVersion: number | null;
+	/** What AI drafted for an empty statement (#194), for a person to accept. */
+	proposedStatement: string | null;
+	/** The limitations AI proposed for a Not verified finding that names none (#194). */
+	proposedLimitationIds: string[];
 	version: number;
 }
 
@@ -293,6 +340,8 @@ function toFinding(app: AppDatabase, r: Row, scale: FindingValue[]): Finding {
 		approvedByName: name ?? null,
 		approvedAt: r.approved_at ? new Date(Number(r.approved_at)) : null,
 		approvedVersion: r.approved_version == null ? null : Number(r.approved_version),
+		proposedStatement: (r.proposed_statement as string | null) ?? null,
+		proposedLimitationIds: idList(r.proposed_limitation_ids),
 		version: Number(r.current_version)
 	};
 }
@@ -734,5 +783,166 @@ export function approveAllDrafts(app: AppDatabase, actor: Actor, engagementId: s
 		const drafts = listFindings(app, engagementId).filter((f) => f.status === 'draft' && f.value);
 		for (const f of drafts) approveFinding(app, actor, engagementId, f.id);
 		return drafts.length;
+	})();
+}
+
+// ---- Gaps in findings, filled from the checks before sending the report (#194)
+
+export type FindingGap = 'statement' | 'limitations';
+
+/** Values that need no statement in the report: conformities and Not verified. */
+const NO_STATEMENT = new Set(['c', 'cp', 'cn', 'na']);
+
+/** What a finding with a value still lacks for the report: a statement, or a Not verified one's limitation. */
+export function gapsOf(f: Finding): FindingGap[] {
+	if (!f.value || f.status === 'proposed') return [];
+	const out: FindingGap[] = [];
+	if (!NO_STATEMENT.has(f.value.code) && !f.statement) out.push('statement');
+	if (f.value.code === 'na' && !f.limitationIds.length) out.push('limitations');
+	return out;
+}
+
+/** A finding named by its id or its F code, within the engagement. */
+export function resolveFinding(app: AppDatabase, engagementId: string, ref: string): Finding {
+	const v = str(ref);
+	const f = listFindings(app, engagementId).find((x) => x.id === v || x.refCode === v.toUpperCase());
+	if (!f) throw new NotFoundError(`No finding ${v} in this engagement.`);
+	return f;
+}
+
+/**
+ * A person fills a gap: the statement of a finding that has none, or the limitations of a Not verified
+ * one that names none. An approved finding stays approved; the history says it was added after approval.
+ */
+export function fillFindingGap(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	id: string,
+	input: { statement?: string | null; limitationIds?: string[] }
+): Finding {
+	requireHuman(actor, 'Completing a finding');
+	const f = findingById(app, engagementId, id);
+	if (f.status === 'proposed')
+		throw new ValidationError('Accept the proposed finding as a draft first, then complete it.');
+	const data: Record<string, unknown> = {};
+	if (input.statement !== undefined) {
+		const t = str(input.statement);
+		if (!t) throw new ValidationError('Write the statement.', { statement: 'Required' });
+		if (f.status === 'approved' && f.statement)
+			throw new ValidationError(`${f.refCode} has a statement already. Reopen it to change it.`);
+		data.statement = t;
+		if (f.proposedStatement) data.proposed_statement = null;
+	}
+	if (input.limitationIds !== undefined) {
+		const ids = [...new Set(input.limitationIds.filter(Boolean))];
+		if (!ids.length) throw new ValidationError('Choose a limitation.', { limitation_ids: 'Required' });
+		if (f.value?.code !== 'na')
+			throw new ValidationError(`${f.refCode} is not Not verified, so it names no limitation.`);
+		if (f.status === 'approved' && f.limitationIds.length)
+			throw new ValidationError(`${f.refCode} names a limitation already. Reopen it to change it.`);
+		data.limitation_ids = ids;
+		if (f.proposedLimitationIds.length) data.proposed_limitation_ids = null;
+	}
+	if (!Object.keys(data).length) return f;
+	const after = f.status === 'approved' ? ' after approval' : '';
+	updateEntity(
+		app,
+		actor,
+		findingDefinition,
+		f.id,
+		f.version,
+		data,
+		input.statement !== undefined ? `Statement added${after}` : `Limitation named${after}`
+	);
+	return findingById(app, engagementId, f.id);
+}
+
+/**
+ * Propose what fills a gap (#194): AI drafts the statement, or names the limitations, of a finding that
+ * lacks them. It waits on the finding for a person; the finding itself does not change.
+ */
+export function proposeFindingGap(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	ref: string,
+	input: { statement?: string | null; limitationIds?: string[] }
+): Finding {
+	const f = resolveFinding(app, engagementId, ref);
+	const gaps = gapsOf(f);
+	const data: Record<string, unknown> = {};
+	if (input.statement !== undefined) {
+		if (!gaps.includes('statement'))
+			throw new ValidationError(`${f.refCode} needs no statement: it has one, or its grade needs none.`);
+		const t = str(input.statement);
+		if (!t) throw new ValidationError('Write the statement.');
+		data.proposed_statement = t;
+	}
+	if (input.limitationIds !== undefined) {
+		if (!gaps.includes('limitations'))
+			throw new ValidationError(`${f.refCode} needs no limitation: it names one, or it is not Not verified.`);
+		if (!input.limitationIds.length) throw new ValidationError('Name at least one limitation.');
+		data.proposed_limitation_ids = input.limitationIds;
+	}
+	if (!Object.keys(data).length) throw new ValidationError('Propose a statement or limitations.');
+	updateEntity(app, actor, findingDefinition, f.id, f.version, data, 'Proposed to complete it');
+	return findingById(app, engagementId, f.id);
+}
+
+/** Accept or reject what was proposed for a gap. People only. */
+export function reviewFindingGap(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	id: string,
+	gap: FindingGap,
+	verdict: 'accept' | 'reject'
+): Finding {
+	requireHuman(actor, 'Reviewing a proposal');
+	const f = findingById(app, engagementId, id);
+	const proposed = gap === 'statement' ? f.proposedStatement : f.proposedLimitationIds;
+	if (!proposed || (Array.isArray(proposed) && !proposed.length))
+		throw new ValidationError('Nothing proposed to review.');
+	if (verdict === 'accept') {
+		// Accepting names the limitations, so AI's new ones are accepted with it.
+		if (gap === 'limitations')
+			for (const l of listLimitations(app, engagementId))
+				if (l.proposed && f.proposedLimitationIds.includes(l.id))
+					acceptLimitation(app, actor, engagementId, l.id);
+		return fillFindingGap(
+			app,
+			actor,
+			engagementId,
+			id,
+			gap === 'statement' ? { statement: f.proposedStatement } : { limitationIds: f.proposedLimitationIds }
+		);
+	}
+	updateEntity(
+		app,
+		actor,
+		findingDefinition,
+		f.id,
+		f.version,
+		gap === 'statement' ? { proposed_statement: null } : { proposed_limitation_ids: null },
+		'Proposal rejected'
+	);
+	return findingById(app, engagementId, f.id);
+}
+
+/** Accept every proposal for one kind of gap at once. People only. */
+export function acceptAllFindingGaps(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	gap: FindingGap
+): number {
+	requireHuman(actor, 'Accepting proposals');
+	return app.sqlite.transaction(() => {
+		const open = listFindings(app, engagementId).filter((f) =>
+			gap === 'statement' ? !!f.proposedStatement : f.proposedLimitationIds.length > 0
+		);
+		for (const f of open) reviewFindingGap(app, actor, engagementId, f.id, gap, 'accept');
+		return open.length;
 	})();
 }

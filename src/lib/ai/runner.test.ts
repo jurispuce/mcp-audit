@@ -8,7 +8,8 @@ import { assignModels, checkModel, saveGateway } from '#lib/domain/ai-settings.t
 import type { Engagement } from '#lib/domain/engagements.ts';
 import { findingScaleOf, updateEngagement, getEngagement } from '#lib/domain/engagements.ts';
 import { listLinks } from '#lib/domain/execution.ts';
-import { listFindings, saveDraft, unitCard, unitCards } from '#lib/domain/findings.ts';
+import { approveFinding, listFindings, saveDraft, unitCard, unitCards } from '#lib/domain/findings.ts';
+import { addLimitation } from '#lib/domain/limitations.ts';
 import { artifactExtra, getArtifact, getArtifactText, uploadArtifacts } from '#lib/domain/artifacts.ts';
 import { describeImage } from '#lib/domain/image-descriptions.ts';
 import { getItemHistory } from '#lib/domain/items.ts';
@@ -630,6 +631,56 @@ describe('Propose findings on a long engagement (#168)', () => {
 		expect(again.summary).toMatch(/^Findings proposed for 1 of the 7 units that had none/);
 		expect(listFindings(app, e.id)).toHaveLength(2);
 		expect(new Set(listFindings(app, e.id).map((f) => f.unitId)).size).toBe(2);
+	});
+});
+
+describe('Complete findings (#194)', () => {
+	it('proposes the missing statements and limitations of approved findings, without changing them', async () => {
+		const value = (code: string) => findingScaleOf(app, e.id).find((v) => v.code === code)!.id;
+		const [a, b, c] = unitCards(app, e.id).map((x) => x.unitId) as [string, string, string];
+		const obs = approveFinding(
+			app,
+			human,
+			e.id,
+			saveDraft(app, human, e.id, a, { findingValueId: value('obs'), rationale: 'Outdated.' }).id
+		);
+		approveFinding(
+			app,
+			human,
+			e.id,
+			saveDraft(app, human, e.id, b, {
+				findingValueId: value('obs'),
+				rationale: 'Late.',
+				statement: 'Has one.'
+			}).id
+		);
+		const na = approveFinding(
+			app,
+			human,
+			e.id,
+			saveDraft(app, human, e.id, c, { findingValueId: value('na'), rationale: 'Not received.' }).id
+		);
+		app.sqlite.prepare("UPDATE finding SET limitation_ids = '[]' WHERE id = ?").run(na.id);
+		addLimitation(app, human, e.id, { text: 'Records not handed over' });
+
+		const job = { action: 'complete_findings' as const, context: { engagement_id: e.id, gap: 'statement' } };
+		expect(findingBatchesFor(app, job)).toEqual([[a]]);
+		await expect(run('complete_findings', { gap: 'other' })).rejects.toThrow(/statements or the limitations/);
+		const r = await run('complete_findings', { gap: 'statement' });
+		expect(r.status).toBe('succeeded');
+		expect(r.summary).toMatch(/^Proposed for 1 of the 1 findings without a statement\./);
+		const after = listFindings(app, e.id).find((f) => f.id === obs.id)!;
+		expect(after).toMatchObject({ status: 'approved', statement: null });
+		expect(after.proposedStatement).toMatch(/the fact found \(DOC-01\)/);
+		expect(getItemHistory(app, 'finding', obs.id)[0]).toMatchObject({
+			authorAgent: 'fake-tools',
+			channel: 'ai'
+		});
+		// Proposed already: a run again has nothing left to do.
+		expect(findingBatchesFor(app, job)).toEqual([]);
+
+		await run('complete_findings', { gap: 'limitations' });
+		expect(listFindings(app, e.id).find((f) => f.id === na.id)!.proposedLimitationIds).toHaveLength(1);
 	});
 });
 

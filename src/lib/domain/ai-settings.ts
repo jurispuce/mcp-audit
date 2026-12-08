@@ -93,6 +93,12 @@ export const AI_ACTIONS = {
 		skill: 'audit-report-writer',
 		scope: 'engagement'
 	},
+	// What a finding lacks for the report (#194): a statement, or a Not verified one's limitation.
+	complete_findings: {
+		label: 'Complete findings with AI',
+		skill: 'audit-report-writer',
+		scope: 'engagement'
+	},
 	library_roles: {
 		label: 'Find whom a library document applies to',
 		skill: 'audit-library-curator',
