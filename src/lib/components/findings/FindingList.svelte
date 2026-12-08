@@ -10,7 +10,8 @@
 		label,
 		selectForm,
 		selected = $bindable([]),
-		limitations = []
+		limitations = [],
+		mentions = []
 	}: {
 		cards: Parameters<typeof FindingCard>[1]['card'][];
 		scale: Parameters<typeof FindingCard>[1]['scale'];
@@ -21,6 +22,7 @@
 		selectForm?: string;
 		selected?: string[];
 		limitations?: { id: string; refCode: string; text: string }[];
+		mentions?: Parameters<typeof FindingCard>[1]['mentions'];
 	} = $props();
 </script>
 
@@ -35,6 +37,7 @@
 				{selectForm}
 				bind:selected
 				{limitations}
+				{mentions}
 			/>
 		</li>
 	{/each}

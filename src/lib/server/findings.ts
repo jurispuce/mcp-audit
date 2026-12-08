@@ -15,7 +15,7 @@ import {
 import { bulkMessage, reviewProposalItems } from '#lib/domain/proposals.ts';
 import { listLimitations } from '#lib/domain/limitations.ts';
 import { addFindingEvidence } from '#lib/domain/finding-evidence.ts';
-import type { Sufficiency } from '#lib/domain/execution.ts';
+import { mentionOptions, type Sufficiency } from '#lib/domain/execution.ts';
 import { loadConfig } from './config';
 import { appDatabase } from './db';
 import { formFailure, uiActor } from './http';
@@ -31,6 +31,8 @@ export function findingsData(engagementId: string) {
 	return {
 		cards,
 		scale: findingScaleOf(app, engagementId),
+		// What the note of Add evidence can reference (#181), as in event notes.
+		mentions: mentionOptions(app, engagementId),
 		// For a Not verified finding to name (#162).
 		limitations: listLimitations(app, engagementId).map((l) => ({
 			id: l.id,
@@ -125,6 +127,16 @@ export const findingActions = {
 					.filter((f): f is File => f instanceof File && f.size > 0)
 					.map(async (f) => ({ name: f.name, type: f.type, bytes: new Uint8Array(await f.arrayBuffer()) }))
 			);
+			// References in the note (#181): planned evidence supports, documents are linked too.
+			let mentions: { type?: string; id?: string }[] = [];
+			try {
+				const parsed = JSON.parse(String(data.get('mentions') ?? '[]'));
+				if (Array.isArray(parsed)) mentions = parsed;
+			} catch {
+				mentions = [];
+			}
+			const mentioned = (type: string) =>
+				mentions.filter((m) => m.type === type && m.id).map((m) => String(m.id));
 			const r = await addFindingEvidence(
 				appDatabase(),
 				uiActor(locals),
@@ -132,16 +144,31 @@ export const findingActions = {
 				String(params.e),
 				String(data.get('unit')),
 				{
-					note: String(data.get('note') ?? ''),
+					note: String(data.get('text') ?? ''),
 					files,
 					itemIds: data.getAll('item').map(String),
+					mentionedItemIds: mentioned('evidence_item'),
+					documentIds: mentioned('artifact'),
+					mentions: mentions.filter((m) => m.type && m.id) as { type: string; id: string; label: string }[],
+					// A meeting outside the plan (#182).
+					meeting:
+						data.get('meeting') === 'on'
+							? {
+									title: String(data.get('meeting_title') ?? ''),
+									date: String(data.get('meeting_date') ?? ''),
+									format: String(data.get('meeting_format') ?? 'interview'),
+									participants: String(data.get('meeting_participants') ?? '') || null
+								}
+							: null,
 					newItem: String(data.get('new_item') ?? ''),
 					sufficiency: (['supports', 'partial', 'contradicts'].includes(String(data.get('sufficiency')))
 						? String(data.get('sufficiency'))
 						: 'supports') as Sufficiency
 				}
 			);
-			const ids = r.artifacts.map((a) => a.registerCode ?? a.displayName).join(', ');
+			const ids = [r.meeting?.registerCode, ...r.artifacts.map((a) => a.registerCode ?? a.displayName)]
+				.filter(Boolean)
+				.join(', ');
 			return { success: `Added as evidence: ${ids}.` };
 		} catch (e) {
 			return formFailure(e);

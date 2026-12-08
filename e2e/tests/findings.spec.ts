@@ -114,7 +114,7 @@ test('while deciding a finding, the auditor adds a note and a screenshot as evid
 		mimeType: 'image/png',
 		buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 8, 9])
 	});
-	await add.getByRole('checkbox').first().check();
+	await add.getByRole('group', { name: 'It supports' }).getByRole('checkbox').first().check();
 	await add.getByLabel('How well').selectOption('contradicts');
 	await add.getByRole('button', { name: 'Add as evidence' }).click();
 	await expect(add.getByRole('status')).toContainText(/Added as evidence: SYS-\d\d, SYS-\d\d\./);

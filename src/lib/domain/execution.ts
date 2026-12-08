@@ -343,7 +343,12 @@ export interface MentionOption extends Mention {
 }
 
 /** Everything "@" can mention on an event screen: requirements, internal requirements, documents, roles and this event's planned evidence. */
-export function mentionOptions(app: AppDatabase, engagementId: string, eventId: string): MentionOption[] {
+/** What a note can mention: of one event's planned evidence, or of all of it when no event is given (#181). */
+export function mentionOptions(
+	app: AppDatabase,
+	engagementId: string,
+	eventId?: string | null
+): MentionOption[] {
 	const e = getEngagement(app, engagementId);
 	return [
 		...listSelected(app, e.id).map((s) => ({
@@ -367,7 +372,7 @@ export function mentionOptions(app: AppDatabase, engagementId: string, eventId: 
 			.filter((p) => p.status === 'confirmed')
 			.map((p) => ({ type: 'person' as const, id: p.id, label: p.role, hint: p.name ?? 'Role' })),
 		// Planned evidence by its EV code (#122), with its text as the hint.
-		...listEvidence(app, e.id, { eventId }).map((x) => ({
+		...listEvidence(app, e.id, eventId ? { eventId } : {}).map((x) => ({
 			type: 'evidence_item' as const,
 			id: x.id,
 			label: x.refCode || x.text,

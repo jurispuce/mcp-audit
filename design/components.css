@@ -647,3 +647,6 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 
 /* Adding evidence while deciding a finding (#179). */
 .au-finding__add > summary { cursor: pointer; min-height: var(--touch-target); display: inline-flex; align-items: center; color: var(--accent); font-weight: 600; }
+
+/* The evidence behind a finding (#182): each item, event and document is a link a finger can tap. */
+.au-evidence-list a { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--touch-target); }

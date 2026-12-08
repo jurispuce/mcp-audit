@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { formatWhen } from '#lib/format.ts';
 	import AiAction from '../ai/AiAction.svelte';
+	import { page } from '$app/state';
 	import FindingEvidenceForm from './FindingEvidenceForm.svelte';
 
 	/**
@@ -24,11 +25,16 @@
 		criticality: string;
 		evidence: {
 			id: string;
+			refCode?: string;
+			eventId?: string;
+			eventTitle?: string | null;
+			eventCode?: string | null;
 			text: string;
 			status: string;
 			links: {
 				sufficiency: string;
 				status: string;
+				artifactId?: string;
 				artifactTitle: string;
 				artifactCode?: string | null;
 				locator: string | null;
@@ -79,6 +85,13 @@
 		selected?: string[];
 		/** The engagement's limitations, for a Not verified finding to name (#162). */
 		limitations?: { id: string; refCode: string; text: string }[];
+		/** What a note added as evidence can reference (#181). */
+		mentions?: {
+			type: 'requirement' | 'internal_requirement' | 'artifact' | 'person' | 'evidence_item';
+			id: string;
+			label: string;
+			hint: string;
+		}[];
 	}
 	let {
 		card,
@@ -87,7 +100,8 @@
 		error = null,
 		selectForm,
 		selected = $bindable([]),
-		limitations = []
+		limitations = [],
+		mentions = []
 	}: Props = $props();
 	const f = $derived(card.finding);
 	const TONE: Record<string, string> = {
@@ -129,6 +143,7 @@
 		async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) =>
 			update({ reset: false });
 	const id = $derived(`u-${card.unitId.slice(0, 8)}`);
+	const engagementId = $derived((page.params as { e?: string }).e ?? null);
 	// The priority to propose (#163): from the finding and the requirement's criticality; none for a
 	// conformity or Not verified.
 	const suggested = $derived.by(() => {
@@ -190,16 +205,31 @@
 		</span>
 	</div>
 
-	<details>
+	<!-- The evidence behind this finding (#182): each item, document and meeting opens in one click. -->
+	<details data-testid="finding-evidence">
 		<summary>Evidence: {summary}</summary>
+		{#if card.evidence.length === 0}<p class="au-muted">No planned evidence yet. Add evidence below.</p>{/if}
 		<ul class="au-evidence-list">
 			{#each card.evidence as x (x.id)}
+				{@const relied = !!f && (!f.evidenceItemIds.length || f.evidenceItemIds.includes(x.id))}
 				<li>
-					{x.text} <span class="au-muted">({STATUS[x.status]})</span>
+					<a href="?item=evidence_item:{x.id}" data-sveltekit-reset="false"
+						>{#if x.refCode}<span class="au-ref">{x.refCode}</span>
+						{/if}{x.text}</a
+					>
+					<span class="au-muted">({STATUS[x.status]})</span>
+					{#if relied && f}<span class="au-badge au-badge--info">Relied on</span>{/if}
+					{#if x.eventId && engagementId}<br /><span class="au-muted"
+							>At <a href="/e/{engagementId}/run/events/{x.eventId}"
+								>{x.eventCode ? `${x.eventCode} ` : ''}{x.eventTitle ?? 'the event'}</a
+							></span
+						>{/if}
 					{#each x.links as l, i (i)}<br /><span class="au-muted"
-							>{l.artifactCode ? `${l.artifactCode} ` : ''}{l.artifactTitle}{l.locator
-								? `, ${l.locator}`
-								: ''}: {SUFF[l.sufficiency]}{l.status === 'proposed' ? ' (proposed)' : ''}</span
+							><a href="?item=artifact:{l.artifactId}" data-sveltekit-reset="false"
+								>{l.artifactCode ? `${l.artifactCode} ` : ''}{l.artifactTitle}</a
+							>{l.locator ? `, ${l.locator}` : ''}: {SUFF[l.sufficiency]}{l.status === 'proposed'
+								? ' (proposed)'
+								: ''}</span
 						>{/each}
 				</li>
 			{/each}
@@ -387,6 +417,7 @@
 			unitId={card.unitId}
 			refCode={card.refCode}
 			evidence={card.evidence.map((x) => ({ id: x.id, text: x.text }))}
+			options={mentions}
 		/>
 		<div class="au-row au-wrap au-finding__actions">
 			{#if selectForm && f}

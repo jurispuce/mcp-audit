@@ -1,8 +1,14 @@
 import type { AppDatabase } from '#lib/db/client.ts';
-import { registerTextArtifact, uploadArtifacts, type Artifact, type UploadFile } from './artifacts';
+import {
+	listArtifacts,
+	registerTextArtifact,
+	uploadArtifacts,
+	type Artifact,
+	type UploadFile
+} from './artifacts';
 import { getEngagement } from './engagements';
 import { ValidationError } from './errors';
-import { addEvidenceLink, listLinks, type Sufficiency } from './execution';
+import { addEvidenceLink, addNote, listLinks, type Sufficiency } from './execution';
 import { findingDefinition, unitCard } from './findings';
 import { requireHuman } from './guards';
 import { addEvent, addEvidence, listEvents } from './planning';
@@ -20,16 +26,36 @@ export interface FindingEvidenceInput {
 	files?: UploadFile[];
 	/** Planned evidence of the unit this supports. */
 	itemIds?: string[];
+	/** Planned evidence the note mentions (#181): it supports those of this unit too. */
+	mentionedItemIds?: string[];
+	/** Documents the note mentions (#181): linked as evidence with it. */
+	documentIds?: string[];
 	/** Or a new planned evidence item, described in a few words. */
 	newItem?: string | null;
 	sufficiency?: Sufficiency;
+	/** It came from a meeting outside the plan (#182): recorded as a held event with its own ID. */
+	meeting?: MeetingInput | null;
+	/** What the note mentions (#181), kept on the meeting's note. */
+	mentions?: { type: string; id: string; label: string }[];
 }
+
+export interface MeetingInput {
+	title: string;
+	date: string;
+	/** interview, walkthrough, site_visit or other. */
+	format: string;
+	participants?: string | null;
+}
+
+const MEETING_FORMATS = ['interview', 'walkthrough', 'site_visit', 'other'];
 
 export interface FindingEvidenceResult {
 	artifacts: Artifact[];
 	itemIds: string[];
 	/** Files already in the engagement: the existing document is linked instead. */
 	duplicates: string[];
+	/** The meeting recorded (#182), with its evidence ID. */
+	meeting: { id: string; registerCode: string | null } | null;
 }
 
 const FINDINGS_REVIEW = 'Findings review';
@@ -66,28 +92,62 @@ export async function addFindingEvidence(
 		throw new ValidationError('This finding is approved and locked. Reopen it to add evidence.');
 	const note = (input.note ?? '').trim();
 	const files = (input.files ?? []).filter((f) => f.bytes.length > 0);
-	if (!note && !files.length) throw new ValidationError('Write a note or add a file.', { note: 'Required' });
+	const documents = listArtifacts(app, engagementId).filter(
+		(a) => (input.documentIds ?? []).includes(a.id) && a.state === 'received'
+	);
+	const meeting = input.meeting ?? null;
+	if (meeting) {
+		if (!meeting.title?.trim()) throw new ValidationError('Name the meeting.', { meeting_title: 'Required' });
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(meeting.date ?? ''))
+			throw new ValidationError('Give the meeting’s date.', { meeting_date: 'A date' });
+		if (!MEETING_FORMATS.includes(meeting.format))
+			throw new ValidationError('An interview, walkthrough, site visit or other meeting.');
+	}
+	if (!note && !files.length && !documents.length)
+		throw new ValidationError('Write a note or add a file.', { note: 'Required' });
 	if (note.length > 20_000) throw new ValidationError('Keep the note under 20,000 characters.');
 	const own = new Set(card.evidence.map((x) => x.id));
-	const chosen = [...new Set(input.itemIds ?? [])];
+	const chosen = [
+		...new Set([...(input.itemIds ?? []), ...(input.mentionedItemIds ?? []).filter((id) => own.has(id))])
+	];
 	if (chosen.some((id) => !own.has(id)))
 		throw new ValidationError('Choose planned evidence of this requirement.', { items: 'Unknown' });
 	const newItem = (input.newItem ?? '').trim();
-	if (!chosen.length && !newItem && card.evidence.length)
+	if (!chosen.length && !newItem && !meeting && card.evidence.length)
 		throw new ValidationError('Choose the planned evidence it supports, or describe new planned evidence.', {
 			items: 'Required'
 		});
 	const sufficiency = input.sufficiency ?? 'supports';
 	const ref = `${card.refCode} ${card.title}`;
 
+	// A meeting outside the plan (#182) is a held event first, so the files are captured at it.
+	const event = meeting
+		? addEvent(app, actor, engagementId, {
+				title: meeting.title.trim(),
+				format: meeting.format,
+				date: meeting.date,
+				status: 'held',
+				participants_note: meeting.participants?.trim() || null,
+				requirement_ids: [card.requirementId]
+			})
+		: null;
 	// Files first (they may be refused); then the note, the planned evidence and the links together.
-	const uploaded = files.length ? await uploadArtifacts(app, actor, filesDir, engagementId, files) : [];
+	const uploaded = files.length
+		? await uploadArtifacts(app, actor, filesDir, engagementId, files, event ? { eventId: event.id } : {})
+		: [];
 	const failed = uploaded.filter((u) => u.error);
 	if (failed.length) throw new ValidationError(failed.map((u) => `${u.filename}: ${u.error}`).join(' '));
-	const artifacts = uploaded.map((u) => (u.artifact ?? u.duplicateOf)!).filter(Boolean);
+	const artifacts = [...uploaded.map((u) => (u.artifact ?? u.duplicateOf)!).filter(Boolean), ...documents];
 	const duplicates = uploaded.filter((u) => u.duplicateOf).map((u) => u.filename);
 	return app.sqlite.transaction(() => {
-		if (note)
+		// At a meeting the note is the meeting's note; otherwise a note document with its own ID.
+		if (note && event)
+			addNote(app, actor, engagementId, event.id, {
+				type: 'note',
+				text: note,
+				mentions: (input.mentions ?? []).filter((m) => m.id) as never
+			});
+		else if (note)
 			artifacts.push(
 				registerTextArtifact(app, actor, filesDir, engagementId, {
 					title: `Auditor's note on ${ref} (${new Date().toISOString().slice(0, 10)})`,
@@ -96,7 +156,18 @@ export async function addFindingEvidence(
 				})
 			);
 		const items = [...chosen];
-		if (newItem || !items.length) {
+		if (event)
+			// What the meeting showed is received evidence of its own, cited by the meeting's ID.
+			items.push(
+				addEvidence(app, actor, engagementId, event.id, {
+					text: newItem || `${event.title}: what it showed about ${ref}`,
+					kind: meeting!.format === 'interview' ? 'testimony' : 'observation',
+					requirement_ids: [card.requirementId],
+					scope_id: card.scopeId,
+					status: 'received'
+				}).id
+			);
+		else if (newItem || !items.length) {
 			const eventId = eventFor(app, actor, engagementId, card.requirementId);
 			items.push(
 				addEvidence(app, actor, engagementId, eventId, {
@@ -127,6 +198,11 @@ export async function addFindingEvidence(
 					'Evidence added'
 				);
 		}
-		return { artifacts, itemIds: items, duplicates };
+		return {
+			artifacts,
+			itemIds: items,
+			duplicates,
+			meeting: event ? { id: event.id, registerCode: event.registerCode } : null
+		};
 	})();
 }
