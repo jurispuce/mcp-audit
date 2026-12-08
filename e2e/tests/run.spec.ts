@@ -329,8 +329,11 @@ test('evidence that will not be provided is closed with a reason, as a limitatio
 	const open = await rows.count();
 	expect(open).toBeGreaterThan(1);
 
-	// One at a time: choosing Will not be provided asks why first.
+	// The text takes the row's wide column, not the narrow one the box sits in.
 	const first = rows.first();
+	const box = await first.getByRole('link').first().boundingBox();
+	expect(box!.width).toBeGreaterThan(300);
+	// One at a time: choosing Will not be provided asks why first.
 	await first.getByLabel(/^Status of EV-\d+$/).selectOption('missing');
 	await first.getByLabel('Why it will not be provided').fill('The auditee has no such record.');
 	await first.getByRole('button', { name: 'Close it' }).click();

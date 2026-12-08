@@ -193,17 +193,18 @@
 		{#each data.rows as r (r.item.id)}
 			{@const x = r.item}
 			<li class="au-evidence" data-testid="register-{x.refCode}" data-status={x.status}>
+				<!-- The row's first column (#193): the box to select it for closing, when it is still expected. -->
+				<span class="au-evidence__pick">
+					{#if expected(x.status) && !x.proposed}<input
+							type="checkbox"
+							form="close-selected"
+							name="ids"
+							value={x.id}
+							bind:group={chosen}
+							aria-label="Select {x.refCode} to close"
+						/>{/if}
+				</span>
 				<span class="au-evidence__text">
-					{#if expected(x.status) && !x.proposed}<label class="au-check-row"
-							><input
-								type="checkbox"
-								form="close-selected"
-								name="ids"
-								value={x.id}
-								bind:group={chosen}
-								aria-label="Select {x.refCode} to close"
-							/> Select</label
-						>{/if}
 					<a class="au-titlelink" href="?item=evidence_item:{x.id}" data-sveltekit-reset="false"
 						><span class="au-ref">{x.refCode}</span> {x.text}</a
 					>

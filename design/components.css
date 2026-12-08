@@ -76,7 +76,9 @@
 .au-check svg { width: 14px; height: 14px; fill: none; stroke: var(--surface); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .au-check--on { background: var(--ok); border-color: var(--ok); }
 .au-check--part { background: var(--warn); border-color: var(--warn); }
-.au-evidence__text { display: flex; flex-direction: column; gap: var(--space-1); }
+.au-evidence__text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.au-evidence__pick { display: grid; place-items: center; min-height: var(--touch-target); }
+.au-evidence__pick input { width: 20px; height: 20px; }
 
 /* Proposal bar */
 .au-proposal { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px dashed var(--ai); border-radius: var(--radius-lg); background: var(--ai-soft); }
