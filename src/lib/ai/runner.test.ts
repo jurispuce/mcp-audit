@@ -10,6 +10,7 @@ import { findingScaleOf, updateEngagement, getEngagement } from '#lib/domain/eng
 import { listLinks } from '#lib/domain/execution.ts';
 import { approveFinding, listFindings, saveDraft, unitCard, unitCards } from '#lib/domain/findings.ts';
 import { addLimitation } from '#lib/domain/limitations.ts';
+import { addItemEvidence } from '#lib/domain/finding-evidence.ts';
 import { artifactExtra, getArtifact, getArtifactText, uploadArtifacts } from '#lib/domain/artifacts.ts';
 import { describeImage } from '#lib/domain/image-descriptions.ts';
 import { getItemHistory } from '#lib/domain/items.ts';
@@ -631,6 +632,29 @@ describe('Propose findings on a long engagement (#168)', () => {
 		expect(again.summary).toMatch(/^Findings proposed for 1 of the 7 units that had none/);
 		expect(listFindings(app, e.id)).toHaveLength(2);
 		expect(new Set(listFindings(app, e.id).map((f) => f.unitId)).size).toBe(2);
+	});
+});
+
+describe('Check the evidence with AI (#198)', () => {
+	it('describes the added images and proposes the links of what the auditor added on the row', async () => {
+		const item = listEvidence(app, e.id)[0]!;
+		const r = await addItemEvidence(app, human, path.join(dir, 'files'), e.id, item.id, {
+			note: 'The CTO showed the export.',
+			files: [{ name: 'export.png', type: 'image/png', bytes: new TextEncoder().encode('png') }],
+			sufficiency: 'ai'
+		});
+		const ids = r.artifacts.map((a) => a.id);
+		await expect(run('assess_evidence', { evidence_item_id: item.id })).rejects.toThrow(/Add the evidence/);
+		const job = await run('assess_evidence', { evidence_item_id: item.id, artifact_ids: ids.join(',') });
+		expect(job.status).toBe('succeeded');
+		expect(job.steps.some((s) => /Describ/.test(s.text))).toBe(true);
+		const links = listLinks(app, e.id).filter(
+			(l) => l.evidenceItemId === item.id && ids.includes(l.artifactId)
+		);
+		expect(links.map((l) => [l.status, l.sufficiency])).toEqual([
+			['proposed', 'partial'],
+			['proposed', 'partial']
+		]);
 	});
 });
 

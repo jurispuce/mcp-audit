@@ -426,6 +426,21 @@ const SCRIPTS = {
 			];
 		}
 	],
+	// Check the evidence with AI (#198): read the item, then a partial link for each added document.
+	assess_evidence: [
+		({ ctx }) => [toolCall('get_event_status', { engagement_id: ctx.engagement_id, event_id: ctx.event_id })],
+		({ ctx }) => [
+			toolCall('link_evidence', {
+				engagement_id: ctx.engagement_id,
+				links: ctx.artifact_ids.split(',').map((artifact_id) => ({
+					artifact_id,
+					evidence_item_id: ctx.evidence_item_id,
+					locator: 'whole document',
+					sufficiency: 'partial'
+				}))
+			})
+		]
+	],
 	// Complete findings (#194): read each finding, then propose its statement or the first limitation.
 	complete_findings: [
 		({ ctx }) => [

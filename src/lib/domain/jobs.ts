@@ -52,6 +52,8 @@ export interface JobContext {
 	roles?: string;
 	/** library_roles (#112): what the auditor asks the run to look for. */
 	hint?: string;
+	/** assess_evidence (#198): the documents the auditor just added, comma-separated. */
+	artifact_ids?: string;
 	/** complete_findings (#194): what the findings lack, statement or limitations. */
 	gap?: string;
 }
@@ -252,6 +254,17 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 				ctx.value_code = v.code;
 				ctx.value_label = v.label;
 			}
+			break;
+		}
+		case 'assess_evidence': {
+			const id = str(input.evidence_item_id);
+			const item = id ? listEvidence(app, ctx.engagement_id!).find((x) => x.id === id) : null;
+			if (!item) throw new ValidationError('Choose the planned evidence to check.');
+			ctx.evidence_item_id = item.id;
+			ctx.event_id = item.eventId;
+			const ids = (str(input.artifact_ids) ?? '').split(',').filter(Boolean);
+			if (!ids.length) throw new ValidationError('Add the evidence to check first.');
+			ctx.artifact_ids = ids.map((a) => getEngagementArtifact(app, ctx.engagement_id!, a).id).join(',');
 			break;
 		}
 		case 'complete_findings': {

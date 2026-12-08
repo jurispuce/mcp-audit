@@ -505,6 +505,7 @@
 							<select
 								id="st-{x.id}"
 								name="status"
+								value={x.status}
 								onchange={(e) => {
 									// Will not be provided asks for the reason first (#193).
 									if (e.currentTarget.value === 'missing') {

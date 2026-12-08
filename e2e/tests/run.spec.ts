@@ -363,6 +363,33 @@ test('evidence that will not be provided is closed with a reason, as a limitatio
 	await expect(rows.first()).toContainText('will not be provided:');
 });
 
+test('Run, Evidence: provide the evidence on the row, judged by the auditor; the status follows (#198)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/run/evidence?status=waiting`);
+	const rows = page.getByRole('list', { name: 'All planned evidence' }).getByRole('listitem');
+	const row = rows.first();
+	const ref = (await row.locator('.au-ref').first().textContent())!.trim();
+	await row.getByRole('button', { name: `Add evidence for ${ref}` }).click();
+	const form = page.getByTestId(`add-evidence-${ref}`);
+	await form.getByLabel('Note', { exact: true }).fill('The CTO showed the export on screen.');
+	await form.getByLabel('Files').setInputFiles({
+		name: 'export.txt',
+		mimeType: 'text/plain',
+		buffer: Buffer.from('Export of accounts, 2026-12-03.')
+	});
+	await form.getByLabel(`How well it shows ${ref}`).selectOption('supports');
+	await form.getByRole('button', { name: 'Add as evidence' }).click();
+	await expect(page.getByRole('status')).toContainText('Added as evidence:');
+	// Received now, so no longer listed as still expected; its status shows received.
+	await page.goto(`/e/${e.id}/run/evidence?q=${encodeURIComponent(ref)}`);
+	const done = page.getByTestId(`register-${ref}`);
+	await expect(done).toHaveAttribute('data-status', 'received');
+	await expect(done.getByLabel(`Status of ${ref}`)).toHaveValue('received');
+	await expect(done).toContainText('export.txt');
+});
+
 test('a mentioned document arrives: add its file or its text, and it is received in place (#137)', async ({
 	page
 }) => {

@@ -94,6 +94,12 @@ export const AI_ACTIONS = {
 		scope: 'engagement'
 	},
 	// Evidence the notes show will not come (#193): proposed as will not be provided, with the reason.
+	// Evidence the auditor added on its row (#198): AI judges it and proposes the links and the status.
+	assess_evidence: {
+		label: 'Check the evidence with AI',
+		skill: 'audit-event-debrief',
+		scope: 'engagement'
+	},
 	suggest_closure: {
 		label: 'Suggest which to close',
 		skill: 'audit-event-debrief',

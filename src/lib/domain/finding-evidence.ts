@@ -9,9 +9,9 @@ import {
 import { getEngagement } from './engagements';
 import { ValidationError } from './errors';
 import { addEvidenceLink, addNote, listLinks, type Sufficiency } from './execution';
-import { findingDefinition, unitCard } from './findings';
+import { findingDefinition, unitCard, unitCards } from './findings';
 import { requireHuman } from './guards';
-import { addEvent, addEvidence, listEvents } from './planning';
+import { addEvent, addEvidence, listEvents, listEvidence } from './planning';
 import { updateEntity, type Actor } from './write';
 
 /**
@@ -212,5 +212,90 @@ export async function addFindingEvidence(
 			duplicates,
 			meeting: event ? { id: event.id, registerCode: event.registerCode } : null
 		};
+	})();
+}
+
+// ---- Evidence provided on its planned evidence row, Run, Evidence (#198)
+
+export interface ItemEvidenceInput {
+	note?: string | null;
+	files?: UploadFile[];
+	/** Documents the note mentions (#181): linked as evidence with it. */
+	documentIds?: string[];
+	/** How well it supports the item, or "ai": AI judges and proposes the link and the status. */
+	sufficiency: Sufficiency | 'ai';
+}
+
+export interface ItemEvidenceResult {
+	artifacts: Artifact[];
+	duplicates: string[];
+	/** Findings on the item's requirements that may need another look. */
+	findings: { id: string; refCode: string | null; requirement: string; status: string }[];
+}
+
+export async function addItemEvidence(
+	app: AppDatabase,
+	actor: Actor,
+	filesDir: string,
+	engagementId: string,
+	itemId: string,
+	input: ItemEvidenceInput
+): Promise<ItemEvidenceResult> {
+	requireHuman(actor, 'Adding evidence');
+	const item = listEvidence(app, engagementId).find((x) => x.id === itemId && !x.proposed);
+	if (!item) throw new ValidationError('Choose planned evidence of this engagement.');
+	const note = (input.note ?? '').trim();
+	const files = (input.files ?? []).filter((f) => f.bytes.length > 0);
+	const documents = listArtifacts(app, engagementId).filter(
+		(a) => (input.documentIds ?? []).includes(a.id) && a.state === 'received'
+	);
+	if (!note && !files.length && !documents.length)
+		throw new ValidationError('Write a note or add a file.', { note: 'Required' });
+	if (note.length > 20_000) throw new ValidationError('Keep the note under 20,000 characters.');
+	const uploaded = files.length
+		? await uploadArtifacts(app, actor, filesDir, engagementId, files, {
+				eventId: item.eventId,
+				kind: 'evidence'
+			})
+		: [];
+	const failed = uploaded.filter((u) => u.error);
+	if (failed.length) throw new ValidationError(failed.map((u) => `${u.filename}: ${u.error}`).join(' '));
+	const artifacts = [...uploaded.map((u) => (u.artifact ?? u.duplicateOf)!).filter(Boolean), ...documents];
+	const duplicates = uploaded.filter((u) => u.duplicateOf).map((u) => u.filename);
+	return app.sqlite.transaction(() => {
+		if (note)
+			artifacts.push(
+				registerTextArtifact(app, actor, filesDir, engagementId, {
+					title: `Auditor's note on ${item.refCode} (${new Date().toISOString().slice(0, 10)})`,
+					text: note,
+					kind: 'record',
+					eventId: item.eventId
+				})
+			);
+		// A chosen sufficiency is the auditor's judgement: confirmed links, and the status follows. Left
+		// to AI, nothing is linked yet; the run proposes the links and the status.
+		if (input.sufficiency !== 'ai') {
+			const linked = new Set(
+				listLinks(app, engagementId)
+					.filter((l) => l.evidenceItemId === item.id)
+					.map((l) => l.artifactId)
+			);
+			for (const a of artifacts)
+				if (!linked.has(a.id))
+					addEvidenceLink(app, actor, engagementId, {
+						artifactId: a.id,
+						evidenceItemId: item.id,
+						sufficiency: input.sufficiency
+					});
+		}
+		const findings = unitCards(app, engagementId)
+			.filter((c) => c.finding?.value && item.requirementIds.includes(c.requirementId))
+			.map((c) => ({
+				id: c.finding!.id,
+				refCode: c.finding!.refCode,
+				requirement: c.refCode,
+				status: c.finding!.status
+			}));
+		return { artifacts, duplicates, findings };
 	})();
 }

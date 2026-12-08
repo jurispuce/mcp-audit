@@ -7,9 +7,10 @@ import { createTestDatabase } from '#lib/db/test-db.ts';
 import { listArtifacts } from './artifacts';
 import { findingScaleOf, type Engagement } from './engagements';
 import { listLinks } from './execution';
-import { addFindingEvidence } from './finding-evidence';
+import { addFindingEvidence, addItemEvidence } from './finding-evidence';
+import { ForbiddenError } from './errors';
 import { approveFinding, saveDraft, unitCard, unitCards } from './findings';
-import { listEvents, listEvidence } from './planning';
+import { listEvents, listEvidence, updateEvidence } from './planning';
 import { seedTestData } from './seed';
 import type { Actor } from './write';
 
@@ -146,5 +147,58 @@ describe('notes with references, and meetings outside the plan (#181, #182)', ()
 			'The CTO showed the merge approval settings.'
 		]);
 		expect(r.artifacts[0]!.eventId).toBe(ev.id);
+	});
+});
+
+describe('evidence provided on its planned evidence row (#198)', () => {
+	it('with a chosen sufficiency: confirmed links, the status follows, a closed item opens again', async () => {
+		const c = unitCards(app, e.id).find((x) => x.evidence.length)!;
+		const item = c.evidence[0]!;
+		const obs = findingScaleOf(app, e.id).find((v) => v.code === 'obs')!;
+		saveDraft(app, human, e.id, c.unitId, { findingValueId: obs.id, rationale: 'x' });
+		const x = listEvidence(app, e.id).find((y) => y.id === item.id)!;
+		updateEvidence(app, human, e.id, x.id, x.version, { status: 'missing', closed_reason: 'Refused' });
+
+		await expect(
+			addItemEvidence(app, { ...human, channel: 'mcp', agent: 'AI' }, files, e.id, item.id, {
+				note: 'x',
+				sufficiency: 'supports'
+			})
+		).rejects.toThrow(ForbiddenError);
+		await expect(
+			addItemEvidence(app, human, files, e.id, item.id, { sufficiency: 'supports' })
+		).rejects.toThrow(/Write a note or add a file/);
+		const r = await addItemEvidence(app, human, files, e.id, item.id, {
+			note: 'The export was shown on screen after all.',
+			files: [{ name: 'export.png', type: 'image/png', bytes: bytes('png export') }],
+			sufficiency: 'supports'
+		});
+		expect(r.artifacts).toHaveLength(2);
+		expect(r.artifacts.every((a) => a.eventId === x.eventId)).toBe(true);
+		expect(
+			listLinks(app, e.id)
+				.filter((l) => l.evidenceItemId === item.id && r.artifacts.some((a) => a.id === l.artifactId))
+				.map((l) => [l.status, l.sufficiency])
+		).toEqual([
+			['confirmed', 'supports'],
+			['confirmed', 'supports']
+		]);
+		expect(listEvidence(app, e.id).find((y) => y.id === item.id)).toMatchObject({
+			status: 'received',
+			closedReason: null
+		});
+		// The finding on its requirement is named for another look.
+		expect(r.findings.map((f) => f.id)).toEqual([unitCard(app, e.id, c.unitId).finding!.id]);
+	});
+
+	it('left to AI: stored with the event, nothing linked yet', async () => {
+		const item = unitCards(app, e.id).find((x) => x.evidence.length)!.evidence[0]!;
+		const before = listLinks(app, e.id).length;
+		const r = await addItemEvidence(app, human, files, e.id, item.id, {
+			files: [{ name: 'shot.png', type: 'image/png', bytes: bytes('png shot') }],
+			sufficiency: 'ai'
+		});
+		expect(r.artifacts).toHaveLength(1);
+		expect(listLinks(app, e.id)).toHaveLength(before);
 	});
 });
