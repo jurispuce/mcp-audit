@@ -104,3 +104,45 @@ describe('evidence added while deciding a finding (#179)', () => {
 		expect(listArtifacts(app, e.id).some((a) => a.displayName.startsWith("Auditor's note"))).toBe(false);
 	});
 });
+
+describe('notes with references, and meetings outside the plan (#181, #182)', () => {
+	it('links documents and planned evidence the note references', async () => {
+		const c = unitCards(app, e.id).find((x) => x.evidence.length)!;
+		const doc = listArtifacts(app, e.id).find((a) => a.state === 'received')!;
+		const r = await addFindingEvidence(app, human, files, e.id, c.unitId, {
+			note: `See @${doc.displayName} section 2.`,
+			mentionedItemIds: [c.evidence[0]!.id, 'not-of-this-unit'],
+			documentIds: [doc.id]
+		});
+		expect(r.itemIds).toEqual([c.evidence[0]!.id]);
+		expect(r.artifacts.map((a) => a.id)).toContain(doc.id);
+		expect(
+			listLinks(app, e.id).some((l) => l.artifactId === doc.id && l.evidenceItemId === c.evidence[0]!.id)
+		).toBe(true);
+	});
+
+	it('records a meeting outside the plan as a held event with its ID, its note and received evidence', async () => {
+		const c = unitCards(app, e.id).find((x) => x.evidence.length)!;
+		await expect(
+			addFindingEvidence(app, human, files, e.id, c.unitId, {
+				note: 'x',
+				meeting: { title: '', date: '2026-12-08', format: 'interview' }
+			})
+		).rejects.toThrow(/Name the meeting/);
+		const r = await addFindingEvidence(app, human, files, e.id, c.unitId, {
+			note: 'The CTO showed the merge approval settings.',
+			files: [{ name: 'approvals.png', type: 'image/png', bytes: bytes('png approvals') }],
+			meeting: { title: 'Call with the CTO', date: '2026-12-08', format: 'interview', participants: 'CTO' }
+		});
+		expect(r.meeting!.registerCode).toMatch(/^ITV-\d\d$/);
+		const ev = listEvents(app, e.id).find((x) => x.id === r.meeting!.id)!;
+		expect(ev).toMatchObject({ title: 'Call with the CTO', status: 'held', date: '2026-12-08' });
+		const item = listEvidence(app, e.id).find((x) => x.id === r.itemIds[0])!;
+		expect(item).toMatchObject({ eventId: ev.id, status: 'received', kind: 'testimony' });
+		const { listNotes } = await import('./execution');
+		expect(listNotes(app, e.id, { eventId: ev.id }).map((n) => n.text)).toEqual([
+			'The CTO showed the merge approval settings.'
+		]);
+		expect(r.artifacts[0]!.eventId).toBe(ev.id);
+	});
+});

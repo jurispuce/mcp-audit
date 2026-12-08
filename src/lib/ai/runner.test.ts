@@ -8,7 +8,7 @@ import { assignModels, checkModel, saveGateway } from '#lib/domain/ai-settings.t
 import type { Engagement } from '#lib/domain/engagements.ts';
 import { findingScaleOf, updateEngagement, getEngagement } from '#lib/domain/engagements.ts';
 import { listLinks } from '#lib/domain/execution.ts';
-import { listFindings, saveDraft, unitCards } from '#lib/domain/findings.ts';
+import { listFindings, saveDraft, unitCard, unitCards } from '#lib/domain/findings.ts';
 import { artifactExtra, getArtifact, getArtifactText, uploadArtifacts } from '#lib/domain/artifacts.ts';
 import { describeImage } from '#lib/domain/image-descriptions.ts';
 import { getItemHistory } from '#lib/domain/items.ts';
@@ -558,7 +558,8 @@ describe('Reword with AI (#151)', () => {
 		const f = listFindings(app, e.id).find((x) => x.unitId === unit)!;
 		expect(f).toMatchObject({ status: 'proposed', value: { code: 'obs' } });
 		expect(f.rationale).toContain('Reworded for Observation');
-		expect(getItemHistory(app, 'finding', f.id).map((h) => h.channel)).toEqual(['ai', 'ui']);
+		// The auditor's choice is saved as their draft first (#183), then AI writes the rationale.
+		expect(getItemHistory(app, 'finding', f.id).map((h) => h.channel)).toEqual(['ai', 'ui', 'ui']);
 	});
 });
 
@@ -752,5 +753,30 @@ describe('Reword with AI reads the evidence the auditor added (#179)', () => {
 		const job = await run('propose_findings', { unit_id: c.unitId, value_id: obs.id });
 		expect(job.status).toBe('succeeded');
 		expect(getArtifact(app, r.artifacts[0]!.id).description).toBeTruthy();
+	});
+});
+
+describe('Reword with AI to a value the auditor chose (#183)', () => {
+	it('writes a conformity the auditor chose although a suspected issue is open; AI choosing alone still may not', async () => {
+		const c = unitCards(app, e.id).find((x) => x.refCode === 'Art. 21(2)(i)')!;
+		const { addNote } = await import('#lib/domain/execution.ts');
+		addNote(app, human, e.id, listEvents(app, e.id)[0]!.id, {
+			type: 'issue',
+			text: 'Merge without approval on 30 Nov',
+			mentions: [{ type: 'requirement', id: c.requirementId, label: c.refCode }]
+		});
+		expect(unitCard(app, e.id, c.unitId).suspectedIssues).toHaveLength(1);
+		const conform = findingScaleOf(app, e.id).find((v) => v.code === 'c')!;
+		const { proposeFinding } = await import('#lib/domain/findings.ts');
+		const ai = { userId: human.userId, agent: 'x', channel: 'mcp' as const };
+		expect(() =>
+			proposeFinding(app, ai, e.id, c.unitId, { findingValueId: conform.id, rationale: 'x' })
+		).toThrow(/suspected issue/);
+		const job = await run('propose_findings', { unit_id: c.unitId, value_id: conform.id });
+		expect(job.status).toBe('succeeded');
+		expect(unitCard(app, e.id, c.unitId).finding).toMatchObject({ status: 'proposed', value: { code: 'c' } });
+		expect(
+			taskText('propose_findings', { unit_id: 'u', value_code: 'c', value_label: 'Conformity' })
+		).toContain('An open suspected issue does not stop you here');
 	});
 });

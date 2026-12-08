@@ -194,7 +194,10 @@ export interface UnitCard {
 	scopeId: string | null;
 	scopeName: string;
 	criticality: Criticality;
-	evidence: (Pick<EvidenceItem, 'id' | 'text' | 'status' | 'kind' | 'criticality'> & {
+	evidence: (Pick<EvidenceItem, 'id' | 'refCode' | 'eventId' | 'text' | 'status' | 'kind' | 'criticality'> & {
+		/** The event it was planned at (#182), and that event's evidence ID (ITV, OBV, SYS). */
+		eventTitle: string | null;
+		eventCode: string | null;
 		links: {
 			sufficiency: string;
 			status: string;
@@ -316,6 +319,14 @@ function cardBuilder(app: AppDatabase, engagementId: string): (u: AssessmentUnit
 	const allInternal = listInternal(app, e.id);
 	const evidence = allEvidence.filter((x) => !x.proposed);
 	const links = listLinks(app, e.id);
+	// Where each piece of planned evidence was gathered (#182), cheaply: the card list has a time budget.
+	const events = new Map(
+		(
+			app.sqlite
+				.prepare('SELECT id, title, register_code FROM event WHERE engagement_id = ? AND deleted = 0')
+				.all(e.id) as { id: string; title: string; register_code: string | null }[]
+		).map((r) => [r.id, r])
+	);
 	const internal = allInternal.filter((r) => r.status === 'confirmed');
 	const findings = new Map(listFindings(app, e.id).map((f) => [f.unitId, f]));
 	const { open: issuesOf, falsePositives: dismissedOf } = issueIndexes(app, e.id, {
@@ -330,6 +341,10 @@ function cardBuilder(app: AppDatabase, engagementId: string): (u: AssessmentUnit
 		);
 		const withLinks = items.map((x) => ({
 			id: x.id,
+			refCode: x.refCode,
+			eventId: x.eventId,
+			eventTitle: events.get(x.eventId)?.title ?? null,
+			eventCode: events.get(x.eventId)?.register_code ?? null,
 			text: x.text,
 			status: x.status,
 			kind: x.kind,
@@ -489,7 +504,16 @@ export function proposeFinding(
 	const card = unitCard(app, engagementId, unitId);
 	const scale = findingScaleOf(app, engagementId);
 	const value = input.findingValueId ? scale.find((v) => v.id === input.findingValueId) : null;
-	if (value && !value.isNonconformity && !OPEN_ISSUE_VALUES.has(value.code) && card.suspectedIssues.length)
+	// The guard is for AI choosing a value. When the auditor chose it (Reword with AI saves their choice as
+	// their draft first, #183), AI writes the rationale for that value, suspected issue or not.
+	const auditorChose = card.finding?.status === 'draft' && !!value && card.finding.value?.id === value.id;
+	if (
+		value &&
+		!value.isNonconformity &&
+		!OPEN_ISSUE_VALUES.has(value.code) &&
+		card.suspectedIssues.length &&
+		!auditorChose
+	)
 		throw new ValidationError(
 			`A suspected issue is recorded for ${card.refCode}: "${card.suspectedIssues[0]!.text}". Conformity cannot be proposed while it is open; propose an observation, another value, or leave it to the auditor.`
 		);

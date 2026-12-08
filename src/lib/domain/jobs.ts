@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { AppDatabase } from '#lib/db/client.ts';
 import { AI_ACTIONS, isAiAction, resolveModel, type AiAction } from './ai-settings';
 import { findingScaleOf, getEngagement } from './engagements';
+import { saveDraft, unitCard } from './findings';
 import { ForbiddenError, NotFoundError, ValidationError } from './errors';
 import { isHuman } from './guards';
 import { getSourceByCode, listSources } from './library';
@@ -303,6 +304,13 @@ export function createJob(
 	const action = input.action;
 	const ctx = validContext(app, action, input.context);
 	const engagement = ctx.engagement_id ? getEngagement(app, ctx.engagement_id) : null;
+	// Reword with AI (#183): the value the auditor chose is their decision, saved as their draft first.
+	if (action === 'propose_findings' && ctx.unit_id && ctx.value_code && engagement) {
+		const value = findingScaleOf(app, engagement.id).find((v) => v.code === ctx.value_code)!;
+		const current = unitCard(app, engagement.id, ctx.unit_id).finding;
+		if (!current || current.status !== 'draft' || current.value?.id !== value.id)
+			saveDraft(app, actor, engagement.id, ctx.unit_id, { findingValueId: value.id });
+	}
 	if (engagement && !engagement.aiAllowed) {
 		throw new ForbiddenError(
 			'AI is switched off for this engagement. Switch it on in the engagement details.'

@@ -181,6 +181,7 @@
 			cards={data.cards}
 			scale={data.scale}
 			limitations={data.limitations}
+			mentions={data.mentions}
 			multipleScopes={data.engagement.scopeMode === 'multiple'}
 			form={form as never}
 			label="Conclusions"

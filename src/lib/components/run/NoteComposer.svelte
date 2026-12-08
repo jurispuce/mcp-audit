@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 
 	/**
 	 * Auditor notes during a live conversation. "/" (at the start or after a space) offers commands (requirement, document,
@@ -17,8 +17,16 @@
 	interface Props {
 		options: Option[];
 		error?: string | null;
+		/**
+		 * Inside another form (#181), for example Add evidence on a finding: no form or Save of its own,
+		 * Enter makes a new line, no promise or issue, no new document. The text goes as `text`, the
+		 * mentions as `mentions` (JSON) and pasted screenshots as `files`, with the surrounding form.
+		 */
+		embedded?: boolean;
+		/** The field's id, unique on the page. */
+		id?: string;
 	}
-	let { options, error = null }: Props = $props();
+	let { options, error = null, embedded = false, id = 'note-text' }: Props = $props();
 
 	const COMMANDS = [
 		{
@@ -34,9 +42,18 @@
 			types: ['artifact']
 		},
 		{ key: 'person', label: 'Person', hint: 'Mention a role', types: ['person'] },
+		{
+			key: 'evidence',
+			label: 'Evidence',
+			hint: 'Mention planned evidence by its EV code',
+			types: ['evidence_item']
+		},
 		{ key: 'promise', label: 'Promise', hint: 'Something the auditee will send or do' },
 		{ key: 'issue', label: 'Issue', hint: 'A suspected issue, for the auditor only' }
 	] as const;
+	const commands = $derived(
+		embedded ? COMMANDS.filter((c) => c.key !== 'promise' && c.key !== 'issue') : COMMANDS
+	);
 	const TYPE_LABEL: Record<MentionType, string> = {
 		requirement: 'Requirement',
 		internal_requirement: 'Internal rule',
@@ -101,9 +118,9 @@
 	const items = $derived.by<Item[]>(() => {
 		if (!menu) return [];
 		if (menu.kind === 'command')
-			return COMMANDS.filter((c) => c.key.startsWith(query) || c.label.toLowerCase().startsWith(query)).map(
-				(c) => ({ kind: 'command', key: c.key, label: c.label, hint: c.hint })
-			);
+			return commands
+				.filter((c) => c.key.startsWith(query) || c.label.toLowerCase().startsWith(query))
+				.map((c) => ({ kind: 'command', key: c.key, label: c.label, hint: c.hint }));
 		const q = query.trim().toLowerCase();
 		const types = menu.types;
 		const found: Item[] = options
@@ -113,6 +130,7 @@
 			.slice(0, 8)
 			.map((option) => ({ kind: 'mention', option }));
 		if (
+			!embedded &&
 			types?.includes('artifact') &&
 			q &&
 			!options.some((o) => o.type === 'artifact' && o.label.toLowerCase() === q)
@@ -211,43 +229,46 @@
 			menu = null;
 			return;
 		}
-		if (e.key === 'Enter' && !e.shiftKey && !menu) {
+		if (e.key === 'Enter' && !e.shiftKey && !menu && !embedded) {
 			e.preventDefault();
 			if (text.trim() || pasted.length) form?.requestSubmit();
 		}
 	}
+
+	// Embedded (#181): pasted screenshots travel in a hidden file input of the surrounding form, and the
+	// field starts empty again when that form is reset after a save.
+	let fileInput = $state<HTMLInputElement | null>(null);
+	$effect(() => {
+		if (!embedded || !fileInput) return;
+		const dt = new DataTransfer();
+		for (const p of pasted) dt.items.add(new File([p.file], p.name, { type: p.file.type }));
+		fileInput.files = dt.files;
+	});
+	onMount(() => {
+		if (!embedded) return;
+		const owner = field?.form;
+		const clear = () => {
+			for (const p of pasted) URL.revokeObjectURL(p.url);
+			pasted = [];
+			text = '';
+			mentions = [];
+			menu = null;
+		};
+		owner?.addEventListener('reset', clear);
+		return () => owner?.removeEventListener('reset', clear);
+	});
 
 	const typeLabel = $derived(
 		type === 'promise' ? 'Promise' : type === 'issue' ? 'Suspected issue (auditor only)' : null
 	);
 </script>
 
-<form
-	method="POST"
-	action="?/note"
-	enctype="multipart/form-data"
-	class="au-composer"
-	bind:this={form}
-	use:enhance={({ formData }) => {
-		for (const p of pasted) formData.append('images', p.file, p.name);
-		return async ({ result, update }) => {
-			await update({ reset: false });
-			if (result.type === 'success') {
-				for (const p of pasted) URL.revokeObjectURL(p.url);
-				pasted = [];
-				text = '';
-				type = 'note';
-				mentions = [];
-				menu = null;
-				field?.focus();
-			}
-		};
-	}}
->
-	<input type="hidden" name="type" value={type} />
+{#snippet content()}
+	{#if !embedded}<input type="hidden" name="type" value={type} />{/if}
+	{#if embedded}<input type="file" name="files" multiple hidden bind:this={fileInput} />{/if}
 	<input type="hidden" name="mentions" value={JSON.stringify(mentions)} />
 	<div class="au-field">
-		<label for="note-text">Note</label>
+		<label for={id}>Note</label>
 		{#if typeLabel}
 			<span class="au-row">
 				<span
@@ -263,9 +284,9 @@
 			</span>
 		{/if}
 		<textarea
-			id="note-text"
+			{id}
 			name="text"
-			rows="2"
+			rows={embedded ? 3 : 2}
 			bind:this={field}
 			bind:value={text}
 			{oninput}
@@ -275,7 +296,9 @@
 			onkeyup={(e) => {
 				if (!['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(e.key)) sync();
 			}}
-			placeholder="Type / for commands, @ to mention, or paste a screenshot"
+			placeholder={embedded
+				? 'What you saw or were told. @ or / to reference requirements, documents, roles or planned evidence; paste a screenshot to add it'
+				: 'Type / for commands, @ to mention, or paste a screenshot'}
 			role="combobox"
 			aria-expanded={!!menu && items.length > 0}
 			aria-controls={listId}
@@ -339,8 +362,39 @@
 	{#if mentions.length}
 		<p class="au-muted">Mentions: {mentions.map((m) => m.label).join(', ')}</p>
 	{/if}
-	<div class="au-row">
-		<button class="au-btn au-btn--primary" type="submit" disabled={!text.trim()}>Save note</button>
-		<span class="au-muted">Enter saves</span>
-	</div>
-</form>
+	{#if !embedded}
+		<div class="au-row">
+			<button class="au-btn au-btn--primary" type="submit" disabled={!text.trim()}>Save note</button>
+			<span class="au-muted">Enter saves</span>
+		</div>
+	{/if}
+{/snippet}
+
+{#if embedded}
+	<div class="au-composer">{@render content()}</div>
+{:else}
+	<form
+		method="POST"
+		action="?/note"
+		enctype="multipart/form-data"
+		class="au-composer"
+		bind:this={form}
+		use:enhance={({ formData }) => {
+			for (const p of pasted) formData.append('images', p.file, p.name);
+			return async ({ result, update }) => {
+				await update({ reset: false });
+				if (result.type === 'success') {
+					for (const p of pasted) URL.revokeObjectURL(p.url);
+					pasted = [];
+					text = '';
+					type = 'note';
+					mentions = [];
+					menu = null;
+					field?.focus();
+				}
+			};
+		}}
+	>
+		{@render content()}
+	</form>
+{/if}
