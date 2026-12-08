@@ -1,6 +1,6 @@
 <script lang="ts">
-	import EvidenceLinks from '#lib/components/plan/EvidenceLinks.svelte';
-	import type { EvidenceLinksExtra } from '#lib/domain/execution.ts';
+	import ItemLinks from '#lib/components/ItemLinks.svelte';
+	import type { ItemLink } from '#lib/domain/item-links.ts';
 	import type { ArtifactExtra } from '#lib/domain/artifacts.ts';
 	import { tick } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
@@ -57,7 +57,7 @@
 			authorAgent: string | null;
 			createdAt: string;
 		}[];
-		links: unknown[];
+		links: ItemLink[];
 	}
 
 	const key = $derived(page.url.searchParams.get('item'));
@@ -142,6 +142,25 @@
 		goto(urlWith({ item: next, tab: null }), { reset: false });
 	}
 
+	/** Remove one link (#187); the sheet shows the links as they are after it. */
+	async function unlink(l: ItemLink) {
+		if (!data) return;
+		actionError = null;
+		const res = await fetch(`/api/items/${data.item.type}/${data.item.id}/links${context}`, {
+			method: 'DELETE',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ key: l.key })
+		});
+		if (!res.ok) {
+			actionError =
+				((await res.json().catch(() => null)) as { message?: string } | null)?.message ??
+				'The link could not be removed.';
+			return;
+		}
+		data.links = ((await res.json()) as { links: ItemLink[] }).links;
+		await invalidateAll();
+	}
+
 	function setTab(t: Tab) {
 		goto(urlWith({ tab: t === 'details' ? null : t }), { replace: true, reset: false });
 	}
@@ -196,7 +215,7 @@
 	const count = (t: Tab) =>
 		data
 			? t === 'links'
-				? data.item.counts.links
+				? (data.item.type === 'requirement' ? data.item.counts.links : 0) + data.links.length
 				: t === 'comments'
 					? data.item.counts.comments
 					: t === 'history'
@@ -302,10 +321,9 @@
 							onchange={reload}
 							onopen={openLinked}
 						/>
-					{:else if data.item.type === 'evidence_item' && data.item.extra}
-						<EvidenceLinks extra={data.item.extra as EvidenceLinksExtra} onopen={openLinked} />
-					{:else}
-						<div class="au-empty">Nothing is linked to this item yet.</div>
+					{/if}
+					{#if data.item.type !== 'requirement' || data.links.length}
+						<ItemLinks links={data.links} onopen={openLinked} onremove={context ? unlink : undefined} />
 					{/if}
 				{:else if tab === 'comments'}
 					{#if data.comments.length === 0}

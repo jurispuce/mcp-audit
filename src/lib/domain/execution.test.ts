@@ -32,7 +32,8 @@ import {
 	saveDraft,
 	unitCards
 } from './findings';
-import { addLimitation, listLimitations, removeLimitation } from './limitations';
+import { itemLinks, unlinkItem } from './item-links';
+import { addLimitation, listLimitations, rejectLimitation, removeLimitation } from './limitations';
 import { getItemHistory } from './items';
 import { addInternal } from './internal';
 import { findRequirement, getSourceByCode, resolveRequirementRef } from './library';
@@ -436,7 +437,9 @@ describe('findings and approval (#57, #58)', () => {
 		});
 		expect(approveFinding(app, human, e.id, named.id).limitationIds).toEqual([l.id]);
 		expect(listLimitations(app, e.id)).toHaveLength(1);
-		expect(() => removeLimitation(app, human, e.id, l.id)).toThrow(/named by 1 finding/);
+		expect(() => removeLimitation(app, human, e.id, l.id)).toThrow(
+			/named by F-\d+\. Take it off that finding first/
+		);
 
 		const bare = saveDraft(app, human, e.id, i, {
 			findingValueId: value('na'),
@@ -446,6 +449,61 @@ describe('findings and approval (#57, #58)', () => {
 		const made = listLimitations(app, e.id).find((x) => x.id === approved.limitationIds[0])!;
 		expect(made).toMatchObject({ refCode: 'L-2', reason: 'Review records missing', proposed: false });
 		expect(made.text).toMatch(/^Art\. 21\(2\)\(i\) .*: not verified\.$/);
+	});
+
+	it('links show from both ends and can be removed; rejecting a proposed limitation takes it off open findings (#187)', () => {
+		const unit = unitCards(app, e.id)[0]!.unitId;
+		const l = addLimitation(app, ai, e.id, { text: 'HR sample not handed over', reason: 'Not received' });
+		expect(l.proposed).toBe(true);
+		const f = saveDraft(app, human, e.id, unit, {
+			findingValueId: value('na'),
+			rationale: 'Not handed over',
+			limitationIds: [l.id]
+		});
+		const fromLimitation = itemLinks(app, 'limitation', l.id);
+		expect(fromLimitation).toEqual([
+			expect.objectContaining({
+				relation: 'Findings that name it',
+				type: 'finding',
+				id: f.id,
+				removable: true
+			})
+		]);
+		expect(itemLinks(app, 'finding', f.id)).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ relation: 'Limitations', id: l.id, removable: true }),
+				expect.objectContaining({ relation: 'Assessment unit', id: unit, removable: false })
+			])
+		);
+		// Removed from the limitation's end: a new version of the finding.
+		unlinkItem(app, human, fromLimitation[0]!.key, e.id);
+		expect(itemLinks(app, 'limitation', l.id)).toEqual([]);
+		expect(getItemHistory(app, 'finding', f.id)[0]!.note).toMatch(/^Link removed: L-1 /);
+		expect(() => unlinkItem(app, human, `finding.assessment_unit_id:${f.id}:${unit}`, e.id)).toThrow(
+			/part of the item/
+		);
+
+		// Named by an approved finding: reopen it first. Named by an open one: rejecting takes it off.
+		saveDraft(app, human, e.id, unit, { limitationIds: [l.id] });
+		approveFinding(app, human, e.id, f.id);
+		expect(() => rejectLimitation(app, human, e.id, l.id)).toThrow(/Reopen it first/);
+		expect(() => unlinkItem(app, human, `finding.limitation_ids:${f.id}:${l.id}`, e.id)).toThrow(/locked/);
+		reopenFinding(app, human, e.id, f.id);
+		rejectLimitation(app, human, e.id, l.id);
+		expect(listLimitations(app, e.id)).toEqual([]);
+		expect(itemLinks(app, 'finding', f.id).some((x) => x.relation === 'Limitations')).toBe(false);
+	});
+
+	it('a shared requirement lists only the links of the engagement it is opened in (#187)', () => {
+		const x = leaverList();
+		const req = x.requirementIds[0]!;
+		expect(itemLinks(app, 'requirement', req).map((l) => l.relation)).toEqual(['Source']);
+		expect(itemLinks(app, 'requirement', req, e.id)).toEqual(
+			expect.arrayContaining([expect.objectContaining({ relation: 'Planned evidence', id: x.id })])
+		);
+		expect(itemLinks(app, 'evidence_item', x.id)).toEqual(
+			expect.arrayContaining([expect.objectContaining({ relation: 'Event', id: ev.id, removable: false })])
+		);
 	});
 
 	it('an observation or opportunity for improvement can be proposed while a suspected issue is open (#145)', () => {

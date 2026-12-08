@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { itemLinks } from '#lib/domain/item-links.ts';
 import { getItem, getItemComments, getItemHistory } from '#lib/domain/items.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { assertItemInContext, httpError } from '#lib/server/http.ts';
@@ -13,7 +14,7 @@ export const GET: RequestHandler = ({ params, url }) => {
 			item: getItem(app, params.type, params.id),
 			history: getItemHistory(app, params.type, params.id).map(({ snapshot: _snapshot, ...e }) => e),
 			comments: getItemComments(app, params.type, params.id),
-			links: []
+			links: itemLinks(app, params.type, params.id, url.searchParams.get('engagement'))
 		});
 	} catch (e) {
 		httpError(e);

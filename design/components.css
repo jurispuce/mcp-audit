@@ -650,3 +650,7 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 
 /* The evidence behind a finding (#182): each item, event and document is a link a finger can tap. */
 .au-evidence-list a { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--touch-target); }
+
+/* Links tab of any item (#187): the linked item, its note, and Remove at the end of the row. */
+.au-links__row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.au-links__row .au-linkbtn { text-align: left; min-height: var(--touch-target); }
