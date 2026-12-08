@@ -9,6 +9,7 @@ import { getSourceByCode, listSources } from './library';
 import { assertLibraryDocument } from './library-documents';
 import { getEngagementArtifact } from './artifacts';
 import { getEvent, listEvidence } from './planning';
+import { listAssessmentUnits } from './selection';
 import { isAdmin } from './users';
 import type { Actor } from './write';
 
@@ -51,6 +52,8 @@ export interface JobContext {
 	roles?: string;
 	/** library_roles (#112): what the auditor asks the run to look for. */
 	hint?: string;
+	/** complete_findings (#194): what the findings lack, statement or limitations. */
+	gap?: string;
 }
 
 export interface Job {
@@ -248,6 +251,20 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 				if (!v) throw new ValidationError('Choose a finding value first.');
 				ctx.value_code = v.code;
 				ctx.value_label = v.label;
+			}
+			break;
+		}
+		case 'complete_findings': {
+			const gap = str(input.gap);
+			if (gap !== 'statement' && gap !== 'limitations')
+				throw new ValidationError('Say what to complete: the statements or the limitations.');
+			ctx.gap = gap;
+			// One finding (from its card), or every finding with that gap.
+			if (str(input.unit_id)) {
+				const id = str(input.unit_id)!;
+				if (!listAssessmentUnits(app, ctx.engagement_id!).some((u) => u.id === id))
+					throw new NotFoundError('Assessment unit not found');
+				ctx.unit_id = id;
 			}
 			break;
 		}

@@ -2,8 +2,11 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { findingScaleOf } from '#lib/domain/engagements.ts';
 import { ValidationError } from '#lib/domain/errors.ts';
 import {
+	acceptAllFindingGaps,
 	acceptProposal,
 	approveAllDrafts,
+	fillFindingGap,
+	reviewFindingGap,
 	approveFinding,
 	approveFindings,
 	rejectProposal,
@@ -37,7 +40,10 @@ export function findingsData(engagementId: string) {
 		limitations: listLimitations(app, engagementId).map((l) => ({
 			id: l.id,
 			refCode: l.refCode,
-			text: l.text
+			text: l.text,
+			reason: l.reason,
+			proposed: l.proposed,
+			excluded: l.excluded
 		}))
 	};
 }
@@ -240,6 +246,58 @@ export const findingActions = {
 				'accept'
 			);
 			return { success: bulkMessage(r, 'accept', ['accepted as drafts', '']) };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	// A gap in a finding, filled without reopening it (#194): the statement, or a Not verified one's limitations.
+	fillGap: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		const id = String(data.get('id'));
+		const gap = data.get('gap') === 'limitations' ? 'limitations' : 'statement';
+		try {
+			const f = fillFindingGap(
+				appDatabase(),
+				uiActor(locals),
+				String(params.e),
+				id,
+				gap === 'statement'
+					? { statement: String(data.get('statement') ?? '') }
+					: { limitationIds: data.getAll('limitation').map(String) }
+			);
+			return {
+				success: `${f.refCode}: ${gap === 'statement' ? 'statement added' : 'limitation named'}.`
+			};
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	reviewGap: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		const verdict = data.get('verdict') === 'reject' ? 'reject' : 'accept';
+		try {
+			const f = reviewFindingGap(
+				appDatabase(),
+				uiActor(locals),
+				String(params.e),
+				String(data.get('id')),
+				data.get('gap') === 'limitations' ? 'limitations' : 'statement',
+				verdict
+			);
+			return { success: `${f.refCode}: proposal ${verdict === 'accept' ? 'accepted' : 'rejected'}.` };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	acceptAllGaps: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		const gap = data.get('gap') === 'limitations' ? 'limitations' : 'statement';
+		try {
+			const n = acceptAllFindingGaps(appDatabase(), uiActor(locals), String(params.e), gap);
+			if (!n) throw new ValidationError('Nothing proposed to accept.');
+			return {
+				success: `${n} proposed ${gap === 'statement' ? (n === 1 ? 'statement' : 'statements') : n === 1 ? 'limitation' : 'limitations'} accepted.`
+			};
 		} catch (e) {
 			return formFailure(e);
 		}

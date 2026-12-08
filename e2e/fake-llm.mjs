@@ -426,6 +426,37 @@ const SCRIPTS = {
 			];
 		}
 	],
+	// Complete findings (#194): read each finding, then propose its statement or the first limitation.
+	complete_findings: [
+		({ ctx }) => [
+			toolCall('get_engagement_overview', { engagement_id: ctx.engagement_id }),
+			...(ctx.unit_ids ? ctx.unit_ids.split(',') : [ctx.unit_id]).map((unit_id) =>
+				toolCall('get_assessment_unit', { engagement_id: ctx.engagement_id, unit_id })
+			)
+		],
+		({ ctx, results }) => {
+			const [overview, ...units] = results;
+			const calls = units
+				.filter((u) => u?.finding?.ref)
+				.map((u) =>
+					toolCall(
+						'propose_finding_completion',
+						ctx.gap === 'limitations'
+							? {
+									engagement_id: ctx.engagement_id,
+									finding: u.finding.ref,
+									limitations: [overview?.limitations?.[0]?.ref ?? 'L-1']
+								}
+							: {
+									engagement_id: ctx.engagement_id,
+									finding: u.finding.ref,
+									statement: `${u.requirement.title}: the fact found (DOC-01).`
+								}
+					)
+				);
+			return calls.length ? calls : null;
+		}
+	],
 	// Whom the document applies to (#108): two roles, no requirements.
 	library_roles: [
 		({ ctx }) => [toolCall('get_library_document_text', { document_id: ctx.document_id })],

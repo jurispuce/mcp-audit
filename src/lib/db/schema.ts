@@ -520,7 +520,11 @@ export const limitation = sqliteTable(
 		refCode: text('ref_code').notNull(),
 		text: text('text').notNull(),
 		reason: text('reason'),
-		proposed: integer('proposed').notNull().default(0)
+		proposed: integer('proposed').notNull().default(0),
+		/** What the auditor decided (#194): reported as not verifiable, or excluded from the audit scope. */
+		treatment: text('treatment', { enum: ['not_verifiable', 'excluded'] })
+			.notNull()
+			.default('not_verifiable')
 	},
 	(t) => [index('limitation_engagement').on(t.engagementId)]
 );
@@ -751,7 +755,11 @@ export const finding = sqliteTable(
 		approvedBy: text('approved_by'),
 		approvedAt: integer('approved_at'),
 		/** The finding's own version at approval. */
-		approvedVersion: integer('approved_version')
+		approvedVersion: integer('approved_version'),
+		/** What AI drafted for an empty statement (#194), waiting for a person to accept it. */
+		proposedStatement: text('proposed_statement'),
+		/** The limitations AI proposed for a Not verified finding that names none (#194). */
+		proposedLimitationIds: text('proposed_limitation_ids', { mode: 'json' }).$type<string[]>()
 	},
 	(t) => [
 		index('finding_engagement').on(t.engagementId),

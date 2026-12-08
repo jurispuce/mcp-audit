@@ -25,6 +25,10 @@ import {
 	approveAllDrafts,
 	approveFinding,
 	approveFindings,
+	acceptAllFindingGaps,
+	fillFindingGap,
+	proposeFindingGap,
+	reviewFindingGap,
 	proposeFinding,
 	saveAndApprove,
 	rejectProposal,
@@ -33,7 +37,14 @@ import {
 	unitCards
 } from './findings';
 import { itemLinks, unlinkItem } from './item-links';
-import { addLimitation, listLimitations, rejectLimitation, removeLimitation } from './limitations';
+import {
+	addLimitation,
+	listLimitations,
+	rejectLimitation,
+	removeLimitation,
+	setLimitationTreatment
+} from './limitations';
+import { buildFindingsReport, reportChecks } from './reports';
 import { getItemHistory } from './items';
 import { addInternal } from './internal';
 import { addTestingEvidence, internalEvidence, linkDocumentToInternal } from './internal-evidence';
@@ -667,5 +678,106 @@ describe('requirements named as a model writes them (#118)', () => {
 				mentions: [{ type: 'requirement', id: 'A.8.23', label: 'A.8.23 Web filtering' }]
 			})
 		).toThrow('Mention a selected requirement by its id or reference');
+	});
+});
+
+describe('gaps in approved findings, filled from the checks (#194)', () => {
+	/** Approved before statements and limitations were asked for: an observation and a Not verified one. */
+	function legacy() {
+		const [b, i] = unitCards(app, e.id).map((c) => c.unitId) as [string, string];
+		const obs = approveFinding(
+			app,
+			human,
+			e.id,
+			saveDraft(app, human, e.id, b, { findingValueId: value('obs'), rationale: 'Policy is outdated.' }).id
+		);
+		const na = approveFinding(
+			app,
+			human,
+			e.id,
+			saveDraft(app, human, e.id, i, { findingValueId: value('na'), rationale: 'Leaver list not received.' })
+				.id
+		);
+		app.sqlite.prepare("UPDATE finding SET limitation_ids = '[]' WHERE id = ?").run(na.id);
+		return { obs, na };
+	}
+
+	it('lists each gap in the checks, and a person fills it without reopening', () => {
+		const { obs, na } = legacy();
+		const checks = reportChecks(app, e.id);
+		const gaps = checks.flatMap((c) => c.gaps.map((g) => `${c.key}:${g.gap}:${g.findingId}`));
+		expect(gaps).toEqual([`findings:statement:${obs.id}`, `scope:limitations:${na.id}`]);
+		expect(checks.find((c) => c.key === 'scope')!.problems).toContain(
+			`${na.refCode} ${unitCards(app, e.id).find((c) => c.finding?.id === na.id)!.refCode} is Not verified without a limitation.`
+		);
+
+		expect(() => fillFindingGap(app, ai, e.id, obs.id, { statement: 'x' })).toThrow(ForbiddenError);
+		const s = fillFindingGap(app, human, e.id, obs.id, { statement: 'The policy dates from 2019 (DOC-01).' });
+		expect(s).toMatchObject({ status: 'approved', statement: 'The policy dates from 2019 (DOC-01).' });
+		expect(getItemHistory(app, 'finding', obs.id)[0]!.note).toBe('Statement added after approval');
+		// Only a gap: a statement that is there, the grade and the rationale stay locked.
+		expect(() => fillFindingGap(app, human, e.id, obs.id, { statement: 'Other' })).toThrow(/Reopen/);
+		expect(() => saveDraft(app, human, e.id, s.unitId, { rationale: 'changed' })).toThrow(/locked/);
+		expect(() => fillFindingGap(app, human, e.id, obs.id, { limitationIds: ['x'] })).toThrow(
+			/not Not verified/
+		);
+
+		const l = addLimitation(app, human, e.id, { text: 'Leaver list not handed over' });
+		const n = fillFindingGap(app, human, e.id, na.id, { limitationIds: [l.id] });
+		expect(n).toMatchObject({ status: 'approved', limitationIds: [l.id] });
+		expect(reportChecks(app, e.id).flatMap((c) => c.gaps)).toEqual([]);
+	});
+
+	it('AI proposes what fills a gap; it waits on the approved finding until a person accepts it', () => {
+		const { obs, na } = legacy();
+		const p = proposeFindingGap(app, ai, e.id, obs.refCode!, { statement: 'The policy dates from 2019.' });
+		expect(p).toMatchObject({
+			status: 'approved',
+			statement: null,
+			proposedStatement: 'The policy dates from 2019.'
+		});
+		expect(() => proposeFindingGap(app, ai, e.id, obs.refCode!, { limitationIds: ['x'] })).toThrow(
+			/needs no limitation/
+		);
+		// AI's new limitation is proposed; accepting the finding's proposal accepts it too.
+		const l = addLimitation(app, ai, e.id, { text: 'Leaver list not handed over' });
+		expect(l.proposed).toBe(true);
+		proposeFindingGap(app, ai, e.id, na.id, { limitationIds: [l.id] });
+		expect(
+			reportChecks(app, e.id).flatMap((c) =>
+				c.gaps.map((g) => g.proposedStatement ?? g.proposedLimitationIds[0])
+			)
+		).toEqual(['The policy dates from 2019.', l.id]);
+		expect(() => reviewFindingGap(app, ai, e.id, obs.id, 'statement', 'accept')).toThrow(ForbiddenError);
+		const rejected = reviewFindingGap(app, human, e.id, obs.id, 'statement', 'reject');
+		expect(rejected).toMatchObject({ statement: null, proposedStatement: null });
+		proposeFindingGap(app, ai, e.id, obs.id, { statement: 'Again.' });
+		expect(acceptAllFindingGaps(app, human, e.id, 'statement')).toBe(1);
+		expect(acceptAllFindingGaps(app, human, e.id, 'limitations')).toBe(1);
+		expect(listLimitations(app, e.id).find((x) => x.id === l.id)!.proposed).toBe(false);
+		const cards = unitCards(app, e.id);
+		expect(cards.map((c) => c.finding!.statement ?? c.finding!.limitationIds[0])).toEqual(['Again.', l.id]);
+	});
+
+	it('a limitation excluded from the scope lists its requirements under Exclusions, the rest stay in part 4', () => {
+		const { na } = legacy();
+		const l = addLimitation(app, human, e.id, { text: 'Leaver list not handed over', reason: 'HR refused' });
+		fillFindingGap(app, human, e.id, na.id, { limitationIds: [l.id] });
+		const ref = unitCards(app, e.id).find((c) => c.finding?.id === na.id)!.refCode;
+		const before = buildFindingsReport(app, e.id);
+		expect(before.markdown).toContain('Not verified');
+		expect(reportChecks(app, e.id).find((c) => c.key === 'scope')!.problems).toContain(
+			'The exclusions are not written (say “None” if nothing was left out).'
+		);
+		expect(() => setLimitationTreatment(app, ai, e.id, l.id, 'excluded')).toThrow(ForbiddenError);
+		setLimitationTreatment(app, human, e.id, l.id, 'excluded');
+		const after = buildFindingsReport(app, e.id).markdown;
+		expect(after).toContain('Excluded from this audit because they could not be verified');
+		expect(after).toContain(`L-2 ${ref}: Leaver list not handed over (HR refused)`);
+		expect(after).toContain('Excluded');
+		// The excluded limitation states the exclusions.
+		expect(reportChecks(app, e.id).find((c) => c.key === 'scope')!.problems).not.toContain(
+			'The exclusions are not written (say “None” if nothing was left out).'
+		);
 	});
 });

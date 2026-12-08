@@ -7,7 +7,8 @@ import {
 	type ReportFormat
 } from '#lib/domain/reports.ts';
 import { markdownToHtml } from '#lib/reports/render.ts';
-import { getEngagement } from '#lib/domain/engagements.ts';
+import { getEngagement, setReportBasis } from '#lib/domain/engagements.ts';
+import { listLimitations, setLimitationTreatment } from '#lib/domain/limitations.ts';
 import {
 	issueReportVersion,
 	listReportVersions,
@@ -36,9 +37,26 @@ export const load: PageServerLoad = ({ params, url }) => {
 		],
 		responses: responsesForReport(app, params.e, getEngagement(app, params.e).reportLanguage)
 	});
+	const basis = getEngagement(app, params.e).reportBasis;
 	return {
 		...d,
 		cards: d.cards.filter((c) => c.finding?.status === 'approved'),
+		// Written right in the scope check (#194).
+		basis: { objective: basis.objective, exclusions: basis.exclusions },
+		// What could not be verified, per limitation with its requirements: excluded or not verifiable (#194).
+		notVerified: listLimitations(app, params.e)
+			.filter((l) => !l.proposed)
+			.map((l) => ({
+				id: l.id,
+				refCode: l.refCode,
+				text: l.text,
+				reason: l.reason,
+				excluded: l.excluded,
+				requirements: d.cards
+					.filter((c) => c.finding?.value?.code === 'na' && c.finding.limitationIds.includes(l.id))
+					.map((c) => c.refCode)
+			}))
+			.filter((l) => l.requirements.length),
 		includeDrafts,
 		versions,
 		next,
@@ -65,6 +83,39 @@ export const load: PageServerLoad = ({ params, url }) => {
 
 export const actions: Actions = {
 	...findingActions,
+	// The objective and the exclusions, from the scope check (#194); only the fields sent change.
+	setBasis: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		const input = Object.fromEntries(
+			(['objective', 'exclusions'] as const)
+				.filter((k) => data.has(k))
+				.map((k) => [k, String(data.get(k) ?? '').trim() || null])
+		);
+		try {
+			setReportBasis(appDatabase(), uiActor(locals), params.e, input);
+			return { success: 'Saved.' };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	// Exclude what a limitation covers from the audit scope, or report it as not verifiable (#194).
+	treatment: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		try {
+			const l = setLimitationTreatment(
+				appDatabase(),
+				uiActor(locals),
+				params.e,
+				String(data.get('id')),
+				data.get('treatment') === 'excluded' ? 'excluded' : 'not_verifiable'
+			);
+			return {
+				success: `${l.refCode} ${l.excluded ? 'is excluded from the audit scope' : 'is reported as not verifiable'}.`
+			};
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
 	// The corrective action plan to send the auditee (#165), as a spreadsheet they fill in.
 	exportCap: async ({ request, locals, params }) => {
 		const data = await request.formData();

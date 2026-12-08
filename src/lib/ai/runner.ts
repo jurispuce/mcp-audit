@@ -5,7 +5,7 @@ import { AI_ACTIONS, resolveModel, webSearchFor, type AiAction } from '#lib/doma
 import { getArtifact } from '#lib/domain/artifacts.ts';
 import { documentFindings } from '#lib/domain/recognition.ts';
 import { getEngagement } from '#lib/domain/engagements.ts';
-import { unitCard, unitCards } from '#lib/domain/findings.ts';
+import { gapsOf, listFindings, unitCard, unitCards } from '#lib/domain/findings.ts';
 import { planningBrief } from '#lib/domain/plan-inputs.ts';
 import { linkReceivedDocuments } from '#lib/domain/received-documents.ts';
 import {
@@ -162,6 +162,14 @@ export const ACTION_TOOLS: Record<AiAction, string[]> = {
 		'render_findings_report',
 		'set_report_basis'
 	],
+	complete_findings: [
+		'get_engagement_overview',
+		'get_assessment_unit',
+		'list_artifacts',
+		'get_artifact_text',
+		'upsert_limitations',
+		'propose_finding_completion'
+	],
 	library_roles: [
 		'list_library_documents',
 		'get_library_document_text',
@@ -249,6 +257,15 @@ End with a summary per file: what it is, what you proposed (kind, how many inter
 			return `Review the auditee's answers to the non-conformities (list_cap_responses), each against its finding (get_assessment_unit with the unit of the finding's requirement where you need it). For each answer, add one comment with add_comment on entity_type cap_response and the answer's id, saying plainly: whether the correction removes the immediate problem; whether the root cause explains why it happened or only restates the finding; whether the corrective action addresses that cause and would stop it happening again; whether the owner and due date are given and the date is realistic; and for a disputed one, whether the dispute brings new evidence and whether the grade should stand, with your reason. Do not change any answer or finding: the auditor decides. End with a short summary of which answers are good enough and which need to go back to the auditee.`;
 		case 'write_report':
 			return `Draft page one's verdict and the conclusion of the findings report. Read the engagement (get_engagement_overview: the report basis, limitations, counts) and the report as it stands with render_findings_report (markdown only; it also gives the six checks before sending). Then call set_report_basis once with: verdict, the overall verdict in one sentence a manager can act on, naming the most important result; and conclusion, the conformity opinion against the criteria in two or three sentences, and what happens next (the auditee's action plan for the non-conformities, follow-up, the next audit). Write in the report language. State only what the approved findings and limitations show; no advice that would fit any organisation. They are proposals for the lead auditor. End with a summary listing each check that fails and what would fix it.`;
+		case 'complete_findings': {
+			const units = ctx.unit_ids ? ctx.unit_ids.split(',') : ctx.unit_id ? [ctx.unit_id] : [];
+			const which = units.length
+				? `the findings of these assessment units: ${units.join(', ')}`
+				: 'the findings that lack it';
+			return ctx.gap === 'limitations'
+				? `Name the limitations of ${which}. Each is Not verified (na) and names no limitation, so the report cannot say why it could not be verified. Read the limitations with get_engagement_overview, and each finding with get_assessment_unit (its rationale and the evidence still planned, missing or partly received). For each, call propose_finding_completion with the finding's F code and the limitations that explain it, by L code: reuse an existing limitation wherever it fits, so one limitation covers every requirement that lacks the same evidence. Only where none fits, propose one first with upsert_limitations (what could not be verified, and why, in the report language) and name it. Do not change the finding's grade or rationale. End with a short summary: which limitations you used for how many findings, and which you proposed new.`
+				: `Write the missing statement of ${which}. Read each with get_assessment_unit: its grade, rationale and evidence. Then call propose_finding_completion with the finding's F code and the statement: the fact found, in one or two sentences a reader can verify without the auditor present, citing the evidence IDs (DOC-nn, SYS-nn, ITV-nn, OBV-nn) the rationale relies on. For a non-conformity, as ISO 19011 asks: the requirement, what is not met, and the objective evidence. State the fact only, no advice, and do not argue the grade: it is approved. Write in the language of the rationale. End with a two-sentence summary of what the auditor should check.`;
+		}
 		case 'library_roles':
 			return `Find whom library document ${ctx.document_id} applies to. Read its subject matter, scope and definitions, and the headings of the provisions that set obligations; skim the rest. Then create or update the source${ctx.source_code ? ` with code "${ctx.source_code}"` : ''}${ctx.source_title ? ` titled "${ctx.source_title}"` : ''} with upsert_sources (pass document_id) and its roles: each kind of organisation or person the document sets auditable obligations for, labelled as the document names them, with a one-line description citing where it is defined. If it addresses only one kind, record that one role.${ctx.hint ? ` The auditor asks you to look in particular for: ${ctx.hint}. Add each of these the document sets auditable obligations for, and say in your summary which you did not find and why.` : ''} If the source already has roles (list_library_documents), keep them as they are and pass them with the ones you add: you can add roles, not remove or change them. Do not add requirements: the auditor chooses which roles to import.`;
 		case 'library_extract': {
@@ -292,10 +309,24 @@ export function findingBatchesFor(
 	job: { action: AiAction; context: JobContext },
 	size = FINDING_BATCH
 ): string[][] | null {
-	if (job.action !== 'propose_findings' || job.context.unit_id || !job.context.engagement_id) return null;
-	const ids = unitCards(app, job.context.engagement_id)
-		.filter((c) => !c.finding)
-		.map((c) => c.unitId);
+	if (job.context.unit_id || !job.context.engagement_id) return null;
+	let ids: string[];
+	if (job.action === 'propose_findings')
+		ids = unitCards(app, job.context.engagement_id)
+			.filter((c) => !c.finding)
+			.map((c) => c.unitId);
+	// Complete findings (#194): those with the gap and nothing proposed for it yet.
+	else if (job.action === 'complete_findings') {
+		const gap = job.context.gap === 'limitations' ? 'limitations' : 'statement';
+		ids = listFindings(app, job.context.engagement_id)
+			.filter(
+				(f) =>
+					gapsOf(f).includes(gap) &&
+					(gap === 'statement' ? !f.proposedStatement : !f.proposedLimitationIds.length)
+			)
+			.map((f) => f.unitId);
+		if (gap === 'limitations') size = size * 2;
+	} else return null;
 	const out: string[][] = [];
 	for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
 	return out;
@@ -559,10 +590,18 @@ async function runJob(app: AppDatabase, jobId: string, signal: AbortSignal, deps
 		// each a conversation of its own, so a long list fits and a run again continues with the rest (#168).
 		const pending = findingBatchesFor(app, job);
 		if (pending) {
+			const completing = job.action === 'complete_findings';
+			const what = completing
+				? job.context.gap === 'limitations'
+					? 'Not verified findings without a limitation'
+					: 'findings without a statement'
+				: 'units without a finding';
 			if (!pending.length) {
 				addJobStep(app, jobId, { kind: 'info', text: 'Finished.' });
 				finishJob(app, jobId, 'succeeded', {
-					summary: 'Every assessment unit already has a finding, so there was nothing to propose.'
+					summary: completing
+						? `No ${what} are left without a proposal, so there was nothing to do.`
+						: 'Every assessment unit already has a finding, so there was nothing to propose.'
 				});
 				return;
 			}
@@ -574,19 +613,21 @@ async function runJob(app: AppDatabase, jobId: string, signal: AbortSignal, deps
 				const to = from + batch.length - 1;
 				addJobStep(app, jobId, {
 					kind: 'info',
-					text: `Units ${from} to ${to} of ${total} without a finding.`
+					text: `${completing ? 'Findings' : 'Units'} ${from} to ${to} of ${total} ${what.replace(/^(units|findings|Not verified findings) /, '')}.`
 				});
 				const r = await converse(taskFor({ ...job.context, unit_ids: batch.join(',') }));
 				if (r === 'cancelled') return stopCancelled();
 				summaries.push(
 					r === 'turns'
-						? `Units ${from} to ${to}: the model did not finish within ${MAX_TURNS} rounds.`
-						: `Units ${from} to ${to}: ${r.summary}`
+						? `${completing ? 'Findings' : 'Units'} ${from} to ${to}: the model did not finish within ${MAX_TURNS} rounds.`
+						: `${completing ? 'Findings' : 'Units'} ${from} to ${to}: ${r.summary}`
 				);
 				from = to + 1;
 			}
 			const left = findingBatchesFor(app, job)?.flat().length ?? 0;
-			const head = `Findings proposed for ${total - left} of the ${total} units that had none.${left ? ` ${left} still have none: run Propose findings again to continue with them.` : ''}`;
+			const head = completing
+				? `Proposed for ${total - left} of the ${total} ${what}.${left ? ` ${left} have no proposal yet: run it again to continue with them.` : ''} Accept them on Findings, Conclusions.`
+				: `Findings proposed for ${total - left} of the ${total} units that had none.${left ? ` ${left} still have none: run Propose findings again to continue with them.` : ''}`;
 			addJobStep(app, jobId, { kind: 'info', text: 'Finished.' });
 			finishJob(app, jobId, 'succeeded', { summary: [head, ...summaries].join('\n\n') });
 			return;
