@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
 	import type { Requirement } from './types';
 
-	/** Search the library and choose one requirement. */
+	/** Search the library (and, inside an engagement, its internal requirements) and choose one requirement. */
 	interface Props {
 		label: string;
 		excludeId?: string;
@@ -26,7 +27,9 @@
 				searched = false;
 				return;
 			}
-			const qs = `q=${encodeURIComponent(query)}${excludeId ? `&exclude=${encodeURIComponent(excludeId)}` : ''}${source ? `&source=${encodeURIComponent(source)}` : ''}`;
+			// Inside an engagement, its internal requirements are offered too (#191).
+			const engagement = (page.data.engagement as { id: string } | undefined)?.id;
+			const qs = `q=${encodeURIComponent(query)}${excludeId ? `&exclude=${encodeURIComponent(excludeId)}` : ''}${source ? `&source=${encodeURIComponent(source)}` : ''}${engagement ? `&engagement=${encodeURIComponent(engagement)}` : ''}`;
 			const res = await api<{ results: (Requirement & { snippet: string })[] }>(
 				'GET',
 				`/api/library/search?${qs}`

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ItemLinks from '#lib/components/ItemLinks.svelte';
+	import InternalEvidence from '#lib/components/InternalEvidence.svelte';
 	import type { ItemLink } from '#lib/domain/item-links.ts';
 	import type { ArtifactExtra } from '#lib/domain/artifacts.ts';
 	import { tick } from 'svelte';
@@ -321,6 +322,9 @@
 							onchange={reload}
 							onopen={openLinked}
 						/>
+					{/if}
+					{#if data.item.type === 'requirement' && context}
+						<InternalEvidence itemId={data.item.id} {context} onopen={openLinked} onchange={reload} />
 					{/if}
 					{#if data.item.type !== 'requirement' || data.links.length}
 						<ItemLinks links={data.links} onopen={openLinked} onremove={context ? unlink : undefined} />
