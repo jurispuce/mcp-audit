@@ -212,6 +212,29 @@ test('documents: upload several at once, duplicates, metadata, mentioned, downlo
 	await page.getByLabel('Document name').fill('Supplier register');
 	await page.getByRole('button', { name: 'Record document' }).click();
 	await expect(page.getByTestId('document-Supplier register')).toContainText('Mentioned, not received');
+
+	// On top: what the step still needs, each with a filter (#189).
+	const needs = page.getByTestId('documents-needs');
+	await expect(needs.getByTestId('needs-mentioned')).toContainText(
+		'1 mentioned document not received yet, waiting for the auditee'
+	);
+	await expect(needs.getByTestId('needs-kind')).toContainText('1 document has no kind');
+	await needs.getByTestId('needs-mentioned').getByRole('button', { name: 'Show them' }).click();
+	await expect(page.getByRole('button', { name: 'Not received (1)' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await expect(page.getByTestId('document-notes.txt')).toHaveCount(0);
+
+	// It was already received: found by typing, not by scrolling a long list (#185, #189).
+	const supplier = page.getByTestId('document-Supplier register');
+	await supplier.getByRole('button', { name: 'Supplier register is a document already received' }).click();
+	await supplier.getByLabel('Supplier register is').fill('note');
+	await supplier.getByRole('button', { name: 'notes.txt' }).click();
+	await supplier.getByRole('button', { name: 'Use this document' }).click();
+	await expect(page.getByRole('status')).toContainText('The mention now points to notes.txt');
+	await expect(supplier).toHaveCount(0);
+	await expect(needs.getByTestId('needs-mentioned')).toHaveCount(0);
 });
 
 test('internal requirements: add by hand with what it implements; carry-over offered to the next engagement (#42)', async ({

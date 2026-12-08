@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import SearchPick from '../SearchPick.svelte';
 
 	/**
 	 * A document that was mentioned and has now arrived (#137): give its file, or its text (for example an
@@ -54,18 +55,21 @@
 			>{/if}
 	</span>
 {:else if mode === 'join'}
-	<form method="POST" action="?/joinMentioned" class="au-row au-wrap" use:enhance={after}>
+	<form method="POST" action="?/joinMentioned" class="au-stack" use:enhance={after}>
 		<input type="hidden" name="id" value={artifactId} />
-		<span class="au-field"
-			><label for="{p}-to">{title} is</label><select id="{p}-to" name="to" required>
-				<option value="">Choose the document</option>
-				{#each received as d (d.id)}<option value={d.id}>{d.label}</option>{/each}
-			</select></span
-		>
-		<button class="au-btn au-btn--small au-btn--primary" type="submit">Use this document</button>
-		<button class="au-btn au-btn--small au-btn--ghost" type="button" onclick={() => (mode = null)}
-			>Cancel</button
-		>
+		<SearchPick
+			id="{p}-to"
+			name="to"
+			label="{title} is"
+			options={received}
+			placeholder="Type part of its name or ID"
+		/>
+		<span class="au-row">
+			<button class="au-btn au-btn--small au-btn--primary" type="submit">Use this document</button>
+			<button class="au-btn au-btn--small au-btn--ghost" type="button" onclick={() => (mode = null)}
+				>Cancel</button
+			>
+		</span>
 	</form>
 {:else if mode === 'file'}
 	<form

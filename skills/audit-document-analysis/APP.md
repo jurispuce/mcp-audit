@@ -16,7 +16,7 @@ You run inside mcp-audit as one action started by an auditor: **Recognise docume
 
 The auditor uploads the auditee's documents in one go. Each needs a kind so the later steps find what they need: the risk register for Risks, the Statement of Applicability for the SoA check, the registers and evidence for the plan.
 
-1. `list_artifacts`. Work on the documents with no `kind` and no `proposed_kind`; leave out those with an `event_id` (captured at a meeting).
+1. `list_artifacts`. Work on the documents the task names; when it names none, on those with no `kind` and no `proposed_kind`, leaving out those with an `event_id` (captured at a meeting).
 2. For each, read the first page or two with `get_artifact_text` (for a spreadsheet, its sheet and column headings). Decide the kind from what it is, not only its name: `policy`, `procedure`, `instruction`, `risk_register`, `incident_register`, `nonconformity_register`, `statement_of_applicability`, `record`, `evidence` (screenshots, exports and similar proof), `transcript`, `photo` or `other`.
 3. Note the external laws, regulations and standards the document says the auditee follows, as it writes them. Check each with `search_requirements` and give the library source code as `source` when it is there; leave it out when it is not.
 4. Note the sites, locations or organisational units it names that could be audit scopes (a warehouse, a branch, a data centre). Not people, not systems.

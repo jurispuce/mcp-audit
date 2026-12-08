@@ -82,6 +82,71 @@
 					? `${Math.round(n / 1024)} KB`
 					: `${(n / 1048576).toFixed(1)} MB`;
 	let selectedInternal = $state<string[]>([]);
+
+	/** What this step still needs (#189): each open item, with a filter that shows those documents. */
+	type Filter = 'all' | 'mentioned' | 'kind' | 'confirm' | 'unread' | 'images';
+	let filter = $state<Filter>('all');
+	const FILTERS: Record<
+		Exclude<Filter, 'all'>,
+		{ label: string; test: (d: (typeof data.documents)[number]) => boolean }
+	> = {
+		mentioned: { label: 'Not received', test: (d) => d.state === 'mentioned' },
+		kind: { label: 'Kind not set', test: (d) => data.found.withoutKindIds.includes(d.id) },
+		confirm: { label: 'Kind to confirm', test: (d) => data.found.toConfirmIds.includes(d.id) },
+		unread: { label: 'Text not read', test: (d) => d.state === 'received' && d.textStatus === 'failed' },
+		images: { label: 'Image not described', test: (d) => data.undescribed.includes(d.id) }
+	};
+	const countOf = (f: Exclude<Filter, 'all'>) =>
+		data.documents.filter((d) => !d.replacedBy && FILTERS[f].test(d)).length;
+	const steps = $derived(
+		(
+			(page.data.pathBar?.path?.steps ?? []) as {
+				subs: { key: string; number: string; title: string; fact: string; done: boolean; screen: string }[];
+			}[]
+		)
+			.flatMap((s) => s.subs)
+			.filter((x) => x.screen === '/setup/documents')
+	);
+	const needs = $derived(
+		[
+			{
+				f: 'mentioned' as const,
+				n: countOf('mentioned'),
+				text: (n: number) =>
+					`${n} mentioned ${n === 1 ? 'document' : 'documents'} not received yet, waiting for the auditee`
+			},
+			{
+				f: 'kind' as const,
+				n: countOf('kind'),
+				text: (n: number) => `${n} ${n === 1 ? 'document has' : 'documents have'} no kind`
+			},
+			{
+				f: 'confirm' as const,
+				n: countOf('confirm'),
+				text: (n: number) => `${n} recognised ${n === 1 ? 'kind' : 'kinds'} to confirm`
+			},
+			{
+				f: 'unread' as const,
+				n: countOf('unread'),
+				text: (n: number) => `${n} ${n === 1 ? 'document' : 'documents'} whose text could not be read`
+			},
+			{
+				f: 'images' as const,
+				n: countOf('images'),
+				text: (n: number) => `${n} ${n === 1 ? 'image has' : 'images have'} no description`
+			}
+		].filter((x) => x.n > 0)
+	);
+	const internalOpen = $derived(proposed.length + needsReview.length + recheckProposals.length);
+	const filtered = $derived(
+		filter === 'all'
+			? shownDocuments
+			: shownDocuments.filter((d) => FILTERS[filter as Exclude<Filter, 'all'>].test(d))
+	);
+	function show(f: Filter) {
+		filter = f;
+		document.getElementById('docs-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}
 </script>
 
 <svelte:head><title>Documents · Set-up · {page.data.instance}</title></svelte:head>
@@ -118,6 +183,40 @@
 {/snippet}
 
 <FormMessage form={result} />
+
+<section class="au-item au-needs" aria-labelledby="needs-title" data-testid="documents-needs">
+	<h2 class="au-section__title" id="needs-title">
+		{needs.length || internalOpen ? 'What this step still needs' : 'Nothing is missing in this step'}
+	</h2>
+	{#if steps.length}
+		<ul class="au-checks">
+			{#each steps as x (x.key)}
+				<li class:au-checks__fail={!x.done}>
+					<span aria-hidden="true">{x.done ? '✓' : '•'}</span>
+					<span><strong>{x.number} {x.title}</strong> · {x.done ? 'done' : 'to do'} · {x.fact}</span>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	{#each needs as x (x.f)}
+		<div class="au-needs__row" data-testid="needs-{x.f}">
+			<span>{x.text(x.n)}</span>
+			<button class="au-btn au-btn--small" type="button" onclick={() => show(x.f)}>Show them</button>
+		</div>
+	{/each}
+	{#if internalOpen}
+		<div class="au-needs__row" data-testid="needs-internal">
+			<span
+				>{internalOpen} internal {internalOpen === 1 ? 'requirement waits' : 'requirements wait'} for your review</span
+			>
+			<a
+				class="au-btn au-btn--small"
+				href={needsReview.length || recheckProposals.length ? '#needs-review' : '#internal-title'}
+				>Review them</a
+			>
+		</div>
+	{/if}
+</section>
 
 {#each data.toReview as v (v.artifactId)}
 	<div class="au-alert au-alert--warn au-stack" role="status" data-testid="review-banner">
@@ -248,8 +347,24 @@
 			Show replaced versions ({replacedCount})
 		</label>
 	{/if}
+	{#if data.documents.length}
+		<div class="au-chips" role="group" aria-label="Show documents" data-testid="document-filters">
+			<button class="au-chip" type="button" aria-pressed={filter === 'all'} onclick={() => (filter = 'all')}
+				>All</button
+			>
+			{#each Object.entries(FILTERS) as [f, x] (f)}
+				{@const n = countOf(f as Exclude<Filter, 'all'>)}
+				{#if n || filter === f}<button
+						class="au-chip"
+						type="button"
+						aria-pressed={filter === f}
+						onclick={() => (filter = f as Filter)}>{x.label} ({n})</button
+					>{/if}
+			{/each}
+		</div>
+	{/if}
 	<ul class="au-list" aria-label="Documents">
-		{#each shownDocuments as d (d.id)}
+		{#each filtered as d (d.id)}
 			<li>
 				<ItemCard
 					ref={[

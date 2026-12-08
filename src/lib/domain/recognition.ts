@@ -158,6 +158,9 @@ export interface DocumentFindings {
 	withoutKind: number;
 	/** Recognised kinds waiting for a person. */
 	toConfirm: number;
+	/** Which documents those are, for the Documents filter (#189). */
+	withoutKindIds: string[];
+	toConfirmIds: string[];
 	/** Documents of the kinds later steps reuse, confirmed or recognised. */
 	reused: FoundDocument[];
 	/** External rules the documents refer to, with the library source when one matches. */
@@ -218,6 +221,8 @@ export function documentFindings(app: AppDatabase, engagementId: string): Docume
 		total: docs.length,
 		withoutKind: docs.filter((a) => !a.kind && !a.proposedKind).length,
 		toConfirm: docs.filter((a) => a.proposedKind).length,
+		withoutKindIds: docs.filter((a) => !a.kind && !a.proposedKind).map((a) => a.id),
+		toConfirmIds: docs.filter((a) => a.proposedKind).map((a) => a.id),
 		reused,
 		references: [...refs.values()],
 		sites: [...sites.values()]

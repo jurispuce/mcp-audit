@@ -70,6 +70,8 @@ export const load: PageServerLoad = ({ params }) => {
 		found: documentFindings(app, params.e),
 		// Images with no text yet (#119).
 		imagesToDescribe: imagesToDescribe(app, params.e).length,
+		// Which images those are, for the filter (#189).
+		undescribed: imagesToDescribe(app, params.e).map((a) => a.id),
 		images: describableImages(app, params.e).length
 	};
 };
