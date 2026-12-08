@@ -2,7 +2,7 @@ import type { AppDatabase } from '#lib/db/client.ts';
 import { engagementGuard, getEngagement } from './engagements';
 import { NotFoundError, ValidationError } from './errors';
 import { requireHuman } from './guards';
-import { registerEntity } from './registry';
+import { entityDefinition, registerEntity } from './registry';
 import {
 	createEntity,
 	deleteEntity,
@@ -158,18 +158,29 @@ export function updateLimitation(
 	return toLimitation(updateEntity(app, actor, limitationDefinition, id, baseVersion, input).row);
 }
 
+function findingsNaming(app: AppDatabase, engagementId: string, id: string) {
+	return app.sqlite
+		.prepare(
+			`SELECT f.id, f.ref_code, f.status, f.current_version, f.limitation_ids FROM finding f
+			  WHERE f.engagement_id = ? AND f.deleted = 0
+			    AND EXISTS (SELECT 1 FROM json_each(f.limitation_ids) j WHERE j.value = ?)`
+		)
+		.all(engagementId, id) as {
+		id: string;
+		ref_code: string | null;
+		status: string;
+		current_version: number;
+		limitation_ids: string;
+	}[];
+}
+
 /** Remove a limitation. One a finding still names cannot go: the finding would lose its reason. */
 export function removeLimitation(app: AppDatabase, actor: Actor, engagementId: string, id: string): void {
 	const row = limitationOf(app, engagementId, id);
-	const used = app.sqlite
-		.prepare(
-			`SELECT count(*) AS n FROM finding f, json_each(f.limitation_ids) j
-			  WHERE f.engagement_id = ? AND f.deleted = 0 AND j.value = ?`
-		)
-		.get(engagementId, id) as { n: number };
-	if (used.n > 0)
+	const used = findingsNaming(app, engagementId, id);
+	if (used.length > 0)
 		throw new ValidationError(
-			`${row.ref_code} is named by ${used.n} ${used.n === 1 ? 'finding' : 'findings'}. Take it off them first.`
+			`${row.ref_code} is named by ${used.map((f) => f.ref_code ?? 'a finding').join(', ')}. Take it off ${used.length === 1 ? 'that finding' : 'those findings'} first (Links on ${row.ref_code}).`
 		);
 	deleteEntity(
 		app,
@@ -206,7 +217,28 @@ export function acceptLimitation(
 export function rejectLimitation(app: AppDatabase, actor: Actor, engagementId: string, id: string): void {
 	const row = limitationOf(app, engagementId, id);
 	if (Number(row.proposed) !== 1) throw new ValidationError('Only a proposed limitation can be rejected.');
-	removeLimitation(app, actor, engagementId, id);
+	// Rejecting it takes it off findings still open (#187); an approved finding is locked until reopened.
+	const used = findingsNaming(app, engagementId, id);
+	const locked = used.filter((f) => f.status === 'approved');
+	if (locked.length)
+		throw new ValidationError(
+			`${row.ref_code} is named by approved ${locked.map((f) => f.ref_code ?? 'finding').join(', ')}. Reopen ${locked.length === 1 ? 'it' : 'them'} first.`
+		);
+	app.sqlite.transaction(() => {
+		for (const f of used) {
+			const ids = (JSON.parse(f.limitation_ids || '[]') as string[]).filter((x) => x !== id);
+			updateEntity(
+				app,
+				actor,
+				entityDefinition('finding'),
+				f.id,
+				f.current_version,
+				{ limitation_ids: ids },
+				`Limitation ${row.ref_code} rejected`
+			);
+		}
+		removeLimitation(app, actor, engagementId, id);
+	})();
 }
 
 export function acceptAllLimitations(app: AppDatabase, actor: Actor, engagementId: string): number {

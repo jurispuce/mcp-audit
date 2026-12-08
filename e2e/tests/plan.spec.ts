@@ -301,11 +301,24 @@ test('planned evidence links the internal requirement it tests; its Links tab sh
 	const sheet = page.getByTestId('item-sheet');
 	await sheet.getByRole('tab', { name: /Links/ }).click();
 	await expect(sheet.getByTestId('links-requirements')).toContainText('Art. 21(2)(i)');
-	await expect(sheet.getByTestId('links-internal')).toContainText(
+	await expect(sheet.getByTestId('links-internal-requirements')).toContainText(
 		`${code} Leaver accounts disabled within one day`
 	);
-	await sheet.getByTestId('links-internal').getByRole('button').click();
+	await sheet
+		.getByTestId('links-internal-requirements')
+		.getByRole('button', { name: new RegExp(`^${code} `) })
+		.click();
 	await expect(sheet.getByRole('heading', { name: 'Leaver accounts disabled within one day' })).toBeVisible();
+
+	// From the internal requirement's end, the planned evidence that tests it; the link can be removed (#187).
+	await sheet.getByRole('tab', { name: /Links/ }).click();
+	const tests = sheet.getByTestId('links-planned-evidence');
+	await expect(tests).toContainText('Leaver list for 2026 with account disable dates');
+	await tests.getByRole('button', { name: /^Remove the link to .*Leaver list for 2026/ }).click();
+	await expect(tests).toHaveCount(0);
+	await page.goto(`/e/${e.id}/plan/events`);
+	await page.getByRole('link', { name: 'Plan evidence for Access and identity interview' }).click();
+	await expect(item).not.toContainText(`tests ${code}`);
 
 	// An unknown code is refused, in words.
 	await page.goto(`/e/${e.id}/plan/events`);
