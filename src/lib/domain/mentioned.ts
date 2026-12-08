@@ -117,13 +117,13 @@ export function receiveMentionedAsText(
 	}
 }
 
-/** Received documents a mentioned one can join, newest first. */
+/** Received documents a mentioned one can join, newest first; reports the app made are not among them. */
 export function joinCandidates(app: AppDatabase, engagementId: string): { id: string; label: string }[] {
 	return (
 		app.sqlite
 			.prepare(
 				`SELECT id, register_code, title, filename FROM artifact
-				 WHERE engagement_id = ? AND deleted = 0 AND state = 'received'
+				 WHERE engagement_id = ? AND deleted = 0 AND state = 'received' AND origin != 'generated'
 				 ORDER BY created_at DESC`
 			)
 			.all(engagementId) as {

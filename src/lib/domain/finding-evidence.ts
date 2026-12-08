@@ -133,7 +133,15 @@ export async function addFindingEvidence(
 		: null;
 	// Files first (they may be refused); then the note, the planned evidence and the links together.
 	const uploaded = files.length
-		? await uploadArtifacts(app, actor, filesDir, engagementId, files, event ? { eventId: event.id } : {})
+		? await uploadArtifacts(
+				app,
+				actor,
+				filesDir,
+				engagementId,
+				files,
+				// Evidence for a finding, not a document of the auditee's to recognise (#189).
+				event ? { eventId: event.id, kind: 'evidence' } : { kind: 'evidence' }
+			)
 		: [];
 	const failed = uploaded.filter((u) => u.error);
 	if (failed.length) throw new ValidationError(failed.map((u) => `${u.filename}: ${u.error}`).join(' '));

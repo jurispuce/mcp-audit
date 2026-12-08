@@ -106,6 +106,10 @@ export function engagementOverview(app: AppDatabase, engagementId: string): Over
 	);
 
 	const found = documentFindings(app, e.id);
+	const mentioned = n(
+		`SELECT count(*) AS n FROM artifact WHERE engagement_id = ? AND deleted = 0 AND state = 'mentioned'`,
+		e.id
+	);
 	counts.documents = found.total;
 	const cov = coverage(app, e.id);
 	const uncovered = cov.total - cov.covered;
@@ -133,6 +137,7 @@ export function engagementOverview(app: AppDatabase, engagementId: string): Over
 						plural(found.total, 'document'),
 						found.toConfirm ? `${found.toConfirm} kind${found.toConfirm === 1 ? '' : 's'} to confirm` : '',
 						found.withoutKind ? `${found.withoutKind} without a kind` : '',
+						mentioned ? `${mentioned} mentioned, not received` : '',
 						reusedNames.length ? `${reusedNames.join(', ')} found` : ''
 					]
 						.filter(Boolean)

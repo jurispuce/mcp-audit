@@ -2,6 +2,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { AppDatabase } from '#lib/db/client.ts';
 import { AI_ACTIONS, resolveModel, webSearchFor, type AiAction } from '#lib/domain/ai-settings.ts';
+import { getArtifact } from '#lib/domain/artifacts.ts';
+import { documentFindings } from '#lib/domain/recognition.ts';
 import { getEngagement } from '#lib/domain/engagements.ts';
 import { unitCard, unitCards } from '#lib/domain/findings.ts';
 import { planningBrief } from '#lib/domain/plan-inputs.ts';
@@ -182,7 +184,7 @@ export const ACTION_TOOLS: Record<AiAction, string[]> = {
 export function taskText(
 	action: AiAction,
 	ctx: JobContext,
-	opts: { webSearch?: boolean; planningBrief?: string; described?: string[] } = {}
+	opts: { webSearch?: boolean; planningBrief?: string; described?: string[]; unkinded?: string[] } = {}
 ): string {
 	switch (action) {
 		case 'describe_images':
@@ -192,7 +194,9 @@ export function taskText(
 		case 'recognise_documents':
 			return ctx.artifact_id
 				? `Recognise document ${ctx.artifact_id}: read its first pages with get_artifact_text (for a spreadsheet, its sheet and column headings), then record with recognise_documents its kind, the external laws, regulations and standards it says the auditee follows (check each with search_requirements and give the library source code when it is there), and the sites or units it names.`
-				: "Recognise the auditee's documents that have no kind yet and none proposed (list_artifacts; leave out documents with an event_id). For each, read its first pages with get_artifact_text (for a spreadsheet, its sheet and column headings) and decide its kind. Then record them with recognise_documents, a few at a time: the kind, a one-line reason, the external laws, regulations and standards each says the auditee follows (check each with search_requirements and give the library source code when it is there), and the sites or units it names. Say in your summary which documents you could not place.";
+				: opts.unkinded && !opts.unkinded.length
+					? 'Every document the Documents step counts already has a kind or a recognised one to confirm; record nothing and say so.'
+					: `Recognise ${opts.unkinded ? `exactly these documents, the ones the Documents step counts as having no kind: ${opts.unkinded.join('; ')}` : "the auditee's documents that have no kind yet and none proposed (list_artifacts; leave out documents with an event_id)"}. For each, read its first pages with get_artifact_text (for a spreadsheet, its sheet and column headings) and decide its kind. Then record them with recognise_documents, a few at a time: the kind, a one-line reason, the external laws, regulations and standards each says the auditee follows (check each with search_requirements and give the library source code when it is there), and the sites or units it names. Say in your summary which documents you could not place.`;
 		case 'derive_roles':
 			return "Derive the auditee's roles from the engagement's documents. Read the documents, then propose each role with upsert_people, naming the source document and section it was found in.";
 		case 'extract_internal':
@@ -540,8 +544,16 @@ async function runJob(app: AppDatabase, jobId: string, signal: AbortSignal, deps
 			}
 			return 'turns';
 		};
+		// The documents the Documents step counts as without a kind, so the run and the step agree (#189).
+		const unkinded =
+			job.action === 'recognise_documents' && job.engagementId
+				? documentFindings(app, job.engagementId).withoutKindIds.map((id) => {
+						const a = getArtifact(app, id);
+						return `${[a.registerCode, a.displayName].filter(Boolean).join(' ')} (id ${id})`;
+					})
+				: undefined;
 		const taskFor = (ctx: JobContext) =>
-			`Action: ${job.action}\nContext: ${JSON.stringify(described.length ? { ...ctx, described } : ctx)}\n\n${taskText(job.action, ctx, { webSearch, planningBrief, described })}`;
+			`Action: ${job.action}\nContext: ${JSON.stringify(described.length ? { ...ctx, described } : ctx)}\n\n${taskText(job.action, ctx, { webSearch, planningBrief, described, unkinded: ctx.artifact_id ? undefined : unkinded })}`;
 
 		// Propose findings for the whole engagement goes through the units without a finding in batches,
 		// each a conversation of its own, so a long list fits and a run again continues with the rest (#168).

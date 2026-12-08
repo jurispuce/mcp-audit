@@ -53,6 +53,8 @@ describe('evidence added while deciding a finding (#179)', () => {
 			expect.stringMatching(/^SYS-\d\d$/)
 		]);
 		expect(r.artifacts[1]!.displayName).toMatch(/^Auditor's note on /);
+		// Evidence for the finding, so the Documents step does not count it as without a kind (#189).
+		expect(r.artifacts.map((a) => a.kind)).toEqual(['evidence', 'record']);
 		const links = listLinks(app, e.id).filter(
 			(l) => l.evidenceItemId === item.id && r.artifacts.some((a) => a.id === l.artifactId)
 		);

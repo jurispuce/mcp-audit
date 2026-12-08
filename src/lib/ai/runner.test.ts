@@ -531,6 +531,14 @@ describe('Describe images (#119)', () => {
 			'Describe the images of the engagement that have no description yet.'
 		);
 	});
+
+	it('recognising documents names exactly those the Documents step counts as without a kind (#189)', () => {
+		const some = taskText('recognise_documents', {}, { unkinded: ['SYS-21 shot.png (id a1)'] });
+		expect(some).toContain(
+			'exactly these documents, the ones the Documents step counts as having no kind: SYS-21 shot.png (id a1)'
+		);
+		expect(taskText('recognise_documents', {}, { unkinded: [] })).toMatch(/record nothing and say so/);
+	});
 });
 
 describe('Reword with AI (#151)', () => {
