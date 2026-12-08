@@ -4,9 +4,19 @@
 	/**
 	 * A document that was mentioned and has now arrived (#137): give its file, or its text (for example an
 	 * answer by email). The same document becomes received, so its mentions and history stay connected.
+	 * When it is a document already received, the mention joins that one (#185).
 	 */
-	let { artifactId, title }: { artifactId: string; title: string } = $props();
-	let mode = $state<'file' | 'text' | null>(null);
+	let {
+		artifactId,
+		title,
+		received = []
+	}: {
+		artifactId: string;
+		title: string;
+		/** Documents already received that this one may be (#185). */
+		received?: { id: string; label: string }[];
+	} = $props();
+	let mode = $state<'file' | 'text' | 'join' | null>(null);
 	const p = $derived(`rcv-${artifactId.slice(0, 8)}`);
 	const after =
 		() =>
@@ -36,7 +46,27 @@
 			aria-label="Add {title} as text"
 			onclick={() => (mode = 'text')}>Add as text</button
 		>
+		{#if received.length}<button
+				class="au-btn au-btn--small au-btn--ghost"
+				type="button"
+				aria-label="{title} is a document already received"
+				onclick={() => (mode = 'join')}>It's a document already received</button
+			>{/if}
 	</span>
+{:else if mode === 'join'}
+	<form method="POST" action="?/joinMentioned" class="au-row au-wrap" use:enhance={after}>
+		<input type="hidden" name="id" value={artifactId} />
+		<span class="au-field"
+			><label for="{p}-to">{title} is</label><select id="{p}-to" name="to" required>
+				<option value="">Choose the document</option>
+				{#each received as d (d.id)}<option value={d.id}>{d.label}</option>{/each}
+			</select></span
+		>
+		<button class="au-btn au-btn--small au-btn--primary" type="submit">Use this document</button>
+		<button class="au-btn au-btn--small au-btn--ghost" type="button" onclick={() => (mode = null)}
+			>Cancel</button
+		>
+	</form>
 {:else if mode === 'file'}
 	<form
 		method="POST"

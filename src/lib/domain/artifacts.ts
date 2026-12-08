@@ -6,7 +6,7 @@ import type { AppDatabase } from '#lib/db/client.ts';
 import { xlsxSheets } from './xlsx-text';
 import { indexText, removeFromIndex } from '#lib/db/fts.ts';
 import { engagementGuard, getEngagement } from './engagements';
-import { NotFoundError, ValidationError } from './errors';
+import { DuplicateFileError, NotFoundError, ValidationError } from './errors';
 import { registerEntity } from './registry';
 import {
 	createEntity,
@@ -840,8 +840,9 @@ function refuseDuplicate(app: AppDatabase, engagementId: string, hash: string, h
 		.prepare('SELECT id FROM artifact WHERE engagement_id = ? AND file_hash = ? AND deleted = 0')
 		.get(engagementId, hash) as { id: string } | undefined;
 	if (dup)
-		throw new ValidationError(
-			`This content is already in the engagement as ${getArtifact(app, dup.id).displayName}${hint}.`
+		throw new DuplicateFileError(
+			`This content is already in the engagement as ${getArtifact(app, dup.id).displayName}${hint}.`,
+			dup.id
 		);
 }
 
@@ -867,7 +868,7 @@ export function addMentionedDocument(
 	return getArtifact(app, String(row.id));
 }
 
-function mentionedOf(app: AppDatabase, engagementId: string, id: string): Artifact {
+export function mentionedOf(app: AppDatabase, engagementId: string, id: string): Artifact {
 	const a = getEngagementArtifact(app, engagementId, id);
 	if (a.state !== 'mentioned') throw new ValidationError(`${a.displayName} was already received.`);
 	return a;
@@ -894,8 +895,9 @@ export async function receiveMentionedFile(
 		.prepare('SELECT id FROM artifact WHERE engagement_id = ? AND file_hash = ? AND deleted = 0')
 		.get(engagementId, hash) as { id: string } | undefined;
 	if (dup)
-		throw new ValidationError(
-			`This file is already in the engagement as ${getArtifact(app, dup.id).displayName}; use that document instead.`
+		throw new DuplicateFileError(
+			`This file is already in the engagement as ${getArtifact(app, dup.id).displayName}; use that document instead.`,
+			dup.id
 		);
 	storeFile(filesDir, file.bytes);
 	const ex = await extractText(file.bytes, file.name, file.type);

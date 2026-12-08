@@ -16,6 +16,16 @@ export class ValidationError extends DomainError {
 	}
 }
 
+/** The file or text is already in the engagement as another document (#185): `existingId` names it. */
+export class DuplicateFileError extends ValidationError {
+	constructor(
+		message: string,
+		readonly existingId: string
+	) {
+		super(message);
+	}
+}
+
 export class NotFoundError extends DomainError {
 	override readonly status = 404;
 	override readonly code = 'not_found';

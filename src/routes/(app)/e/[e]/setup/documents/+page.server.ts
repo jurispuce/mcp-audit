@@ -37,12 +37,15 @@ import { bulkMessage, reviewProposalItems } from '#lib/domain/proposals.ts';
 import { linkReceivedDocuments } from '#lib/domain/received-documents.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { formFailure, formValues, uiActor } from '#lib/server/http.ts';
+import { joinCandidates } from '#lib/domain/mentioned.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ params }) => {
 	const app = appDatabase();
 	return {
 		documents: listArtifacts(app, params.e),
+		// What a mentioned document can turn out to be (#185).
+		received: joinCandidates(app, params.e),
 		// Files that look like a new version of an earlier document (#146).
 		earlier: earlierVersions(params.e),
 		internal: listInternal(app, params.e),
