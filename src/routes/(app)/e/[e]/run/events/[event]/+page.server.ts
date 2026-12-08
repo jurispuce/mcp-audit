@@ -109,7 +109,7 @@ export const actions: Actions = {
 	},
 	status: async ({ request, locals, params }) => {
 		const data = await request.formData();
-		const values = formValues(data, ['status', 'promised_by', 'promised_due']);
+		const values = formValues(data, ['status', 'promised_by', 'promised_due', 'closed_reason']);
 		try {
 			updateEvidence(
 				appDatabase(),
@@ -121,7 +121,8 @@ export const actions: Actions = {
 					status: values.status,
 					...(values.status === 'promised'
 						? { promised_by: values.promised_by || null, promised_due: values.promised_due || null }
-						: {})
+						: {}),
+					...(values.status === 'missing' ? { closed_reason: values.closed_reason || null } : {})
 				}
 			);
 			return { success: 'Evidence updated.' };

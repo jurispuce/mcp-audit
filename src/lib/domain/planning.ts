@@ -70,7 +70,7 @@ export const STATUS_LABELS: Record<EvidenceStatus, string> = {
 	received: 'Received',
 	partial: 'Partly received',
 	promised: 'Promised',
-	missing: 'Missing'
+	missing: 'Will not be provided'
 };
 export const PLAN_STATUSES = ['draft', 'sent', 'agreed'] as const;
 export type PlanStatus = (typeof PLAN_STATUSES)[number];
@@ -254,9 +254,19 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 		'proposed',
 		'position',
 		'rewrite_proposal',
-		'ref_code'
+		'ref_code',
+		'closed_reason'
 	],
-	detailColumns: ['text', 'kind', 'criticality', 'status', 'promised_by', 'promised_due', 'proposed'],
+	detailColumns: [
+		'text',
+		'kind',
+		'criticality',
+		'status',
+		'closed_reason',
+		'promised_by',
+		'promised_due',
+		'proposed'
+	],
 	fieldLabels: {
 		text: 'Expected evidence',
 		kind: 'Kind',
@@ -271,7 +281,8 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 		event_id: 'Event',
 		position: 'Position',
 		rewrite_proposal: 'Proposed rewrite',
-		ref_code: 'Identifier'
+		ref_code: 'Identifier',
+		closed_reason: 'Why it will not be provided'
 	},
 	formatValue(column, value) {
 		if (column === 'kind') return KIND_LABELS[value as EvidenceKind] ?? String(value ?? '');
@@ -337,8 +348,14 @@ export const evidenceDefinition: EntityDefinition = registerEntity({
 				input.status || 'planned',
 				EVIDENCE_STATUSES,
 				'status',
-				'Status is planned, received, partly received, promised or missing.'
+				'Status is planned, received, partly received, promised or will not be provided.'
 			);
+		// Will not be provided closes the item, so it says why (#193); another status clears the reason.
+		if ('closed_reason' in input) out.closed_reason = optional(input.closed_reason);
+		const status = out.status ?? existing?.status;
+		if (out.status === 'missing' && existing?.status !== 'missing' && !optional(input.closed_reason))
+			throw new ValidationError('Say why it will not be provided.', { closed_reason: 'Required' });
+		if (status !== 'missing' && existing?.closed_reason) out.closed_reason = null;
 		if ('promised_by' in input) out.promised_by = optional(input.promised_by);
 		if ('promised_due' in input) {
 			const d = optional(input.promised_due);
@@ -500,6 +517,8 @@ export interface EvidenceItem {
 	status: EvidenceStatus;
 	promisedBy: string | null;
 	promisedDue: string | null;
+	/** Why it will not be provided (#193). */
+	closedReason: string | null;
 	proposed: boolean;
 	/** AI's proposal to reword the item or drop it (#121), waiting for a person. */
 	rewrite: EvidenceRewrite | null;
@@ -596,6 +615,7 @@ export function listEvidence(
 				status: r.status as EvidenceStatus,
 				promisedBy: (r.promised_by as string | null) ?? null,
 				promisedDue: (r.promised_due as string | null) ?? null,
+				closedReason: (r.closed_reason as string | null) ?? null,
 				proposed: Number(r.proposed) === 1,
 				rewrite: rewriteOf(r.rewrite_proposal),
 				version: Number(r.current_version)
@@ -730,6 +750,8 @@ export interface EvidenceInput {
 	status?: string;
 	promised_by?: string | null;
 	promised_due?: string | null;
+	/** Why it will not be provided (#193): needed when the status becomes missing. */
+	closed_reason?: string | null;
 }
 
 /** The default criticality for evidence: the highest criticality of its requirements (risks or override). */

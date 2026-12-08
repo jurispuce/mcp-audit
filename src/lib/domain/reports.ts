@@ -136,7 +136,11 @@ export function buildPostEventReport(
 					'evidence item': evidenceLabel(x),
 					'requirement reference': [x.requirementRefs.join(', '), testsLine(x)].filter(Boolean).join('; '),
 					'not yet provided / partly provided':
-						x.status === 'partial' ? words.partlyProvided : words.notProvided
+						x.status === 'partial'
+							? words.partlyProvided
+							: x.status === 'missing'
+								? words.willNotBeProvided(x.closedReason ?? '')
+								: words.notProvided
 				})),
 			'Agreed follow-ups': [
 				...promised.map((x) => ({

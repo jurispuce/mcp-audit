@@ -319,6 +319,47 @@ test('Run, Evidence: all planned evidence across events, filtered in the address
 	await expect(page.getByText('Leaver list for 2026 with account disable dates')).toHaveCount(0);
 });
 
+test('evidence that will not be provided is closed with a reason, as a limitation, and step 4.3 shows what is still open (#193)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	// Where step 4.3 leads while evidence is still expected (the overview test checks the link).
+	await page.goto(`/e/${e.id}/run/evidence?status=waiting`);
+	const rows = page.getByRole('list', { name: 'All planned evidence' }).getByRole('listitem');
+	const open = await rows.count();
+	expect(open).toBeGreaterThan(1);
+
+	// One at a time: choosing Will not be provided asks why first.
+	const first = rows.first();
+	await first.getByLabel(/^Status of EV-\d+$/).selectOption('missing');
+	await first.getByLabel('Why it will not be provided').fill('The auditee has no such record.');
+	await first.getByRole('button', { name: 'Close it' }).click();
+	await expect(page.getByRole('status')).toHaveText('Evidence updated.');
+	await expect(rows).toHaveCount(open - 1);
+
+	// Several at once, recorded as a new limitation.
+	const close = page.getByTestId('close-evidence');
+	await rows
+		.nth(0)
+		.getByLabel(/^Select EV-\d+ to close$/)
+		.check();
+	await rows
+		.nth(1)
+		.getByLabel(/^Select EV-\d+ to close$/)
+		.check();
+	await close.getByLabel('Why it will not be provided').fill('Not handed over by the end of fieldwork.');
+	await close.getByLabel('Record it as').selectOption('new');
+	await close.getByRole('button', { name: 'Close 2 as will not be provided' }).click();
+	await expect(page.getByRole('status')).toContainText(
+		'2 closed as will not be provided. Recorded as limitation L-'
+	);
+	await expect(rows).toHaveCount(open - 3);
+
+	await page.goto(`/e/${e.id}/run/evidence?status=missing`);
+	await expect(rows).toHaveCount(3);
+	await expect(rows.first()).toContainText('will not be provided:');
+});
+
 test('a mentioned document arrives: add its file or its text, and it is received in place (#137)', async ({
 	page
 }) => {

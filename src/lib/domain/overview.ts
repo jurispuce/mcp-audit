@@ -91,8 +91,9 @@ export function engagementOverview(app: AppDatabase, engagementId: string): Over
 		'SELECT count(*) AS n FROM evidence_item WHERE engagement_id = ? AND deleted = 0 AND proposed = 0',
 		e.id
 	);
+	// Still expected: planned or promised (#193). Will not be provided closes an item, with its reason.
 	const stillPlanned = n(
-		`SELECT count(*) AS n FROM evidence_item WHERE engagement_id = ? AND deleted = 0 AND proposed = 0 AND status = 'planned'`,
+		`SELECT count(*) AS n FROM evidence_item WHERE engagement_id = ? AND deleted = 0 AND proposed = 0 AND status IN ('planned', 'promised')`,
 		e.id
 	);
 	const approved = n(
@@ -210,7 +211,8 @@ export function engagementOverview(app: AppDatabase, engagementId: string): Over
 		},
 		report: {
 			done: evidence > 0 && stillPlanned === 0 && postEventReports >= held && held > 0,
-			fact: `${plural(postEventReports, 'post-event report')} exported · ${stillPlanned} evidence still planned`
+			fact: `${plural(postEventReports, 'post-event report')} exported · ${stillPlanned} evidence still open`,
+			...(stillPlanned ? { screen: '/run/evidence?status=waiting' } : {})
 		},
 		propose: {
 			done: counts.units > 0 && withFinding >= counts.units,

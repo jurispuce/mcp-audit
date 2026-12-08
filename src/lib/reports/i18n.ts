@@ -126,6 +126,8 @@ export interface EventWords {
 	form: Record<string, string>;
 	notProvided: string;
 	partlyProvided: string;
+	/** Closed as will not be provided (#193), with the reason. */
+	willNotBeProvided: (reason: string) => string;
 	noDate: string;
 	noDateAgreed: string;
 	nothing: string;
@@ -144,6 +146,7 @@ const EVENT_EN: EventWords = {
 	},
 	notProvided: 'not yet provided',
 	partlyProvided: 'partly provided',
+	willNotBeProvided: (r) => `will not be provided${r ? `: ${r}` : ''}`,
 	noDate: 'date to be agreed',
 	noDateAgreed: 'no date agreed',
 	nothing: 'None.',
@@ -161,6 +164,7 @@ const EVENT_LV: EventWords = {
 	},
 	notProvided: 'vēl nav iesniegts',
 	partlyProvided: 'iesniegts daļēji',
+	willNotBeProvided: (r) => `netiks iesniegts${r ? `: ${r}` : ''}`,
 	noDate: 'datums jāsaskaņo',
 	noDateAgreed: 'datums nav saskaņots',
 	nothing: 'Nav.',
@@ -299,7 +303,7 @@ const FINDINGS_EN: FindingsWords = {
 		received: 'Received',
 		partial: 'Partly received',
 		promised: 'Promised',
-		missing: 'Missing'
+		missing: 'Will not be provided'
 	},
 	signOffRoles: { lead_auditor: 'Lead auditor', auditor: 'Auditor', reviewer: 'Reviewer' }
 };
@@ -361,7 +365,7 @@ const FINDINGS_LV: FindingsWords = {
 		received: 'Saņemts',
 		partial: 'Daļēji saņemts',
 		promised: 'Apsolīts',
-		missing: 'Trūkst'
+		missing: 'Netiks iesniegts'
 	},
 	signOffRoles: { lead_auditor: 'Vadošais auditors', auditor: 'Auditors', reviewer: 'Recenzents' }
 };

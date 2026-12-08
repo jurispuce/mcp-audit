@@ -150,9 +150,11 @@ export function proposeRewrite(
 	const p: EvidenceRewrite = { action, explanation };
 	if (action === 'status') {
 		if (input.status !== 'received' && input.status !== 'partial' && input.status !== 'missing')
-			throw new ValidationError('Status is received, partial or missing.', { status: 'Invalid' });
+			throw new ValidationError('Status is received, partial or missing (will not be provided).', {
+				status: 'Invalid'
+			});
 		if (input.status === x.status)
-			throw new ValidationError(`The item is already ${STATUS_LABELS[x.status].toLowerCase()}.`);
+			throw new ValidationError(`Its status is already ${STATUS_LABELS[x.status]}.`);
 		p.status = input.status;
 	} else if (action === 'not_needed') {
 		if (str(input.note)) p.note = str(input.note);
@@ -217,7 +219,12 @@ export function acceptRewrite(
 			evidenceDefinition,
 			id,
 			x.version,
-			{ status: p.status, rewrite_proposal: null },
+			{
+				status: p.status,
+				rewrite_proposal: null,
+				// What AI read in the notes is why it will not be provided (#193).
+				...(p.status === 'missing' ? { closed_reason: p.explanation } : {})
+			},
 			`${STATUS_LABELS[p.status!]}, as proposed`
 		);
 		return { item: itemOf(app, engagementId, id), notNeeded: null };
@@ -421,7 +428,13 @@ export function evidenceRegister(
 		});
 	const rows = all.filter(
 		({ item: x, waiting }) =>
-			(!filter.status || (filter.status === 'open' ? x.status !== 'received' : x.status === filter.status)) &&
+			(!filter.status ||
+				(filter.status === 'open'
+					? x.status !== 'received'
+					: // Still expected (#193): what step 4.3 counts.
+						filter.status === 'waiting'
+						? x.status === 'planned' || x.status === 'promised'
+						: x.status === filter.status)) &&
 			(!filter.event || x.eventId === filter.event) &&
 			(!filter.requirement || x.requirementIds.includes(filter.requirement)) &&
 			(!filter.criticality || x.criticality === filter.criticality) &&

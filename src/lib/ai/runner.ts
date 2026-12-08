@@ -162,6 +162,7 @@ export const ACTION_TOOLS: Record<AiAction, string[]> = {
 		'render_findings_report',
 		'set_report_basis'
 	],
+	suggest_closure: ['list_events', 'get_event_status', 'propose_evidence_rewrite'],
 	complete_findings: [
 		'get_engagement_overview',
 		'get_assessment_unit',
@@ -257,6 +258,8 @@ End with a summary per file: what it is, what you proposed (kind, how many inter
 			return `Review the auditee's answers to the non-conformities (list_cap_responses), each against its finding (get_assessment_unit with the unit of the finding's requirement where you need it). For each answer, add one comment with add_comment on entity_type cap_response and the answer's id, saying plainly: whether the correction removes the immediate problem; whether the root cause explains why it happened or only restates the finding; whether the corrective action addresses that cause and would stop it happening again; whether the owner and due date are given and the date is realistic; and for a disputed one, whether the dispute brings new evidence and whether the grade should stand, with your reason. Do not change any answer or finding: the auditor decides. End with a short summary of which answers are good enough and which need to go back to the auditee.`;
 		case 'write_report':
 			return `Draft page one's verdict and the conclusion of the findings report. Read the engagement (get_engagement_overview: the report basis, limitations, counts) and the report as it stands with render_findings_report (markdown only; it also gives the six checks before sending). Then call set_report_basis once with: verdict, the overall verdict in one sentence a manager can act on, naming the most important result; and conclusion, the conformity opinion against the criteria in two or three sentences, and what happens next (the auditee's action plan for the non-conformities, follow-up, the next audit). Write in the report language. State only what the approved findings and limitations show; no advice that would fit any organisation. They are proposals for the lead auditor. End with a summary listing each check that fails and what would fix it.`;
+		case 'suggest_closure':
+			return "Find the planned evidence the auditee will not provide. Take the held events from list_events, and read each with get_event_status: its notes and its planned evidence. For each item still planned or promised, decide from the notes whether it will not come: the auditee said it does not exist, will not or cannot share it, nobody owns it, or it was refused. For those only, propose status missing with propose_evidence_rewrite (action status), with the explanation being the reason in one sentence, citing the note's time and words. Leave out items the notes say will come later, and items the notes do not mention. End with a short summary: how many you proposed to close, per event, and which open items you left because the notes say nothing.";
 		case 'complete_findings': {
 			const units = ctx.unit_ids ? ctx.unit_ids.split(',') : ctx.unit_id ? [ctx.unit_id] : [];
 			const which = units.length

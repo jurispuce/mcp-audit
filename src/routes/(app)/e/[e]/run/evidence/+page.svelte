@@ -3,6 +3,7 @@
 	import { enhance } from '$app/forms';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import LinkEditor from '#lib/components/run/LinkEditor.svelte';
+	import AiAction from '#lib/components/ai/AiAction.svelte';
 
 	/** Run, Evidence (#132): all planned evidence across events, filterable; the filter lives in the address. */
 	let { data, form } = $props();
@@ -16,6 +17,11 @@
 		planned: ''
 	};
 	const statusLabel = $derived(new Map(data.statuses));
+	// Close what will not be provided (#193): the selected items, and the one whose reason is being written.
+	const expected = (status: string) => status === 'planned' || status === 'promised';
+	const openRows = $derived(data.rows.filter((r) => expected(r.item.status) && !r.item.proposed));
+	let chosen = $state<string[]>([]);
+	let closing = $state<string | null>(null);
 	const filtered = $derived(
 		!!(f.status || f.event || f.requirement || f.criticality || f.kind || f.proposals || f.q)
 	);
@@ -61,6 +67,8 @@
 			><label for="ev-status">Status</label><select id="ev-status" name="status"
 				><option value="">Any</option><option value="open" selected={f.status === 'open'}
 					>Open (not received)</option
+				><option value="waiting" selected={f.status === 'waiting'}
+					>Still expected (planned or promised)</option
 				>{#each data.statuses as [v, l] (v)}<option value={v} selected={f.status === v}>{l}</option
 					>{/each}</select
 			></span
@@ -121,6 +129,59 @@
 		>{/each}
 </p>
 
+{#if openRows.length}
+	<section class="au-item" aria-labelledby="close-title" data-testid="close-evidence">
+		<h2 class="au-section__title" id="close-title">Close what will not be provided</h2>
+		<p class="au-muted">
+			Select the evidence the auditee will not provide. It is no longer expected, keeps the reason, and can be
+			recorded as a limitation that the Not verified findings on its requirements name.
+		</p>
+		<AiAction
+			action="suggest_closure"
+			label="Suggest which to close"
+			hint="Reads the event notes and proposes Will not be provided, with the reason, where the auditee said it will not come. You accept each one."
+		/>
+		<form
+			id="close-selected"
+			method="POST"
+			action={act('close')}
+			class="au-form"
+			use:enhance={() =>
+				async ({ update, result: r }) => {
+					await update({ reset: r.type === 'success' });
+					if (r.type === 'success') chosen = [];
+				}}
+		>
+			<span class="au-field au-wide"
+				><label for="close-reason">Why it will not be provided</label><input
+					id="close-reason"
+					name="reason"
+					required
+				/></span
+			>
+			<span class="au-field"
+				><label for="close-limitation">Record it as</label><select id="close-limitation" name="limitation"
+					><option value="new">A new limitation</option><option value="none">No limitation</option
+					>{#each data.limitations as l (l.id)}<option value={l.id}
+							>{l.refCode} {l.text.length > 70 ? `${l.text.slice(0, 70)}…` : l.text}</option
+						>{/each}</select
+				></span
+			>
+			<span class="au-row au-wrap au-wide">
+				<button class="au-btn au-btn--primary" type="submit" disabled={!chosen.length}
+					>Close {chosen.length || ''} as will not be provided</button
+				>
+				<button
+					class="au-btn au-btn--small au-btn--ghost"
+					type="button"
+					onclick={() => (chosen = openRows.map((r) => r.item.id))}
+					>Select all {openRows.length} listed</button
+				>
+			</span>
+		</form>
+	</section>
+{/if}
+
 {#if data.rows.length === 0}
 	<div class="au-empty">
 		{data.total
@@ -133,6 +194,16 @@
 			{@const x = r.item}
 			<li class="au-evidence" data-testid="register-{x.refCode}" data-status={x.status}>
 				<span class="au-evidence__text">
+					{#if expected(x.status) && !x.proposed}<label class="au-check-row"
+							><input
+								type="checkbox"
+								form="close-selected"
+								name="ids"
+								value={x.id}
+								bind:group={chosen}
+								aria-label="Select {x.refCode} to close"
+							/> Select</label
+						>{/if}
 					<a class="au-titlelink" href="?item=evidence_item:{x.id}" data-sveltekit-reset="false"
 						><span class="au-ref">{x.refCode}</span> {x.text}</a
 					>
@@ -143,8 +214,40 @@
 							? ` · tests ${x.internalSources.map((s) => (s.where ? `${s.ref} (${s.where})` : s.ref)).join(', ')}`
 							: ''}{x.status === 'promised'
 							? ` · promised${x.promisedBy ? ` by ${x.promisedBy}` : ''}${x.promisedDue ? `, due ${x.promisedDue}` : ''}`
+							: ''}{x.status === 'missing' && x.closedReason
+							? ` · will not be provided: ${x.closedReason}`
 							: ''}</span
 					>
+					{#if closing === x.id}
+						<form
+							method="POST"
+							action={act('status')}
+							class="au-row au-wrap"
+							data-testid="close-form"
+							use:enhance={() =>
+								async ({ update, result: r }) => {
+									await update({ reset: false });
+									if (r.type === 'success') closing = null;
+								}}
+						>
+							<input type="hidden" name="id" value={x.id} />
+							<input type="hidden" name="base_version" value={x.version} />
+							<input type="hidden" name="status" value="missing" />
+							<span class="au-field au-grow"
+								><label for="why-{x.id}">Why it will not be provided</label><input
+									id="why-{x.id}"
+									name="closed_reason"
+									required
+								/></span
+							>
+							<button class="au-btn au-btn--small au-btn--primary" type="submit">Close it</button>
+							<button
+								class="au-btn au-btn--small au-btn--ghost"
+								type="button"
+								onclick={() => (closing = null)}>Cancel</button
+							>
+						</form>
+					{/if}
 					<span class="au-crit au-crit--{x.criticality}"
 						>{x.criticality.charAt(0).toUpperCase() + x.criticality.slice(1)} criticality</span
 					>
@@ -215,7 +318,19 @@
 						<input type="hidden" name="id" value={x.id} />
 						<input type="hidden" name="base_version" value={x.version} />
 						<label class="au-visually-hidden" for="rs-{x.id}">Status of {x.refCode}</label>
-						<select id="rs-{x.id}" name="status" onchange={(e) => e.currentTarget.form?.requestSubmit()}>
+						<select
+							id="rs-{x.id}"
+							name="status"
+							onchange={(e) => {
+								// Will not be provided asks for the reason first (#193).
+								if (e.currentTarget.value === 'missing') {
+									closing = x.id;
+									e.currentTarget.value = x.status;
+									return;
+								}
+								e.currentTarget.form?.requestSubmit();
+							}}
+						>
 							{#each data.statuses as [v, l] (v)}<option value={v} selected={x.status === v}>{l}</option
 								>{/each}
 						</select>
