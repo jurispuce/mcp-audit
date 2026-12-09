@@ -435,13 +435,10 @@
 					data-testid="rtr-{name(r)}"
 				>
 					<div class="au-rtr__row">
-						<span
-							><input
-								type="checkbox"
-								bind:group={selected}
-								value={r.unitId}
-								aria-label="Select {name(r)}"
-							/></span
+						<label class="au-rtr__pick"
+							><input type="checkbox" bind:group={selected} value={r.unitId} /><span
+								class="au-visually-hidden">Select {name(r)}</span
+							></label
 						>
 						<span class="au-rtr__req"
 							><span><span class="au-ref">{r.refCode}</span> <strong>{r.title}</strong></span>
