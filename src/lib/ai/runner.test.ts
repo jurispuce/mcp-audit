@@ -8,7 +8,15 @@ import { assignModels, checkModel, saveGateway } from '#lib/domain/ai-settings.t
 import type { Engagement } from '#lib/domain/engagements.ts';
 import { findingScaleOf, updateEngagement, getEngagement } from '#lib/domain/engagements.ts';
 import { listLinks } from '#lib/domain/execution.ts';
-import { approveFinding, listFindings, saveDraft, unitCard, unitCards } from '#lib/domain/findings.ts';
+import {
+	approveFinding,
+	listFindings,
+	relatedUnits,
+	saveDraft,
+	unitCard,
+	unitCards
+} from '#lib/domain/findings.ts';
+import { selectRequirements } from '#lib/domain/selection.ts';
 import { addLimitation } from '#lib/domain/limitations.ts';
 import { addItemEvidence } from '#lib/domain/finding-evidence.ts';
 import { artifactExtra, getArtifact, getArtifactText, uploadArtifacts } from '#lib/domain/artifacts.ts';
@@ -649,6 +657,55 @@ describe('Redraft with AI from evidence after fieldwork (#206)', () => {
 			/^Redraft the findings of these assessment units/
 		);
 		await expect(run('propose_findings', { redraft: '1' })).rejects.toThrow(/Choose the findings to redraft/);
+	});
+});
+
+describe('A finding stays on its own requirement (#208)', () => {
+	it('names the heading, the sub-requirements and the units on the same evidence, and proposes headings last', () => {
+		const nis2 = getSourceByCode(app, 'nis2')!;
+		const heading = findRequirement(app, nis2.id, 'Art. 21(2)') ?? findRequirement(app, nis2.id, 'Art. 21');
+		expect(heading).toBeTruthy();
+		selectRequirements(app, human, e.id, [heading!.id]);
+		const cards = unitCards(app, e.id);
+		const sub = cards.find(
+			(c) =>
+				c.refCode.startsWith(`${heading!.refCode}(`) &&
+				cards.some((h) => h.requirementId === heading!.id && h.scopeId === c.scopeId)
+		)!;
+		const head = cards.find((c) => c.requirementId === heading!.id && c.scopeId === sub.scopeId)!;
+
+		const ofHead = relatedUnits(app, e.id, head.unitId);
+		expect(ofHead.parent).toBeNull();
+		expect(ofHead.children.map((u) => u.refCode)).toContain(sub.refCode);
+		expect(ofHead.children.every((u) => u.refCode.startsWith(head.refCode))).toBe(true);
+		const ofSub = relatedUnits(app, e.id, sub.unitId);
+		expect(ofSub.parent?.unitId).toBe(head.unitId);
+		expect(ofSub.children).toEqual([]);
+
+		// A sibling whose finding relies on the same evidence is named, with that finding in short.
+		const sibling = cards.find(
+			(c) => c.scopeId === sub.scopeId && c.unitId !== sub.unitId && c.unitId !== head.unitId
+		)!;
+		const shared = listEvidence(app, e.id)[0]!.id;
+		saveDraft(app, human, e.id, sibling.unitId, {
+			findingValueId: findingScaleOf(app, e.id).find((v) => v.code === 'na')!.id,
+			rationale: 'No competence records.',
+			statement: 'No training records were provided (DOC-01).',
+			evidenceItemIds: [shared]
+		});
+		const again = relatedUnits(app, e.id, sub.unitId, [shared]);
+		expect(again.sameEvidence.map((u) => [u.unitId, u.finding?.statement])).toEqual([
+			[sibling.unitId, 'No training records were provided (DOC-01).']
+		]);
+
+		// The whole engagement is proposed with headings after their sub-requirements.
+		const order = findingBatchesFor(app, {
+			action: 'propose_findings',
+			context: { engagement_id: e.id }
+		})!.flat();
+		expect(order.indexOf(head.unitId)).toBeGreaterThan(order.indexOf(sub.unitId));
+		expect(taskText('propose_findings', { unit_ids: 'a,b' })).toMatch(/Stay on the requirement/);
+		expect(taskText('complete_findings', { unit_ids: 'a' })).toMatch(/refer to that finding by its F code/);
 	});
 });
 

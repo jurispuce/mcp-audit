@@ -9,7 +9,9 @@
 		label,
 		options,
 		placeholder = 'Type to search',
-		max = 8
+		max = 8,
+		onchoose,
+		listWhenEmpty = true
 	}: {
 		id: string;
 		name: string;
@@ -17,6 +19,10 @@
 		options: { id: string; label: string }[];
 		placeholder?: string;
 		max?: number;
+		/** Told of each choice, and of null when it is changed. */
+		onchoose?: (o: { id: string; label: string } | null) => void;
+		/** Show the first options before anything is typed; off where space is short. */
+		listWhenEmpty?: boolean;
 	} = $props();
 	let query = $state('');
 	let chosen = $state<{ id: string; label: string } | null>(null);
@@ -42,6 +48,7 @@
 					onclick={() => {
 						chosen = null;
 						query = '';
+						onchoose?.(null);
 					}}>Change</button
 				>
 			</span></span
@@ -58,15 +65,22 @@
 				aria-controls="{id}-list"
 			/>
 		</span>
-		<ul class="au-picker" id="{id}-list" aria-label="Matches">
-			{#each matches as o (o.id)}
-				<li>
-					<button class="au-picker__opt" type="button" onclick={() => (chosen = o)}>{o.label}</button>
-				</li>
-			{:else}
-				<li class="au-muted">Nothing matches “{query}”.</li>
-			{/each}
-			{#if more > 0}<li class="au-muted">{more} more; type more of the name.</li>{/if}
-		</ul>
+		{#if listWhenEmpty || words.length}<ul class="au-picker" id="{id}-list" aria-label="Matches">
+				{#each matches as o (o.id)}
+					<li>
+						<button
+							class="au-picker__opt"
+							type="button"
+							onclick={() => {
+								chosen = o;
+								onchoose?.(o);
+							}}>{o.label}</button
+						>
+					</li>
+				{:else}
+					<li class="au-muted">Nothing matches “{query}”.</li>
+				{/each}
+				{#if more > 0}<li class="au-muted">{more} more; type more of the name.</li>{/if}
+			</ul>{/if}
 	{/if}
 </div>

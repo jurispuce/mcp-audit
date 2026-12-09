@@ -338,5 +338,41 @@ describe('evidence after fieldwork, from Conclusions (#206)', () => {
 			proposedRevision: null
 		});
 		expect(now.value?.code).toBe('c');
+
+		// The auditor's own conclusion wins over AI's (#208): another value, rationale and statement.
+		const obs = scale.find((v) => !['na', 'c'].includes(v.code) && !v.isNonconformity)!;
+		proposeFinding(app, bot as Actor, e.id, c.unitId, { findingValueId: na.id, rationale: 'Still missing.' });
+		now = acceptRevision(app, human, e.id, now.id, {
+			findingValueId: obs.id,
+			rationale: 'This audit is itself the internal audit held.',
+			statement: 'The internal audit was held (OBV-01).'
+		});
+		expect(now).toMatchObject({ status: 'approved', statement: 'The internal audit was held (OBV-01).' });
+		expect(now.value?.code).toBe(obs.code);
+		proposeFinding(app, bot as Actor, e.id, c.unitId, { findingValueId: na.id, rationale: 'x' });
+		expect(() => acceptRevision(app, human, e.id, now.id, { findingValueId: 'nope' })).toThrow(/scale/);
+	});
+
+	it('a document already received needs no choice of planned evidence, and keeps the date it was received', async () => {
+		const c = unitCards(app, e.id).find((x) => x.evidence.length)!;
+		const first = Date.UTC(2026, 10, 20, 9, 0);
+		const r = await addFindingEvidence(app, human, files, e.id, c.unitId, {
+			files: [{ name: 'audit-procedure.txt', type: 'text/plain', bytes: bytes('Internal audit procedure') }],
+			itemIds: [c.evidence[0]!.id],
+			receivedAt: first,
+			afterFieldwork: true
+		});
+		const doc = r.artifacts[0]!;
+		const again = await addFindingEvidence(app, human, files, e.id, c.unitId, {
+			documentIds: [doc.id],
+			receivedAt: Date.UTC(2026, 11, 9, 23, 37),
+			reportLate: true,
+			afterFieldwork: true
+		});
+		const item = listEvidence(app, e.id).find((x) => x.id === again.itemIds[0])!;
+		expect(item.text).toContain(doc.registerCode ?? doc.displayName);
+		const kept = listArtifacts(app, e.id).find((a) => a.id === doc.id)!;
+		expect(kept.receivedAt?.getTime()).toBe(first);
+		expect(kept.reportLate).toBe(true);
 	});
 });
