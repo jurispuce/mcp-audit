@@ -32,7 +32,8 @@ export const load: PageServerLoad = ({ params }) => {
 	const crit = criticalityOf(app, params.e);
 	return {
 		plan: planHeader(params.e),
-		events: listEvents(app, params.e),
+		// The Post-audit review (#206) is not part of the plan.
+		events: listEvents(app, params.e).filter((x) => !x.postAudit),
 		evidence: listEvidence(app, params.e),
 		...planChoices(params.e),
 		criticality: Object.fromEntries([...crit].map(([id, c]) => [id, c.level])),

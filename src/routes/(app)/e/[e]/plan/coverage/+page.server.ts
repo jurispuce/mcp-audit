@@ -11,16 +11,18 @@ export const load: PageServerLoad = ({ params }) => {
 	return {
 		plan: planHeader(params.e),
 		coverage: coverage(app, params.e),
-		events: listEvents(app, params.e).map((e) => ({
-			id: e.id,
-			title: e.title,
-			date: e.date,
-			startTime: e.startTime,
-			formatLabel: e.formatLabel,
-			participantsLine: e.participantsLine,
-			requirementIds: e.requirementIds,
-			proposed: e.proposed
-		}))
+		events: listEvents(app, params.e)
+			.filter((e) => !e.postAudit)
+			.map((e) => ({
+				id: e.id,
+				title: e.title,
+				date: e.date,
+				startTime: e.startTime,
+				formatLabel: e.formatLabel,
+				participantsLine: e.participantsLine,
+				requirementIds: e.requirementIds,
+				proposed: e.proposed
+			}))
 	};
 };
 

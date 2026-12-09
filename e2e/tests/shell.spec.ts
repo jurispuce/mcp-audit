@@ -69,7 +69,13 @@ test('a destination opens its first tab', async ({ page }) => {
 	await page.goto(`/e/${e}/run`);
 	await expect(page).toHaveURL(`/e/${e}/run/today`);
 	await page.locator('nav.au-rail').getByRole('link', { name: 'Findings' }).click();
+	// Findings opens on Conclusions (#206); the Matrix is a view of it.
+	await expect(page).toHaveURL(`/e/${e}/findings/conclusions`);
+	await page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'Matrix' }).click();
 	await expect(page).toHaveURL(`/e/${e}/findings/matrix`);
+	await expect(
+		page.getByRole('navigation', { name: 'Findings tabs' }).getByRole('link', { name: 'Conclusions' })
+	).toHaveAttribute('aria-current', 'page');
 });
 
 test('an unknown engagement is a 404', async ({ page }) => {

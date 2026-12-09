@@ -5,6 +5,7 @@
 	import FindingList from '#lib/components/findings/FindingList.svelte';
 	import AiAction from '#lib/components/ai/AiAction.svelte';
 	import RequirementsToReport from '#lib/components/findings/RequirementsToReport.svelte';
+	import ConclusionsView from '#lib/components/findings/ConclusionsView.svelte';
 
 	let { data, form } = $props();
 	type Result = {
@@ -23,6 +24,17 @@
 			update({ reset: false });
 	type Check = (typeof data.checks)[number];
 	const othersOf = (c: Check) => c.problems.filter((p) => !c.gaps.some((g) => g.text === p));
+	// The figures at the top (#206).
+	const inScope = $derived(data.rows.filter((x) => !x.excludedReason));
+	const ready = $derived(inScope.filter((x) => !x.needs).length);
+	const notAssured = $derived(inScope.filter((x) => x.valueCode === 'na'));
+	const stillOpen = $derived(notAssured.reduce((n, x) => n + x.openEvidence.length, 0));
+	const major = $derived(
+		inScope.filter((x) => x.valueCode === 'major' && x.findingStatus === 'approved').length
+	);
+	const minor = $derived(
+		inScope.filter((x) => x.valueCode === 'minor' && x.findingStatus === 'approved').length
+	);
 </script>
 
 <svelte:head><title>Conclusions · Findings · {page.data.instance}</title></svelte:head>
@@ -33,6 +45,34 @@
 			>Download {result.exported.filename}</a
 		>
 	</p>{/if}
+
+<div class="au-row au-between au-wrap">
+	<ConclusionsView {base} current="list" />
+</div>
+<div class="au-figures" data-testid="conclusion-figures">
+	<div class="au-figure">
+		<span class="au-figure__label">Ready for the report</span>
+		<span class="au-figure__n">{ready} <small>of {inScope.length}</small></span>
+	</div>
+	<div class="au-figure">
+		<span class="au-figure__label">No reasonable assurance</span>
+		<span class="au-figure__n">{notAssured.length} <small>{stillOpen} evidence still open</small></span>
+	</div>
+	<div class="au-figure">
+		<span class="au-figure__label">Non-conformities</span>
+		<span class="au-figure__n">{major + minor} <small>{major} major · {minor} minor</small></span>
+	</div>
+	<div class="au-figure">
+		<span class="au-figure__label">Added after fieldwork</span>
+		<span class="au-figure__n"
+			>{data.afterFieldwork}
+			<small
+				>{#if data.postAudit}<a href="{base}/run/events/{data.postAudit.id}">in {data.postAudit.title}</a
+					>{:else}nothing yet{/if}</small
+			></span
+		>
+	</div>
+</div>
 
 <section class="au-section" aria-labelledby="report-title">
 	<div class="au-row au-between au-wrap">
@@ -66,6 +106,9 @@
 		limitations={data.limitations}
 		{base}
 		multipleScopes={data.multipleScopes}
+		noteEvents={data.noteEvents}
+		received={data.received}
+		mentions={data.mentions}
 	/>
 	<section class="au-item" aria-labelledby="checks-title" data-testid="report-checks">
 		<h3 class="au-section__title" id="checks-title">

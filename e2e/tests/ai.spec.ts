@@ -859,3 +859,82 @@ test('a key with a budget: Settings, AI shows what is left; a used-up budget and
 	}
 	await expect(budget).toHaveCount(0);
 });
+
+test('Conclusions: evidence after fieldwork on the row, a note on the Post-audit review; AI redrafts the approved finding and the auditor accepts it (#206)', async ({
+	page,
+	baseURL
+}) => {
+	const e = await sampleCopy(page.request);
+	const client = await mcpClient(baseURL!, await createToken(page, 'Redraft after fieldwork'));
+	const { units } = (await call(client, 'list_assessment_units', { engagement_id: e.id })) as {
+		units: { id: string }[];
+	};
+	for (const u of units.slice(0, 2))
+		await call(client, 'propose_finding', {
+			engagement_id: e.id,
+			unit_id: u.id,
+			value: 'na',
+			rationale: 'No appointment records were received.'
+		});
+	await client.close();
+	await page.goto(`/e/${e.id}/findings/to-approve`);
+	await page
+		.getByRole('checkbox', { name: /^Select / })
+		.first()
+		.check();
+	const bar = page.getByTestId('selection-bar');
+	await bar.getByRole('button', { name: /^Select all/ }).click();
+	await bar.getByRole('button', { name: 'Approve selected' }).click();
+	await expect(page.getByText('Nothing waiting for approval.')).toBeVisible();
+
+	// Findings opens on Conclusions, with its figures.
+	await page.goto(`/e/${e.id}/findings`);
+	await expect(page).toHaveURL(`/e/${e.id}/findings/conclusions`);
+	await expect(page.getByTestId('conclusion-figures')).toContainText('No reasonable assurance');
+	const list = page.getByTestId('requirements-to-report');
+	await list.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^All/ }).click();
+	const first = list
+		.getByRole('list', { name: 'Requirements to report' })
+		.locator('[data-testid^="rtr-"]')
+		.filter({ has: page.getByTestId('report-status').filter({ hasText: 'No reasonable assurance' }) })
+		.first();
+	const rowId = (await first.getAttribute('data-testid'))!;
+	const row = list.getByTestId(rowId);
+	await row.getByRole('button', { name: /^Add evidence: / }).click();
+	const panel = row.getByTestId('add-evidence-panel');
+	await panel.getByRole('tab', { name: 'What I saw or was told' }).click();
+	await panel.getByLabel('Note').fill('Checked the intranet page: it lists the five ISMS role holders.');
+	await panel.getByRole('radio', { name: 'Observation: I saw it' }).check();
+	await expect(panel.getByRole('radio', { name: /After fieldwork/ })).toBeChecked();
+	await panel.getByRole('button', { name: 'Save and redraft with AI' }).click();
+	await expect(panel.getByRole('status')).toContainText('Evidence added');
+
+	// The redraft waits beside the approved finding; the auditor compares and accepts it.
+	await expect(async () => {
+		await page.reload();
+		await expect(list).toContainText('Redraft proposed by AI: Conformity', { timeout: 1000 });
+	}).toPass({ timeout: 20_000 });
+	await list
+		.getByRole('group', { name: 'Kind of fix' })
+		.getByRole('button', { name: /^Redraft to review · 1$/ })
+		.click();
+	await row.getByRole('button', { name: /^Review the redraft: / }).click();
+	const table = row.getByRole('table', { name: 'Approved and proposed' });
+	await expect(table).toContainText('No reasonable assurance');
+	await expect(table).toContainText('Redrafted: the evidence added after fieldwork');
+	await row.getByTestId('accept-redraft').click();
+	await expect(page.getByRole('status').first()).toContainText('approved as redrafted');
+	await list.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^All/ }).click();
+	await list
+		.getByRole('group', { name: 'Kind of fix' })
+		.getByRole('button', { name: /^Redraft to review/ })
+		.click();
+	await expect(list.getByTestId(rowId).getByTestId('report-status')).toHaveText('Conformity');
+
+	// The note sits on the Post-audit review, which is no part of the plan.
+	await page.goto(`/e/${e.id}/run/events`);
+	await page.getByRole('link', { name: /Post-audit review/ }).click();
+	await expect(page.locator('main')).toContainText('Checked the intranet page');
+	await page.goto(`/e/${e.id}/plan/events`);
+	await expect(page.locator('main')).not.toContainText('Post-audit review');
+});

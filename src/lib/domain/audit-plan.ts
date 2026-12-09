@@ -66,9 +66,11 @@ export function buildAuditPlan(
 ): AuditPlanDocument {
 	const e = getEngagement(app, engagementId);
 	const { words, lines, translated } = planWords(e.reportLanguage);
-	const allEvents = listEvents(app, e.id);
+	// The Post-audit review (#206) is not part of the plan.
+	const allEvents = listEvents(app, e.id).filter((x) => !x.postAudit);
 	const events = allEvents.filter((x) => !x.proposed);
-	const evidence = listEvidence(app, e.id).filter((x) => !x.proposed);
+	const inPlan = new Set(allEvents.map((x) => x.id));
+	const evidence = listEvidence(app, e.id).filter((x) => !x.proposed && inPlan.has(x.eventId));
 	// Documents already received answer some evidence: the auditee prepares only the rest (#83).
 	const toPrepare = evidence.filter((x) => x.status !== 'received');
 	const receivedIds = new Set(evidence.filter((x) => x.status === 'received').map((x) => x.id));

@@ -308,7 +308,7 @@ export const STEPS: GuideStep[] = [
 			{
 				key: 'export',
 				title: 'Export the findings report',
-				text: 'Export the findings report. It holds approved findings only.',
+				text: 'On Conclusions, fix what each requirement still lacks: a limitation, a statement, evidence that came after fieldwork (AI redrafts the finding from it). Then export the findings report. It holds approved findings only.',
 				screen: '/findings/conclusions'
 			}
 		],
@@ -319,7 +319,7 @@ export const STEPS: GuideStep[] = [
 		done: 'Every requirement and scope has an approved finding, and the findings report is exported.',
 		tip: 'Evidence incomplete? The honest finding is **No reasonable assurance**. A suspected issue blocks a proposal of conformity.',
 		screens: [
-			{ label: 'Findings, Matrix', path: '/findings/matrix' },
+			{ label: 'Findings, Conclusions, Matrix', path: '/findings/matrix' },
 			{ label: 'Findings, To approve', path: '/findings/to-approve' },
 			{ label: 'Findings, Conclusions', path: '/findings/conclusions' }
 		]

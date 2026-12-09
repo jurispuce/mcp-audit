@@ -1,4 +1,5 @@
 import type { AppDatabase } from '#lib/db/client.ts';
+import { findingScaleOf, type FindingValue } from './engagements';
 import { ValidationError } from './errors';
 import { fillFindingGap, gapsOf, unitCards, type UnitCard } from './findings';
 import { requireHuman } from './guards';
@@ -11,10 +12,11 @@ import type { Actor } from './write';
  */
 
 /** What a requirement still needs before the report goes out; 'excluded' marks a ready, excluded one. */
-export const FIX_KINDS = ['limitation', 'statement', 'finding', 'evidence', 'excluded'] as const;
+export const FIX_KINDS = ['redraft', 'limitation', 'statement', 'finding', 'evidence', 'excluded'] as const;
 export type FixKind = (typeof FIX_KINDS)[number];
 
 export const FIX_LABELS: Record<FixKind, string> = {
+	redraft: 'Redraft to review',
 	limitation: 'No limitation',
 	statement: 'No statement',
 	finding: 'No finding',
@@ -51,10 +53,63 @@ export interface ReadinessRow {
 	limitationIds: string[];
 	/** Planned or promised evidence for it. */
 	openEvidence: { id: string; refCode: string | null; text: string; status: string }[];
+	/** AI's redraft of the approved finding from evidence added after it (#206), in words. */
+	revision: RevisionView | null;
 }
 
-export function readinessOf(c: UnitCard): ReadinessRow {
+/** One side of the redraft comparison (#206): the approved finding, or what AI proposes. */
+export interface FindingSide {
+	value: { label: string; tone: string; code: string } | null;
+	rationale: string | null;
+	statement: string | null;
+	/** Evidence relied on, by evidence ID and text. */
+	evidence: string[];
+	limitations: string[];
+}
+
+export interface RevisionView {
+	now: FindingSide;
+	proposed: FindingSide;
+}
+
+function revisionView(
+	c: UnitCard,
+	scale: FindingValue[],
+	limitationCodes: Map<string, string>
+): RevisionView | null {
 	const f = c.finding;
+	const r = f?.proposedRevision;
+	if (!f || !r) return null;
+	const evidence = (ids: string[]) =>
+		(ids.length ? c.evidence.filter((x) => ids.includes(x.id)) : c.evidence).map(
+			(x) => `${x.refCode ? `${x.refCode} ` : ''}${x.text} (${x.status})`
+		);
+	const v = scale.find((x) => x.id === r.findingValueId) ?? null;
+	return {
+		now: {
+			value: f.value && { label: f.value.label, tone: f.value.tone, code: f.value.code },
+			rationale: f.rationale,
+			statement: f.statement,
+			evidence: evidence(f.evidenceItemIds),
+			limitations: f.limitationIds.map((id) => limitationCodes.get(id) ?? id)
+		},
+		proposed: {
+			value: v && { label: v.label, tone: v.tone, code: v.code },
+			rationale: r.rationale,
+			statement: r.statement,
+			evidence: evidence(r.evidenceItemIds),
+			limitations: r.limitationIds.map((id) => limitationCodes.get(id) ?? id)
+		}
+	};
+}
+
+export function readinessOf(
+	c: UnitCard,
+	scale: FindingValue[] = [],
+	limitationCodes: Map<string, string> = new Map()
+): ReadinessRow {
+	const f = c.finding;
+	const revision = c.excludedReason ? null : revisionView(c, scale, limitationCodes);
 	const findingStatus = f ? f.status : 'none';
 	const openEvidence = c.evidence
 		.filter((x) => OPEN.has(x.status))
@@ -66,6 +121,11 @@ export function readinessOf(c: UnitCard): ReadinessRow {
 		kinds.push('excluded');
 		status = { label: 'Excluded', tone: 'warn' };
 	} else {
+		// A redraft from new evidence (#206) waits for the auditor first: it may settle the rest.
+		if (revision) {
+			kinds.push('redraft');
+			missing.push(`Redraft proposed by AI: ${revision.proposed.value?.label ?? 'no grade'}`);
+		}
 		if (!f || f.status !== 'approved' || !f.value) {
 			kinds.push('finding');
 			missing.push(
@@ -118,12 +178,15 @@ export function readinessOf(c: UnitCard): ReadinessRow {
 		proposedStatement: f?.proposedStatement ?? null,
 		proposedLimitationIds: f?.proposedLimitationIds ?? [],
 		limitationIds: f?.limitationIds ?? [],
-		openEvidence
+		openEvidence,
+		revision
 	};
 }
 
 export function requirementsToReport(app: AppDatabase, engagementId: string): ReadinessRow[] {
-	return unitCards(app, engagementId).map(readinessOf);
+	const scale = findingScaleOf(app, engagementId);
+	const codes = new Map(listLimitations(app, engagementId).map((l) => [l.id, l.refCode]));
+	return unitCards(app, engagementId).map((c) => readinessOf(c, scale, codes));
 }
 
 /**

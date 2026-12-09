@@ -7,7 +7,8 @@ export interface Destination {
 	icon: IconName;
 	/** Path below /e/:e; '' is Home. */
 	path: string;
-	tabs: { label: string; path: string }[];
+	/** `also`: other paths that show the same tab as current (#206: the Matrix view of Conclusions). */
+	tabs: { label: string; path: string; also?: string[] }[];
 }
 
 export const DESTINATIONS: Destination[] = [
@@ -54,10 +55,10 @@ export const DESTINATIONS: Destination[] = [
 		label: 'Findings',
 		icon: 'findings',
 		path: '/findings',
+		// Findings opens on Conclusions (#206); the Matrix is a view of it.
 		tabs: [
-			{ label: 'Matrix', path: '/findings/matrix' },
+			{ label: 'Conclusions', path: '/findings/conclusions', also: ['/findings/matrix'] },
 			{ label: 'To approve', path: '/findings/to-approve' },
-			{ label: 'Conclusions', path: '/findings/conclusions' },
 			{ label: 'Limitations', path: '/findings/limitations' },
 			{ label: 'Action plan', path: '/findings/responses' }
 		]

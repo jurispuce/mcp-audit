@@ -115,7 +115,8 @@ export const eventDefinition: EntityDefinition = registerEntity({
 		'status',
 		'proposed',
 		'location',
-		'register_code'
+		'register_code',
+		'post_audit'
 	],
 	detailColumns: [
 		'title',
@@ -140,12 +141,14 @@ export const eventDefinition: EntityDefinition = registerEntity({
 		status: 'Status',
 		proposed: 'Review',
 		location: 'Location',
-		register_code: 'Evidence ID'
+		register_code: 'Evidence ID',
+		post_audit: 'After fieldwork'
 	},
 	formatValue(column, value) {
 		if (column === 'format') return FORMAT_LABELS[value as EventFormat] ?? String(value ?? '');
 		if (column === 'status') return value === 'held' ? 'Held' : 'Planned';
 		if (column === 'proposed') return flagLabel(value);
+		if (column === 'post_audit') return Number(value) === 1 ? 'Yes' : 'No';
 		if (column === 'participant_ids' || column === 'requirement_ids') return `${idList(value).length}`;
 		if (column === 'deleted') return Number(value) === 1 ? 'Yes' : 'No';
 		return value == null ? '' : String(value);
@@ -207,6 +210,9 @@ export const eventDefinition: EntityDefinition = registerEntity({
 		if ('proposed' in input) out.proposed = input.proposed === true || Number(input.proposed) === 1 ? 1 : 0;
 		else if (!existing) out.proposed = 0;
 		if ('location' in input) out.location = optional(input.location);
+		if ('post_audit' in input)
+			out.post_audit = input.post_audit === true || Number(input.post_audit) === 1 ? 1 : 0;
+		else if (!existing) out.post_audit = 0;
 		return out;
 	},
 	afterWrite(app, _actor, row) {
@@ -425,6 +431,8 @@ export interface PlanEvent {
 	/** ITV-nn, OBV-nn or SYS-nn (#163): how reports cite what the event showed. */
 	registerCode: string | null;
 	evidence: { total: number; received: number; open: number };
+	/** The Post-audit review (#206): notes and evidence after fieldwork, outside the plan and coverage. */
+	postAudit: boolean;
 	version: number;
 }
 
@@ -485,10 +493,29 @@ export function listEvents(app: AppDatabase, engagementId: string): PlanEvent[] 
 				location: (r.location as string | null) ?? null,
 				registerCode: (r.register_code as string | null) ?? null,
 				evidence: { total: c?.total ?? 0, received: c?.received ?? 0, open: c?.open ?? 0 },
+				postAudit: Number(r.post_audit) === 1,
 				version: Number(r.current_version)
 			} satisfies PlanEvent;
 		})
 		.sort(eventSort);
+}
+
+export const POST_AUDIT_TITLE = 'Post-audit review';
+
+/**
+ * The engagement's Post-audit review (#206), made on first use: a held event without a date that holds
+ * the auditor's own notes and the evidence received after fieldwork. It stays out of the audit plan, the
+ * schedule and coverage. People only.
+ */
+export function postAuditEvent(app: AppDatabase, actor: Actor, engagementId: string): PlanEvent {
+	const found = listEvents(app, engagementId).find((x) => x.postAudit && !x.proposed);
+	if (found) return found;
+	return addEvent(app, actor, engagementId, {
+		title: POST_AUDIT_TITLE,
+		format: 'other',
+		status: 'held',
+		post_audit: true
+	});
 }
 
 export function getEvent(app: AppDatabase, engagementId: string, id: string): PlanEvent {
@@ -642,6 +669,8 @@ export interface EventInput {
 	requirement_ids?: string[];
 	status?: string;
 	location?: string | null;
+	/** The engagement's Post-audit review (#206); see postAuditEvent. */
+	post_audit?: boolean;
 }
 
 export function addEvent(app: AppDatabase, actor: Actor, engagementId: string, input: EventInput): PlanEvent {
@@ -921,7 +950,8 @@ export function coverage(
 	app: AppDatabase,
 	engagementId: string
 ): { rows: CoverageRow[]; covered: number; total: number } {
-	const events = listEvents(app, engagementId);
+	// The Post-audit review (#206) is not part of the plan.
+	const events = listEvents(app, engagementId).filter((e) => !e.postAudit);
 	const rows = listSelected(app, engagementId).map((s) => ({
 		requirementId: s.requirementId,
 		refCode: s.refCode,
@@ -948,8 +978,8 @@ export function lastPlanChange(app: AppDatabase, engagementId: string): Date | n
 	const row = app.sqlite
 		.prepare(
 			`SELECT max(r.created_at) AS at FROM revision r
-			   WHERE (r.entity_type = 'event' AND r.entity_id IN (SELECT id FROM event WHERE engagement_id = ?))
-			      OR (r.entity_type = 'evidence_item' AND r.entity_id IN (SELECT id FROM evidence_item WHERE engagement_id = ?))`
+			   WHERE (r.entity_type = 'event' AND r.entity_id IN (SELECT id FROM event WHERE engagement_id = ? AND post_audit = 0))
+			      OR (r.entity_type = 'evidence_item' AND r.entity_id IN (SELECT x.id FROM evidence_item x JOIN event ev ON ev.id = x.event_id WHERE x.engagement_id = ? AND ev.post_audit = 0))`
 		)
 		.get(engagementId, engagementId) as { at: number | null };
 	return row.at ? new Date(row.at) : null;

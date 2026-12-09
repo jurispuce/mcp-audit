@@ -58,6 +58,11 @@ export interface JobContext {
 	gap?: string;
 	/** propose_findings and complete_findings on the requirements the auditor selected (#201), comma-separated. */
 	units?: string;
+	/**
+	 * propose_findings as a redraft (#206): the selected units' findings, approved ones too, drafted again
+	 * from all their evidence, including what was added after fieldwork. "1" when set.
+	 */
+	redraft?: string;
 }
 
 export interface Job {
@@ -249,6 +254,10 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 		case 'propose_findings': {
 			if (str(input.unit_id)) ctx.unit_id = str(input.unit_id);
 			selectedUnits(app, ctx, input.units);
+			if (str(input.redraft)) {
+				if (!ctx.units) throw new ValidationError('Choose the findings to redraft.');
+				ctx.redraft = '1';
+			}
 			const valueId = str(input.value_id);
 			if (valueId) {
 				if (!ctx.unit_id) throw new ValidationError('Choose the finding to reword.');

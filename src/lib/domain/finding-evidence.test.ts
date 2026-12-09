@@ -7,10 +7,21 @@ import { createTestDatabase } from '#lib/db/test-db.ts';
 import { listArtifacts } from './artifacts';
 import { findingScaleOf, type Engagement } from './engagements';
 import { listLinks } from './execution';
-import { addFindingEvidence, addItemEvidence } from './finding-evidence';
+import { addFindingEvidence, addItemEvidence, addUnitsEvidence } from './finding-evidence';
 import { ForbiddenError } from './errors';
-import { approveFinding, saveDraft, unitCard, unitCards } from './findings';
-import { listEvents, listEvidence, updateEvidence } from './planning';
+import {
+	acceptRevision,
+	approveFinding,
+	proposeFinding,
+	rejectRevision,
+	saveDraft,
+	unitCard,
+	unitCards
+} from './findings';
+import { coverage, listEvents, listEvidence, updateEvidence } from './planning';
+import { requirementsToReport } from './report-readiness';
+import { buildFindingsReport } from './reports';
+import { buildAuditPlan } from './audit-plan';
 import { seedTestData } from './seed';
 import type { Actor } from './write';
 
@@ -87,7 +98,7 @@ describe('evidence added while deciding a finding (#179)', () => {
 		expect(f.evidenceItemIds).toEqual(expect.arrayContaining([c.evidence[0]!.id, added.id]));
 	});
 
-	it('refuses nothing to add, an approved finding, and a missing choice when the unit has planned evidence', async () => {
+	it('refuses nothing to add and a missing choice when the unit has planned evidence; an approved finding takes evidence and stays approved (#206)', async () => {
 		const c = unitCards(app, e.id).find((x) => x.evidence.length)!;
 		await expect(addFindingEvidence(app, human, files, e.id, c.unitId, { note: '  ' })).rejects.toThrow(
 			/Write a note or add a file/
@@ -101,10 +112,11 @@ describe('evidence added while deciding a finding (#179)', () => {
 		).rejects.toThrow();
 		const na = findingScaleOf(app, e.id).find((v) => v.code === 'na')!;
 		approveFinding(app, human, e.id, saveDraft(app, human, e.id, c.unitId, { findingValueId: na.id }).id);
-		await expect(
-			addFindingEvidence(app, human, files, e.id, c.unitId, { note: 'x', itemIds: [c.evidence[0]!.id] })
-		).rejects.toThrow(/approved and locked/);
-		expect(listArtifacts(app, e.id).some((a) => a.displayName.startsWith("Auditor's note"))).toBe(false);
+		const before = unitCard(app, e.id, c.unitId).finding!;
+		await addFindingEvidence(app, human, files, e.id, c.unitId, { note: 'x', itemIds: [c.evidence[0]!.id] });
+		const after = unitCard(app, e.id, c.unitId).finding!;
+		expect(after).toMatchObject({ status: 'approved', evidenceItemIds: before.evidenceItemIds });
+		expect(after.value?.code).toBe('na');
 	});
 });
 
@@ -200,5 +212,131 @@ describe('evidence provided on its planned evidence row (#198)', () => {
 		});
 		expect(r.artifacts).toHaveLength(1);
 		expect(listLinks(app, e.id)).toHaveLength(before);
+	});
+});
+
+describe('evidence after fieldwork, from Conclusions (#206)', () => {
+	it('saves a note at no event on the Post-audit review, made once and kept out of the plan and coverage', async () => {
+		const [a, b] = unitCards(app, e.id);
+		const r1 = await addFindingEvidence(app, human, files, e.id, a!.unitId, {
+			note: 'Checked the intranet page: it lists the five role holders.',
+			eventId: 'post_audit',
+			noteKind: 'observation'
+		});
+		await addFindingEvidence(app, human, files, e.id, b!.unitId, {
+			note: 'Phone call with the HR lead.',
+			eventId: 'post_audit',
+			noteKind: 'testimony'
+		});
+		const post = listEvents(app, e.id).filter((x) => x.postAudit);
+		expect(post).toHaveLength(1);
+		expect(post[0]).toMatchObject({ title: 'Post-audit review', status: 'held', date: null });
+		const item = listEvidence(app, e.id).find((x) => x.id === r1.itemIds[0])!;
+		expect(item).toMatchObject({ eventId: post[0]!.id, kind: 'observation', status: 'received' });
+		// The note names the requirement, so the finding finds it.
+		expect(unitCard(app, e.id, a!.unitId).notes.map((n) => n.text)).toContain(
+			'Checked the intranet page: it lists the five role holders.'
+		);
+		expect(coverage(app, e.id).rows.some((r) => r.events.some((x) => x.id === post[0]!.id))).toBe(false);
+		expect(JSON.stringify(buildAuditPlan(app, e.id))).not.toContain('Post-audit review');
+	});
+
+	it('saves a note seen at an event on that event', async () => {
+		const c = unitCards(app, e.id)[0]!;
+		const held = listEvents(app, e.id).find((x) => !x.proposed)!;
+		const r = await addFindingEvidence(app, human, files, e.id, c.unitId, {
+			note: 'The CISO showed the signed letters on screen.',
+			eventId: held.id,
+			noteKind: 'observation'
+		});
+		expect(listEvidence(app, e.id).find((x) => x.id === r.itemIds[0])!.eventId).toBe(held.id);
+		expect(unitCard(app, e.id, c.unitId).notes.find((n) => n.text.startsWith('The CISO'))?.eventId).toBe(
+			held.id
+		);
+		await expect(
+			addFindingEvidence(app, human, files, e.id, c.unitId, { note: 'x', eventId: 'nope' })
+		).rejects.toThrow(/Choose an event/);
+	});
+
+	it('records when a document was received, and the report names it only when the auditor says so', async () => {
+		const c = unitCards(app, e.id).find((x) => x.evidence.length)!;
+		const at = Date.UTC(2026, 11, 8, 15, 30);
+		const r = await addFindingEvidence(app, human, files, e.id, c.unitId, {
+			files: [
+				{ name: 'appointment-letters.txt', type: 'text/plain', bytes: bytes('Letters for the five roles') }
+			],
+			itemIds: [c.evidence[0]!.id],
+			receivedAt: at,
+			reportLate: false,
+			afterFieldwork: true
+		});
+		const doc = listArtifacts(app, e.id).find((a) => a.id === r.artifacts[0]!.id)!;
+		expect(doc.receivedAt?.getTime()).toBe(at);
+		expect(doc.reportLate).toBe(false);
+		const late = /(after fieldwork was also considered|pēc lauka darba saņemtie pierādījumi): (.*)\./;
+		expect(buildFindingsReport(app, e.id).markdown).not.toMatch(late);
+		await addFindingEvidence(app, human, files, e.id, c.unitId, {
+			documentIds: [doc.id],
+			itemIds: [c.evidence[0]!.id],
+			reportLate: true
+		});
+		const line = late.exec(buildFindingsReport(app, e.id).markdown)?.[2] ?? '';
+		expect(line).toContain(doc.registerCode!);
+		expect(line).toContain('2026-12-08');
+	});
+
+	it('one note for several requirements: one received item of all of them, on the Post-audit review', async () => {
+		const [a, b] = unitCards(app, e.id);
+		const r = await addUnitsEvidence(app, human, files, e.id, [a!.unitId, b!.unitId], {
+			note: 'The HR pack covers both.'
+		});
+		const item = listEvidence(app, e.id).find((x) => x.id === r.itemId)!;
+		expect(item.requirementIds).toEqual(expect.arrayContaining([a!.requirementId, b!.requirementId]));
+		expect(item.status).toBe('received');
+		expect(r.event.postAudit).toBe(true);
+		await expect(addUnitsEvidence(app, human, files, e.id, [], { note: 'x' })).rejects.toThrow(/Select/);
+	});
+
+	it('AI redrafts an approved finding beside it; a person accepts it (approved again) or rejects it', async () => {
+		const c = unitCards(app, e.id).find((x) => x.evidence.length && !x.suspectedIssues.length)!;
+		const scale = findingScaleOf(app, e.id);
+		const na = scale.find((v) => v.code === 'na')!;
+		const conform = scale.find((v) => v.code === 'c')!;
+		const f = approveFinding(
+			app,
+			human,
+			e.id,
+			saveDraft(app, human, e.id, c.unitId, { findingValueId: na.id }).id
+		);
+		const bot = { userId: human.userId, agent: 'Claude', channel: 'ai' as const };
+		proposeFinding(app, bot as Actor, e.id, c.unitId, {
+			findingValueId: conform.id,
+			rationale: 'The signed letters show it.',
+			evidenceItemIds: [c.evidence[0]!.id]
+		});
+		let now = unitCard(app, e.id, c.unitId).finding!;
+		expect(now).toMatchObject({ status: 'approved', rationale: f.rationale });
+		expect(now.value?.code).toBe('na');
+		expect(now.proposedRevision).toMatchObject({
+			findingValueId: conform.id,
+			rationale: 'The signed letters show it.'
+		});
+		const row = requirementsToReport(app, e.id).find((x) => x.unitId === c.unitId)!;
+		expect(row.kinds).toContain('redraft');
+		expect(row.revision?.proposed.value?.code).toBe('c');
+		// Approval stays in the app: not through MCP.
+		expect(() =>
+			acceptRevision(app, { userId: human.userId, channel: 'mcp' } as Actor, e.id, now.id)
+		).toThrow(ForbiddenError);
+		rejectRevision(app, human, e.id, now.id);
+		expect(unitCard(app, e.id, c.unitId).finding!.proposedRevision).toBeNull();
+		proposeFinding(app, bot as Actor, e.id, c.unitId, { findingValueId: conform.id, rationale: 'Again.' });
+		now = acceptRevision(app, human, e.id, now.id, { rationale: 'Edited by the auditor.' });
+		expect(now).toMatchObject({
+			status: 'approved',
+			rationale: 'Edited by the auditor.',
+			proposedRevision: null
+		});
+		expect(now.value?.code).toBe('c');
 	});
 });

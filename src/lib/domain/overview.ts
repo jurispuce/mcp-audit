@@ -80,7 +80,7 @@ export function engagementOverview(app: AppDatabase, engagementId: string): Over
 	}
 
 	const events = n(
-		'SELECT count(*) AS n FROM event WHERE engagement_id = ? AND deleted = 0 AND proposed = 0',
+		'SELECT count(*) AS n FROM event WHERE engagement_id = ? AND deleted = 0 AND proposed = 0 AND post_audit = 0',
 		e.id
 	);
 	const drafts = n(
@@ -102,7 +102,7 @@ export function engagementOverview(app: AppDatabase, engagementId: string): Over
 		e.id
 	);
 	const held = n(
-		`SELECT count(*) AS n FROM event WHERE engagement_id = ? AND deleted = 0 AND proposed = 0 AND status = 'held'`,
+		`SELECT count(*) AS n FROM event WHERE engagement_id = ? AND deleted = 0 AND proposed = 0 AND post_audit = 0 AND status = 'held'`,
 		e.id
 	);
 

@@ -2,6 +2,7 @@ import type { AppDatabase } from '#lib/db/client.ts';
 import {
 	listArtifacts,
 	registerTextArtifact,
+	setReceipt,
 	uploadArtifacts,
 	type Artifact,
 	type UploadFile
@@ -11,7 +12,7 @@ import { ValidationError } from './errors';
 import { addEvidenceLink, addNote, listLinks, type Sufficiency } from './execution';
 import { findingDefinition, unitCard, unitCards } from './findings';
 import { requireHuman } from './guards';
-import { addEvent, addEvidence, listEvents, listEvidence } from './planning';
+import { addEvent, addEvidence, listEvents, listEvidence, postAuditEvent, type PlanEvent } from './planning';
 import { updateEntity, type Actor } from './write';
 
 /**
@@ -37,6 +38,44 @@ export interface FindingEvidenceInput {
 	meeting?: MeetingInput | null;
 	/** What the note mentions (#181), kept on the meeting's note. */
 	mentions?: { type: string; id: string; label: string }[];
+	/**
+	 * Where the note belongs (#206): a held event it was seen at, or "post_audit" for the Post-audit review.
+	 * The note is saved there, with received evidence of its own at that event.
+	 */
+	eventId?: string | null;
+	/** What the note is (#206): what the auditor saw, was told, or a record they were shown. */
+	noteKind?: 'observation' | 'testimony' | 'record';
+	/** New evidence goes to the Post-audit review rather than the requirement's last held event (#206). */
+	afterFieldwork?: boolean;
+	/** When the auditee sent the files (#206), as the auditor records it; and whether the report says so. */
+	receivedAt?: number | null;
+	reportLate?: boolean;
+}
+
+export const NOTE_KINDS = ['observation', 'testimony', 'record'] as const;
+
+/** The event a note belongs to (#206): a held event of the engagement, or the Post-audit review. */
+function noteEvent(app: AppDatabase, actor: Actor, engagementId: string, eventId: string): PlanEvent {
+	if (eventId === 'post_audit') return postAuditEvent(app, actor, engagementId);
+	const ev = listEvents(app, engagementId).find((x) => x.id === eventId && !x.proposed);
+	if (!ev) throw new ValidationError('Choose an event of this engagement.', { event: 'Unknown' });
+	return ev;
+}
+
+/** The received date and report choice (#206), on every document just added or chosen. */
+function recordReceipt(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	artifacts: Artifact[],
+	input: { receivedAt?: number | null; reportLate?: boolean }
+): void {
+	if (input.receivedAt === undefined && input.reportLate === undefined) return;
+	for (const a of new Map(artifacts.map((x) => [x.id, x])).values())
+		setReceipt(app, actor, engagementId, a.id, {
+			...(input.receivedAt !== undefined ? { receivedAt: input.receivedAt } : {}),
+			...(input.reportLate !== undefined ? { reportLate: input.reportLate } : {})
+		});
 }
 
 export interface MeetingInput {
@@ -58,23 +97,27 @@ export interface FindingEvidenceResult {
 	meeting: { id: string; registerCode: string | null } | null;
 }
 
-const FINDINGS_REVIEW = 'Findings review';
-
-/** Where new planned evidence for a requirement goes: its latest held event, or a Findings review event. */
-function eventFor(app: AppDatabase, actor: Actor, engagementId: string, requirementId: string): string {
-	const held = listEvents(app, engagementId)
-		.filter((x) => !x.proposed && x.status === 'held' && x.requirementIds.includes(requirementId))
-		.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+/**
+ * Where new planned evidence for a requirement goes: its latest held event, or the Post-audit review
+ * (#206), always the latter for evidence after fieldwork.
+ */
+function eventFor(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	requirementId: string,
+	afterFieldwork = false
+): string {
+	const held = afterFieldwork
+		? []
+		: listEvents(app, engagementId)
+				.filter(
+					(x) =>
+						!x.proposed && !x.postAudit && x.status === 'held' && x.requirementIds.includes(requirementId)
+				)
+				.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
 	if (held[0]) return held[0].id;
-	const review = listEvents(app, engagementId).find((x) => !x.proposed && x.title === FINDINGS_REVIEW);
-	if (review) return review.id;
-	return addEvent(app, actor, engagementId, {
-		title: FINDINGS_REVIEW,
-		format: 'document_review',
-		status: 'held',
-		date: new Date().toISOString().slice(0, 10),
-		requirement_ids: [requirementId]
-	}).id;
+	return postAuditEvent(app, actor, engagementId).id;
 }
 
 export async function addFindingEvidence(
@@ -88,14 +131,17 @@ export async function addFindingEvidence(
 	requireHuman(actor, 'Adding evidence to a finding');
 	getEngagement(app, engagementId);
 	const card = unitCard(app, engagementId, unitId);
-	if (card.finding?.status === 'approved')
-		throw new ValidationError('This finding is approved and locked. Reopen it to add evidence.');
+	// An approved finding takes evidence without being reopened (#206): it stays as approved, and a redraft
+	// from the new evidence waits beside it for a person to accept.
+	const approved = card.finding?.status === 'approved';
 	const note = (input.note ?? '').trim();
 	const files = (input.files ?? []).filter((f) => f.bytes.length > 0);
 	const documents = listArtifacts(app, engagementId).filter(
 		(a) => (input.documentIds ?? []).includes(a.id) && a.state === 'received'
 	);
-	const meeting = input.meeting ?? null;
+	const meeting = input.eventId ? null : (input.meeting ?? null);
+	if (input.noteKind && !(NOTE_KINDS as readonly string[]).includes(input.noteKind))
+		throw new ValidationError('An observation, testimony or a record shown.');
 	if (meeting) {
 		if (!meeting.title?.trim()) throw new ValidationError('Name the meeting.', { meeting_title: 'Required' });
 		if (!/^\d{4}-\d{2}-\d{2}$/.test(meeting.date ?? ''))
@@ -113,24 +159,27 @@ export async function addFindingEvidence(
 	if (chosen.some((id) => !own.has(id)))
 		throw new ValidationError('Choose planned evidence of this requirement.', { items: 'Unknown' });
 	const newItem = (input.newItem ?? '').trim();
-	if (!chosen.length && !newItem && !meeting && card.evidence.length)
+	if (!chosen.length && !newItem && !meeting && !(input.eventId && note) && card.evidence.length)
 		throw new ValidationError('Choose the planned evidence it supports, or describe new planned evidence.', {
 			items: 'Required'
 		});
 	const sufficiency = input.sufficiency ?? 'supports';
 	const ref = `${card.refCode} ${card.title}`;
 
-	// A meeting outside the plan (#182) is a held event first, so the files are captured at it.
-	const event = meeting
-		? addEvent(app, actor, engagementId, {
-				title: meeting.title.trim(),
-				format: meeting.format,
-				date: meeting.date,
-				status: 'held',
-				participants_note: meeting.participants?.trim() || null,
-				requirement_ids: [card.requirementId]
-			})
-		: null;
+	// A meeting outside the plan (#182) is a held event first, so the files are captured at it. A note
+	// seen at an event, or after fieldwork, belongs to that event or the Post-audit review (#206).
+	const event = input.eventId
+		? noteEvent(app, actor, engagementId, input.eventId)
+		: meeting
+			? addEvent(app, actor, engagementId, {
+					title: meeting.title.trim(),
+					format: meeting.format,
+					date: meeting.date,
+					status: 'held',
+					participants_note: meeting.participants?.trim() || null,
+					requirement_ids: [card.requirementId]
+				})
+			: null;
 	// Files first (they may be refused); then the note, the planned evidence and the links together.
 	const uploaded = files.length
 		? await uploadArtifacts(
@@ -148,14 +197,14 @@ export async function addFindingEvidence(
 	const artifacts = [...uploaded.map((u) => (u.artifact ?? u.duplicateOf)!).filter(Boolean), ...documents];
 	const duplicates = uploaded.filter((u) => u.duplicateOf).map((u) => u.filename);
 	return app.sqlite.transaction(() => {
-		// At a meeting the note is the meeting's note; otherwise a note document with its own ID.
-		if (note && event)
-			addNote(app, actor, engagementId, event.id, {
-				type: 'note',
-				text: note,
-				mentions: (input.mentions ?? []).filter((m) => m.id) as never
-			});
-		else if (note)
+		// At a meeting the note is the meeting's note; otherwise a note document with its own ID. A note
+		// always names the requirement it was added for, so the finding finds it (#206).
+		if (note && event) {
+			const mentions = (input.mentions ?? []).filter((m) => m.id);
+			if (!mentions.some((m) => m.type === 'requirement' && m.id === card.requirementId))
+				mentions.push({ type: 'requirement', id: card.requirementId, label: card.refCode });
+			addNote(app, actor, engagementId, event.id, { type: 'note', text: note, mentions: mentions as never });
+		} else if (note)
 			artifacts.push(
 				registerTextArtifact(app, actor, filesDir, engagementId, {
 					title: `Auditor's note on ${ref} (${new Date().toISOString().slice(0, 10)})`,
@@ -164,19 +213,23 @@ export async function addFindingEvidence(
 				})
 			);
 		const items = [...chosen];
-		if (event)
+		if (event && (meeting || note))
 			// What the meeting showed is received evidence of its own, cited by the meeting's ID.
 			items.push(
 				addEvidence(app, actor, engagementId, event.id, {
-					text: newItem || `${event.title}: what it showed about ${ref}`,
-					kind: meeting!.format === 'interview' ? 'testimony' : 'observation',
+					text:
+						newItem || (input.eventId ? noteLine(note, ref) : `${event.title}: what it showed about ${ref}`),
+					kind:
+						input.noteKind ??
+						(meeting?.format === 'interview' || event.format === 'interview' ? 'testimony' : 'observation'),
 					requirement_ids: [card.requirementId],
 					scope_id: card.scopeId,
 					status: 'received'
 				}).id
 			);
 		else if (newItem || !items.length) {
-			const eventId = eventFor(app, actor, engagementId, card.requirementId);
+			const eventId =
+				event?.id ?? eventFor(app, actor, engagementId, card.requirementId, input.afterFieldwork);
 			items.push(
 				addEvidence(app, actor, engagementId, eventId, {
 					text: newItem || `Evidence the auditor added for ${ref}`,
@@ -191,9 +244,11 @@ export async function addFindingEvidence(
 			for (const item of items)
 				if (!linked.has(`${a.id}:${item}`))
 					addEvidenceLink(app, actor, engagementId, { artifactId: a.id, evidenceItemId: item, sufficiency });
-		// The finding now rests on it too; "all of it" (no items named) already includes it.
+		recordReceipt(app, actor, engagementId, artifacts, input);
+		// The finding now rests on it too; "all of it" (no items named) already includes it. An approved
+		// finding is left as it is: the redraft names the evidence it relies on (#206).
 		const f = card.finding;
-		if (f && f.evidenceItemIds.length) {
+		if (f && !approved && f.evidenceItemIds.length) {
 			const next = [...new Set([...f.evidenceItemIds, ...items])];
 			if (next.length !== f.evidenceItemIds.length)
 				updateEntity(
@@ -211,6 +266,103 @@ export async function addFindingEvidence(
 			itemIds: items,
 			duplicates,
 			meeting: event ? { id: event.id, registerCode: event.registerCode } : null
+		};
+	})();
+}
+
+/** A note as the text of its evidence item (#206): its first line, short. */
+function noteLine(note: string, ref: string): string {
+	const first = note.split(/\r?\n/)[0]!.trim();
+	const short = first.length > 160 ? `${first.slice(0, 157)}…` : first;
+	return `${ref}: ${short}`;
+}
+
+// ---- Evidence for several requirements at once, from Conclusions (#206)
+
+export interface UnitsEvidenceInput {
+	note?: string | null;
+	files?: UploadFile[];
+	documentIds?: string[];
+	mentions?: { type: string; id: string; label: string }[];
+	/** A held event it was seen at, or "post_audit" (the default). */
+	eventId?: string | null;
+	noteKind?: 'observation' | 'testimony' | 'record';
+	sufficiency?: Sufficiency;
+	receivedAt?: number | null;
+	reportLate?: boolean;
+}
+
+/**
+ * One document or note for several requirements (#206): saved once at the event it belongs to (the
+ * Post-audit review unless another is chosen), as received evidence of all of them, linked to its files.
+ * The findings stay as they are; a redraft from it is AI's to propose.
+ */
+export async function addUnitsEvidence(
+	app: AppDatabase,
+	actor: Actor,
+	filesDir: string,
+	engagementId: string,
+	unitIds: string[],
+	input: UnitsEvidenceInput
+): Promise<{ artifacts: Artifact[]; itemId: string; event: PlanEvent; duplicates: string[] }> {
+	requireHuman(actor, 'Adding evidence');
+	getEngagement(app, engagementId);
+	const ids = [...new Set(unitIds.filter(Boolean))];
+	const cards = unitCards(app, engagementId).filter((c) => ids.includes(c.unitId));
+	if (!cards.length || cards.length !== ids.length)
+		throw new ValidationError('Select requirements in scope.');
+	const note = (input.note ?? '').trim();
+	const files = (input.files ?? []).filter((f) => f.bytes.length > 0);
+	const documents = listArtifacts(app, engagementId).filter(
+		(a) => (input.documentIds ?? []).includes(a.id) && a.state === 'received'
+	);
+	if (!note && !files.length && !documents.length)
+		throw new ValidationError('Write a note or add a file.', { note: 'Required' });
+	if (note.length > 20_000) throw new ValidationError('Keep the note under 20,000 characters.');
+	if (input.noteKind && !(NOTE_KINDS as readonly string[]).includes(input.noteKind))
+		throw new ValidationError('An observation, testimony or a record shown.');
+	const event = noteEvent(app, actor, engagementId, input.eventId || 'post_audit');
+	const uploaded = files.length
+		? await uploadArtifacts(app, actor, filesDir, engagementId, files, {
+				eventId: event.id,
+				kind: 'evidence'
+			})
+		: [];
+	const failed = uploaded.filter((u) => u.error);
+	if (failed.length) throw new ValidationError(failed.map((u) => `${u.filename}: ${u.error}`).join(' '));
+	const artifacts = [...uploaded.map((u) => (u.artifact ?? u.duplicateOf)!).filter(Boolean), ...documents];
+	const requirementIds = [...new Set(cards.map((c) => c.requirementId))];
+	const scopes = new Set(cards.map((c) => c.scopeId));
+	const refs = cards.map((c) => c.refCode).join(', ');
+	return app.sqlite.transaction(() => {
+		if (note) {
+			const mentions = (input.mentions ?? []).filter((m) => m.id);
+			for (const c of cards)
+				if (!mentions.some((m) => m.type === 'requirement' && m.id === c.requirementId))
+					mentions.push({ type: 'requirement', id: c.requirementId, label: c.refCode });
+			addNote(app, actor, engagementId, event.id, { type: 'note', text: note, mentions: mentions as never });
+		}
+		const item = addEvidence(app, actor, engagementId, event.id, {
+			text: note
+				? noteLine(note, refs)
+				: `${refs}: ${artifacts.map((a) => a.registerCode ?? a.displayName).join(', ')}`,
+			kind: input.noteKind ?? (note && !artifacts.length ? 'observation' : 'record'),
+			requirement_ids: requirementIds,
+			scope_id: scopes.size === 1 ? [...scopes][0]! : null,
+			status: artifacts.length ? 'planned' : 'received'
+		});
+		for (const a of artifacts)
+			addEvidenceLink(app, actor, engagementId, {
+				artifactId: a.id,
+				evidenceItemId: item.id,
+				sufficiency: input.sufficiency ?? 'supports'
+			});
+		recordReceipt(app, actor, engagementId, artifacts, input);
+		return {
+			artifacts,
+			itemId: item.id,
+			event,
+			duplicates: uploaded.filter((u) => u.duplicateOf).map((u) => u.filename)
 		};
 	})();
 }

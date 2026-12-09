@@ -423,6 +423,13 @@ export function registerRunTools(
 						.map((r) => ({ title: r.title, level: r.level })),
 					internal_rules: c.internalRules,
 					suspected_issues: c.suspectedIssues.map((n) => n.text),
+					// The notes it rests on (#206): from any event, the Post-audit review included.
+					notes: c.notes.map((n) => ({
+						text: n.text,
+						at: n.at.toISOString(),
+						event: n.eventTitle,
+						...(n.type !== 'note' ? { type: n.type } : {})
+					})),
 					finding: c.finding && {
 						id: c.finding.id,
 						ref: c.finding.refCode,
@@ -438,6 +445,8 @@ export function registerRunTools(
 						...(c.finding.proposedLimitationIds.length
 							? { proposed_limitation_ids: c.finding.proposedLimitationIds }
 							: {}),
+						// A redraft waiting beside the approved finding (#206).
+						...(c.finding.proposedRevision ? { proposed_redraft: c.finding.proposedRevision } : {}),
 						version: c.finding.version
 					},
 					finding_scale: findingScaleOf(app, e.id).map((v) => ({
@@ -456,7 +465,7 @@ export function registerRunTools(
 		{
 			title: 'Propose a finding',
 			description:
-				"Propose the finding for one assessment unit: a value code from the engagement's finding scale, the rationale, the evidence relied on and confidence. Missing or incomplete evidence gives no reasonable assurance (na), never a non-conformity. A suspected issue blocks proposing conformity. Proposals wait for the auditor; approval happens only in the app.",
+				"Propose the finding for one assessment unit: a value code from the engagement's finding scale, the rationale, the evidence relied on and confidence. Missing or incomplete evidence gives no reasonable assurance (na), never a non-conformity. A suspected issue blocks proposing conformity. Proposals wait for the auditor; approval happens only in the app. On an approved finding the proposal is a redraft that waits beside it, for the auditor to accept or reject; the approved finding stays as it is until then.",
 			inputSchema: {
 				engagement_id: engagementId,
 				unit_id: z.string().min(1),
@@ -525,7 +534,15 @@ export function registerRunTools(
 					limitationIds: limitations?.map((ref) => resolveLimitation(app, e.id, ref).id),
 					confidence: confidence ?? null
 				});
-				return { id: f.id, ref: f.refCode, unit_id, value: v.code, priority: f.priority, status: f.status };
+				return {
+					id: f.id,
+					ref: f.refCode,
+					unit_id,
+					value: v.code,
+					priority: f.priority,
+					status: f.status,
+					...(f.proposedRevision ? { redraft: 'proposed, waiting beside the approved finding' } : {})
+				};
 			})
 	);
 

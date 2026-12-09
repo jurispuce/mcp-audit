@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import FindingList from '#lib/components/findings/FindingList.svelte';
+	import ConclusionsView from '#lib/components/findings/ConclusionsView.svelte';
 
 	let { data, form } = $props();
 	const multiple = $derived(data.engagement.scopeMode === 'multiple');
@@ -21,9 +22,10 @@
 	const done = $derived(data.cards.filter((c) => c.finding?.status === 'approved').length);
 </script>
 
-<svelte:head><title>Findings · {page.data.instance}</title></svelte:head>
+<svelte:head><title>Matrix · Conclusions · Findings · {page.data.instance}</title></svelte:head>
 
 <FormMessage form={form as { message?: string; success?: string } | null} />
+<ConclusionsView base="/e/{data.engagement.id}" current="matrix" />
 <p class="au-muted" data-testid="findings-summary">
 	{done} of {data.cards.length} assessment units concluded.
 </p>

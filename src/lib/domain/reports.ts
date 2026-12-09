@@ -392,8 +392,15 @@ export function buildFindingsReport(
 			: esc(words.none)
 	].join('\n\n');
 
-	// Part 3: when and where, the team and its independence, methods and sampling.
-	const held = events.filter((x) => x.status === 'held');
+	// Part 3: when and where, the team and its independence, methods and sampling. The Post-audit review
+	// (#206) is no event of the fieldwork; the late documents the auditor chose to name are listed instead.
+	const held = events.filter((x) => x.status === 'held' && !x.postAudit);
+	const late = artifacts
+		.filter((a) => a.reportLate && a.state === 'received')
+		.map(
+			(a) =>
+				`${[a.registerCode, a.displayName].filter(Boolean).join(' ')}${a.receivedAt ? ` (${words.receivedOn(a.receivedAt.toISOString().slice(0, 10))})` : ''}`
+		);
 	const byFormat = new Map<string, number>();
 	for (const x of held) byFormat.set(x.formatLabel, (byFormat.get(x.formatLabel) ?? 0) + 1);
 	const members = listMembers(app, engagementId);
@@ -417,7 +424,8 @@ export function buildFindingsReport(
 					[...byFormat].map(([f, n]) => `${f} ${n}`).join(', '),
 					artifacts.filter((a) => a.state === 'received').length
 				)
-			)
+			),
+			late.length ? esc(words.lateEvidence(late.join('; '))) : ''
 		]
 			.filter(Boolean)
 			.join(' ')}`
