@@ -765,6 +765,8 @@ export interface ReportCheck {
 	/** The problems that are a gap in one finding, fixed right in the check (#194); each is also in problems. */
 	gaps: {
 		findingId: string;
+		/** Its assessment unit, for AI to draft this one finding's gap (#200). */
+		unitId: string;
 		name: string;
 		gap: FindingGap;
 		text: string;
@@ -814,6 +816,7 @@ export function reportChecks(
 	const members = listMembers(app, engagementId);
 	const gap = (c: (typeof cards)[number], g: FindingGap, text: string) => ({
 		findingId: c.finding!.id,
+		unitId: c.unitId,
 		name: name(c),
 		gap: g,
 		text,

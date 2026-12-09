@@ -38,6 +38,9 @@ export const load: PageServerLoad = ({ params, url }) => {
 		responses: responsesForReport(app, params.e, getEngagement(app, params.e).reportLanguage)
 	});
 	const basis = getEngagement(app, params.e).reportBasis;
+	// Before you send it (#165): six checks, each with what fails.
+	const checks = reportChecks(app, params.e, { includeDrafts });
+	const gapIds = new Set(checks.flatMap((c) => c.gaps.map((g) => g.findingId)));
 	return {
 		...d,
 		cards: d.cards.filter((c) => c.finding?.status === 'approved'),
@@ -60,8 +63,9 @@ export const load: PageServerLoad = ({ params, url }) => {
 		includeDrafts,
 		versions,
 		next,
-		// Before you send it (#165): six checks, each with what fails.
-		checks: reportChecks(appDatabase(), params.e, { includeDrafts }),
+		checks,
+		// The findings those checks list, each opened in the check with its evidence and requirement (#200).
+		gapCards: d.cards.filter((c) => !!c.finding && gapIds.has(c.finding.id)),
 		report: {
 			html: markdownToHtml(report.markdown),
 			approved: report.approved,

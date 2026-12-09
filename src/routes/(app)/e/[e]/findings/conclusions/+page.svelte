@@ -4,6 +4,7 @@
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import FindingList from '#lib/components/findings/FindingList.svelte';
 	import AiAction from '#lib/components/ai/AiAction.svelte';
+	import FindingGapPanel from '#lib/components/findings/FindingGapPanel.svelte';
 
 	let { data, form } = $props();
 	type Result = {
@@ -22,6 +23,8 @@
 			update({ reset: false });
 	// What a Not verified finding can name: accepted limitations, and AI's proposed ones (#194).
 	const limitOptions = $derived(data.limitations);
+	// The finding behind each row the checks list, opened right there (#200).
+	const cardOf = (findingId: string) => data.gapCards.find((c) => c.finding?.id === findingId);
 	type Check = (typeof data.checks)[number];
 	const othersOf = (c: Check) => c.problems.filter((p) => !c.gaps.some((g) => g.text === p));
 	const proposedIn = (c: Check) =>
@@ -127,63 +130,13 @@
 								</div>
 								<ul class="au-gaps" aria-label="To complete">
 									{#each c.gaps as g (`${g.findingId}-${g.gap}`)}
-										{@const fid = `gap-${g.gap}-${g.findingId.slice(0, 8)}`}
 										<li data-testid="gap-{g.gap}-{g.name.split(' ')[0]}">
 											<details>
 												<summary
 													>{g.text}{#if g.gap === 'statement' ? g.proposedStatement : g.proposedLimitationIds.length}
 														<span class="au-badge au-badge--ai">Proposed by AI</span>{/if}</summary
 												>
-												<form method="POST" action="?/fillGap" class="au-form" use:enhance={keep}>
-													<input type="hidden" name="id" value={g.findingId} />
-													<input type="hidden" name="gap" value={g.gap} />
-													{#if g.gap === 'statement'}
-														<div class="au-field au-wide">
-															<label for="{fid}-text">Statement of {g.name}</label>
-															<textarea
-																id="{fid}-text"
-																name="statement"
-																rows="3"
-																defaultValue={g.proposedStatement ?? ''}></textarea>
-														</div>
-													{:else}
-														<fieldset class="au-field au-wide">
-															<legend>Why {g.name} could not be verified</legend>
-															{#each limitOptions as l (l.id)}<label class="au-check-row"
-																	><input
-																		type="checkbox"
-																		name="limitation"
-																		value={l.id}
-																		checked={g.proposedLimitationIds.includes(l.id)}
-																	/>
-																	{l.refCode}
-																	{l.text}{l.proposed ? ' (proposed by AI)' : ''}</label
-																>{/each}
-															{#if !limitOptions.length}<span class="au-muted"
-																	>No limitations yet: use Name the limitations, or record one on the finding.</span
-																>{/if}
-														</fieldset>
-													{/if}
-													<div class="au-row au-wrap au-wide">
-														<button class="au-btn au-btn--small au-btn--primary" type="submit"
-															>{g.gap === 'statement' ? 'Add statement' : 'Name limitation'}</button
-														>
-														{#if g.gap === 'statement' ? g.proposedStatement : g.proposedLimitationIds.length}
-															<button
-																class="au-btn au-btn--small au-btn--ghost"
-																type="submit"
-																formaction="?/reviewGap"
-																name="verdict"
-																value="reject">Reject the proposal</button
-															>
-														{/if}
-														<a
-															class="au-btn au-btn--small au-btn--ghost"
-															href="?item=finding:{g.findingId}"
-															data-sveltekit-reset="false">Open {g.name.split(' ')[0]}</a
-														>
-													</div>
-												</form>
+												<FindingGapPanel {g} card={cardOf(g.findingId)} limitations={limitOptions} />
 											</details>
 										</li>
 									{/each}
