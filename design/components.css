@@ -706,6 +706,9 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 .au-rtr__item--open { box-shadow: inset 4px 0 0 var(--accent); background: var(--surface); }
 .au-rtr__pick { display: flex; align-items: center; justify-content: center; min-height: var(--touch-target); cursor: pointer; }
 .au-rtr__pick input { width: 22px; height: 22px; accent-color: var(--accent); }
+/* A long grade ("Opportunity for improvement") wraps inside its column instead of running into the next. */
+.au-rtr__row > * { min-width: 0; }
+.au-rtr__row .au-badge { white-space: normal; max-width: 100%; text-align: left; border-radius: var(--radius-lg); }
 .au-rtr__req { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .au-rtr__missing { font-size: 13px; line-height: 18px; color: var(--danger); display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
 .au-rtr__fixes { display: grid; grid-template-columns: repeat(3, 44px); gap: var(--space-2); justify-content: end; }
