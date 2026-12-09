@@ -56,6 +56,8 @@ export interface JobContext {
 	artifact_ids?: string;
 	/** complete_findings (#194): what the findings lack, statement or limitations. */
 	gap?: string;
+	/** propose_findings and complete_findings on the requirements the auditor selected (#201), comma-separated. */
+	units?: string;
 }
 
 export interface Job {
@@ -246,6 +248,7 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 		}
 		case 'propose_findings': {
 			if (str(input.unit_id)) ctx.unit_id = str(input.unit_id);
+			selectedUnits(app, ctx, input.units);
 			const valueId = str(input.value_id);
 			if (valueId) {
 				if (!ctx.unit_id) throw new ValidationError('Choose the finding to reword.');
@@ -279,6 +282,7 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 					throw new NotFoundError('Assessment unit not found');
 				ctx.unit_id = id;
 			}
+			selectedUnits(app, ctx, input.units);
 			break;
 		}
 		case 'library_roles':
@@ -433,4 +437,20 @@ export function failInterruptedJobs(app: AppDatabase, now = new Date()): number 
 			        updated_at = ?, finished_at = ? WHERE status = 'running'`
 		)
 		.run(now.getTime(), now.getTime()).changes;
+}
+
+/** The requirements the auditor selected for a run (#201): each must be one of the engagement's. */
+function selectedUnits(app: AppDatabase, ctx: JobContext, value: unknown): void {
+	const ids = [
+		...new Set(
+			String(value ?? '')
+				.split(',')
+				.map((x) => x.trim())
+				.filter(Boolean)
+		)
+	];
+	if (!ids.length) return;
+	const known = new Set(listAssessmentUnits(app, ctx.engagement_id!).map((u) => u.id));
+	if (ids.some((id) => !known.has(id))) throw new NotFoundError('Assessment unit not found');
+	ctx.units = ids.join(',');
 }

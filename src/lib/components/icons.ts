@@ -13,6 +13,12 @@ export const ICONS = {
 	list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
 	signout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
 	search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
-	guide: 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.6 9.5a2.5 2.5 0 114 2c-.9.6-1.6 1.2-1.6 2.5M12 17h.01'
+	guide: 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.6 9.5a2.5 2.5 0 114 2c-.9.6-1.6 1.2-1.6 2.5M12 17h.01',
+	// The fixes on the requirements list (#201).
+	tag: 'M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L2 12V2h10l8.6 8.6a2 2 0 010 2.8zM7 7h.01',
+	exclude: 'M12 3a9 9 0 100 18 9 9 0 000-18zM5.6 5.6l12.8 12.8',
+	pen: 'M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z',
+	matrix: 'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18',
+	include: 'M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3'
 } as const;
 export type IconName = keyof typeof ICONS;

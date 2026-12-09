@@ -44,7 +44,7 @@ Admins edit either set on Settings, Skills. An edit is stored in `skill_override
 | audit-plan-builder | 3.1 to 3.4 | list_events, upsert_events, upsert_evidence_items, get_coverage, render_audit_plan |
 | audit-event-debrief | 4.1 to 4.3 | get_event_status, upsert_notes, link_evidence, propose_evidence_rewrite, render_post_event_report |
 | audit-assurance-review | 5.1 to 5.3 | list_assessment_units, get_assessment_unit, propose_finding (statement, recommendation, priority, limitations), upsert_limitations, render_findings_report |
-| audit-report-writer | 5.3 | get_engagement_overview, set_report_basis, render_findings_report (with the six checks), upsert_limitations (#167), propose_finding_completion (a missing statement or limitation, also on approved findings, #194) |
+| audit-report-writer | 5.3 | get_engagement_overview, set_report_basis, render_findings_report (with the six checks), upsert_limitations (#167), propose_finding_completion (a missing statement or limitation, also on approved findings, #194), propose_exclusion (a requirement out of the audit scope, with the reason; the auditor accepts it, #201) |
 | audit-response-review | after the report | list_cap_responses, upsert_cap_responses, add_comment (#167) |
 | audit-library-curator | after | set_guidance, set_criteria, link_requirements |
 

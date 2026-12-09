@@ -37,13 +37,9 @@ import {
 	unitCards
 } from './findings';
 import { itemLinks, unlinkItem } from './item-links';
-import {
-	addLimitation,
-	listLimitations,
-	rejectLimitation,
-	removeLimitation,
-	setLimitationTreatment
-} from './limitations';
+import { addLimitation, listLimitations, rejectLimitation, removeLimitation } from './limitations';
+import { excludeUnits, includeUnit, proposeExclusion, reviewExclusion } from './exclusions';
+import { nameLimitation, requirementsToReport } from './report-readiness';
 import { buildFindingsReport, reportChecks } from './reports';
 import { getItemHistory } from './items';
 import { addInternal } from './internal';
@@ -759,25 +755,70 @@ describe('gaps in approved findings, filled from the checks (#194)', () => {
 		expect(cards.map((c) => c.finding!.statement ?? c.finding!.limitationIds[0])).toEqual(['Again.', l.id]);
 	});
 
-	it('a limitation excluded from the scope lists its requirements under Exclusions, the rest stay in part 4', () => {
-		const { na } = legacy();
-		const l = addLimitation(app, human, e.id, { text: 'Leaver list not handed over', reason: 'HR refused' });
-		fillFindingGap(app, human, e.id, na.id, { limitationIds: [l.id] });
-		const ref = unitCards(app, e.id).find((c) => c.finding?.id === na.id)!.refCode;
-		const before = buildFindingsReport(app, e.id);
-		expect(before.markdown).toContain('Not verified');
-		expect(reportChecks(app, e.id).find((c) => c.key === 'scope')!.problems).toContain(
-			'The exclusions are not written (say “None” if nothing was left out).'
+	it('a requirement is excluded from the scope on its own, with the reason the report prints (#201)', () => {
+		const { obs, na } = legacy();
+		const unit = unitCards(app, e.id).find((c) => c.finding?.id === na.id)!;
+		const exclusionsMissing = 'The exclusions are not written (say “None” if nothing was left out).';
+		expect(reportChecks(app, e.id).find((c) => c.key === 'scope')!.problems).toContain(exclusionsMissing);
+
+		// AI proposes; only a person excludes.
+		expect(() => excludeUnits(app, ai, e.id, [unit.unitId], { reason: 'x' })).toThrow(ForbiddenError);
+		const p = proposeExclusion(app, ai, e.id, unit.unitId, 'Handled by the group HR function.');
+		expect(p).toMatchObject({
+			excludedReason: null,
+			proposedExclusionReason: 'Handled by the group HR function.'
+		});
+		expect(() => reviewExclusion(app, ai, e.id, unit.unitId, 'accept')).toThrow(ForbiddenError);
+		const u = reviewExclusion(app, human, e.id, unit.unitId, 'accept');
+		expect(u).toMatchObject({
+			excludedReason: 'Handled by the group HR function.',
+			proposedExclusionReason: null
+		});
+		expect(getItemHistory(app, 'assessment_unit', unit.unitId)[0]!.note).toBe(
+			'Excluded from the audit scope'
 		);
-		expect(() => setLimitationTreatment(app, ai, e.id, l.id, 'excluded')).toThrow(ForbiddenError);
-		setLimitationTreatment(app, human, e.id, l.id, 'excluded');
-		const after = buildFindingsReport(app, e.id).markdown;
-		expect(after).toContain('Excluded from this audit because they could not be verified');
-		expect(after).toContain(`L-2 ${ref}: Leaver list not handed over (HR refused)`);
-		expect(after).toContain('Excluded');
-		// The excluded limitation states the exclusions.
-		expect(reportChecks(app, e.id).find((c) => c.key === 'scope')!.problems).not.toContain(
-			'The exclusions are not written (say “None” if nothing was left out).'
+
+		const md = buildFindingsReport(app, e.id).markdown;
+		expect(md).toContain('Excluded from this audit, so outside the conformity opinion:');
+		expect(md).toContain(`${unit.refCode} ${unit.title}: Handled by the group HR function.`);
+		// Outside the opinion: nothing more is asked of it, and it states the exclusions.
+		const checks = reportChecks(app, e.id);
+		expect(checks.flatMap((c) => c.gaps.map((g) => g.findingId))).toEqual([obs.id]);
+		expect(checks.find((c) => c.key === 'scope')!.problems).not.toContain(exclusionsMissing);
+		const row = requirementsToReport(app, e.id).find((r) => r.unitId === unit.unitId)!;
+		expect(row).toMatchObject({ kinds: ['excluded'], needs: false, status: { label: 'Excluded' } });
+
+		// Reversible: back in scope it needs its limitation again.
+		includeUnit(app, human, e.id, unit.unitId);
+		expect(requirementsToReport(app, e.id).find((r) => r.unitId === unit.unitId)!.kinds).toContain(
+			'limitation'
+		);
+		expect(() => excludeUnits(app, human, e.id, [unit.unitId], { reason: ' ' })).toThrow(/Say why/);
+	});
+
+	it('the requirements list says what each needs; one limitation is named for several at once (#201)', () => {
+		const { obs, na } = legacy();
+		const rows = requirementsToReport(app, e.id);
+		const of = (id: string) => rows.find((r) => r.findingId === id)!;
+		expect(of(obs.id)).toMatchObject({ kinds: ['statement'], needs: true, missing: ['No statement'] });
+		expect(of(na.id)).toMatchObject({
+			kinds: ['limitation'],
+			needs: true,
+			status: { label: 'No reasonable assurance' }
+		});
+		expect(rows.filter((r) => !r.findingId).every((r) => r.kinds.includes('finding'))).toBe(true);
+
+		expect(() => nameLimitation(app, ai, e.id, [na.id], { text: 'x' })).toThrow(ForbiddenError);
+		expect(() => nameLimitation(app, human, e.id, [na.id], {})).toThrow(/Choose a limitation/);
+		// Choosing a limitation AI proposed accepts it; the finding stays approved.
+		const proposed = addLimitation(app, ai, e.id, { text: 'Leaver list not handed over' });
+		const r = nameLimitation(app, human, e.id, [na.id], { limitationId: proposed.id });
+		expect(r).toMatchObject({ named: 1, limitation: { id: proposed.id, proposed: false } });
+		expect(getItemHistory(app, 'finding', na.id)[0]!.note).toBe('Limitation named after approval');
+		expect(requirementsToReport(app, e.id).find((x) => x.findingId === na.id)!.kinds).toEqual([]);
+		// A new one is written in place, on a finding that still names none.
+		expect(() => nameLimitation(app, human, e.id, [na.id], { text: 'Again' })).toThrow(
+			/names a limitation already/
 		);
 	});
 });

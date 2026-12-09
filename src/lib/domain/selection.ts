@@ -92,15 +92,39 @@ export const engagementRequirementDefinition: EntityDefinition = registerEntity(
 export const assessmentUnitDefinition: EntityDefinition = registerEntity({
 	type: 'assessment_unit',
 	table: 'assessment_unit',
-	columns: ['engagement_id', 'engagement_requirement_id', 'scope_id'],
+	columns: [
+		'engagement_id',
+		'engagement_requirement_id',
+		'scope_id',
+		'excluded_reason',
+		'proposed_exclusion_reason'
+	],
+	detailColumns: ['excluded_reason', 'proposed_exclusion_reason'],
+	fieldLabels: {
+		excluded_reason: 'Excluded from the audit scope because',
+		proposed_exclusion_reason: 'Exclusion proposed by AI'
+	},
 	engagementOf: byEngagement,
+	/** Excluding a requirement from the audit scope is the auditor's decision (#201); AI proposes. */
+	humanOnly: ['excluded_reason'],
 	parse(input, existing): Row {
-		if (existing) return {};
-		return {
-			engagement_id: String(input.engagement_id ?? ''),
-			engagement_requirement_id: String(input.engagement_requirement_id ?? ''),
-			scope_id: input.scope_id == null ? null : String(input.scope_id)
+		const reason = (key: string): string | null => {
+			const r = input[key] == null ? '' : String(input[key]).trim();
+			if (r.length > 2000)
+				throw new ValidationError('Keep the reason under 2,000 characters.', { [key]: 'Too long' });
+			return r || null;
 		};
+		const out: Row = existing
+			? {}
+			: {
+					engagement_id: String(input.engagement_id ?? ''),
+					engagement_requirement_id: String(input.engagement_requirement_id ?? ''),
+					scope_id: input.scope_id == null ? null : String(input.scope_id)
+				};
+		if ('excluded_reason' in input) out.excluded_reason = reason('excluded_reason');
+		if ('proposed_exclusion_reason' in input)
+			out.proposed_exclusion_reason = reason('proposed_exclusion_reason');
+		return out;
 	},
 	label: () => 'Assessment unit'
 });
@@ -177,6 +201,10 @@ export interface AssessmentUnit {
 	title: string;
 	scopeId: string | null;
 	scopeName: string;
+	/** Excluded from the audit scope, with the reason the report prints (#201). */
+	excludedReason: string | null;
+	/** An exclusion AI proposed, waiting for a person. */
+	proposedExclusionReason: string | null;
 }
 
 export function listAssessmentUnits(app: AppDatabase, engagementId: string): AssessmentUnit[] {
@@ -198,6 +226,8 @@ export function listAssessmentUnits(app: AppDatabase, engagementId: string): Ass
 				refCode: s.refCode,
 				title: s.title,
 				scopeId,
+				excludedReason: (u.excluded_reason as string | null) ?? null,
+				proposedExclusionReason: (u.proposed_exclusion_reason as string | null) ?? null,
 				scopeName: scopeId
 					? (scopes.get(scopeId) ?? '')
 					: all.scopeMode === 'single'

@@ -7,8 +7,11 @@ import {
 	type ReportFormat
 } from '#lib/domain/reports.ts';
 import { markdownToHtml } from '#lib/reports/render.ts';
-import { getEngagement, setReportBasis } from '#lib/domain/engagements.ts';
-import { listLimitations, setLimitationTreatment } from '#lib/domain/limitations.ts';
+import { getEngagement, listScopes, setReportBasis } from '#lib/domain/engagements.ts';
+import { closeEvidence } from '#lib/domain/evidence-closure.ts';
+import { excludeUnits, includeUnit, reviewExclusion, unitName } from '#lib/domain/exclusions.ts';
+import { nameLimitation, requirementsToReport } from '#lib/domain/report-readiness.ts';
+
 import {
 	issueReportVersion,
 	listReportVersions,
@@ -40,32 +43,19 @@ export const load: PageServerLoad = ({ params, url }) => {
 	const basis = getEngagement(app, params.e).reportBasis;
 	// Before you send it (#165): six checks, each with what fails.
 	const checks = reportChecks(app, params.e, { includeDrafts });
-	const gapIds = new Set(checks.flatMap((c) => c.gaps.map((g) => g.findingId)));
 	return {
 		...d,
 		cards: d.cards.filter((c) => c.finding?.status === 'approved'),
 		// Written right in the scope check (#194).
 		basis: { objective: basis.objective, exclusions: basis.exclusions },
-		// What could not be verified, per limitation with its requirements: excluded or not verifiable (#194).
-		notVerified: listLimitations(app, params.e)
-			.filter((l) => !l.proposed)
-			.map((l) => ({
-				id: l.id,
-				refCode: l.refCode,
-				text: l.text,
-				reason: l.reason,
-				excluded: l.excluded,
-				requirements: d.cards
-					.filter((c) => c.finding?.value?.code === 'na' && c.finding.limitationIds.includes(l.id))
-					.map((c) => c.refCode)
-			}))
-			.filter((l) => l.requirements.length),
+		// Requirements to report (#201): each requirement, what the report says, what is missing.
+		rows: requirementsToReport(app, params.e),
+		allCards: d.cards,
+		multipleScopes: listScopes(app, params.e).length > 1,
 		includeDrafts,
 		versions,
 		next,
 		checks,
-		// The findings those checks list, each opened in the check with its evidence and requirement (#200).
-		gapCards: d.cards.filter((c) => !!c.finding && gapIds.has(c.finding.id)),
 		report: {
 			html: markdownToHtml(report.markdown),
 			approved: report.approved,
@@ -102,20 +92,83 @@ export const actions: Actions = {
 			return formFailure(e);
 		}
 	},
-	// Exclude what a limitation covers from the audit scope, or report it as not verifiable (#194).
-	treatment: async ({ request, locals, params }) => {
+	// Requirements to report (#201): name one limitation for the selected Not verified findings.
+	nameLimitation: async ({ request, locals, params }) => {
 		const data = await request.formData();
+		const pick = String(data.get('limitation') ?? '');
 		try {
-			const l = setLimitationTreatment(
+			const r = nameLimitation(
 				appDatabase(),
 				uiActor(locals),
 				params.e,
-				String(data.get('id')),
-				data.get('treatment') === 'excluded' ? 'excluded' : 'not_verifiable'
+				data.getAll('finding').map(String),
+				pick && pick !== 'new'
+					? { limitationId: pick }
+					: { text: String(data.get('text') ?? ''), reason: String(data.get('reason') ?? '') }
 			);
 			return {
-				success: `${l.refCode} ${l.excluded ? 'is excluded from the audit scope' : 'is reported as not verifiable'}.`
+				success: `${r.limitation.refCode} named for ${r.named} ${r.named === 1 ? 'requirement' : 'requirements'}.`
 			};
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	// Exclude requirements from the audit scope, with the reason the report prints (#201).
+	exclude: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		try {
+			const r = excludeUnits(appDatabase(), uiActor(locals), params.e, data.getAll('unit').map(String), {
+				reason: String(data.get('reason') ?? ''),
+				closeEvidence: data.get('close_evidence') === 'on'
+			});
+			const what = r.excluded.length === 1 ? unitName(r.excluded[0]!) : `${r.excluded.length} requirements`;
+			return {
+				success: `${what} excluded from the audit scope${r.closed ? `; ${r.closed} open evidence closed as will not be provided` : ''}.`
+			};
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	include: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		try {
+			const u = includeUnit(appDatabase(), uiActor(locals), params.e, String(data.get('unit')));
+			return { success: `${unitName(u)} is back in the audit scope.` };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	reviewExclusion: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		const verdict = data.get('verdict') === 'reject' ? 'reject' : 'accept';
+		try {
+			const u = reviewExclusion(
+				appDatabase(),
+				uiActor(locals),
+				params.e,
+				String(data.get('unit')),
+				verdict,
+				String(data.get('reason') ?? '')
+			);
+			return {
+				success:
+					verdict === 'accept'
+						? `${unitName(u)} excluded from the audit scope.`
+						: `${unitName(u)}: proposed exclusion rejected.`
+			};
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	// The open evidence of one requirement, closed as will not be provided (#193, #201).
+	closeOpen: async ({ request, locals, params }) => {
+		const data = await request.formData();
+		try {
+			const r = closeEvidence(appDatabase(), uiActor(locals), params.e, data.getAll('item').map(String), {
+				reason: String(data.get('reason') ?? ''),
+				limitation: 'none'
+			});
+			return { success: `${r.closed} evidence closed as will not be provided.` };
 		} catch (e) {
 			return formFailure(e);
 		}

@@ -19,28 +19,21 @@ import {
  * and the report lists them. Numbered L-1, L-2, … per engagement, given once and never reused.
  */
 
-/** How the report treats what could not be verified (#194). */
-export const TREATMENTS = ['not_verifiable', 'excluded'] as const;
-export type Treatment = (typeof TREATMENTS)[number];
-
 const str = (v: unknown) => (v == null ? '' : String(v)).trim();
 
 export const limitationDefinition: EntityDefinition = registerEntity({
 	type: 'limitation',
 	table: 'limitation',
-	columns: ['engagement_id', 'ref_code', 'text', 'reason', 'proposed', 'treatment'],
-	detailColumns: ['ref_code', 'text', 'reason', 'treatment'],
+	columns: ['engagement_id', 'ref_code', 'text', 'reason', 'proposed'],
+	detailColumns: ['ref_code', 'text', 'reason'],
 	fieldLabels: {
 		ref_code: 'Identifier',
 		text: 'What could not be verified',
 		reason: 'Why',
-		proposed: 'Proposed',
-		treatment: 'In the report as'
+		proposed: 'Proposed'
 	},
 	formatValue(column, value) {
 		if (column === 'deleted' || column === 'proposed') return Number(value) === 1 ? 'Yes' : 'No';
-		if (column === 'treatment')
-			return value === 'excluded' ? 'Excluded from the audit scope' : 'Not verifiable';
 		return value == null ? '' : String(value);
 	},
 	engagementOf: (app, row) => engagementGuard(app, row.engagement_id),
@@ -51,12 +44,6 @@ export const limitationDefinition: EntityDefinition = registerEntity({
 		if (!existing) {
 			out.engagement_id = str(input.engagement_id);
 			out.ref_code = str(input.ref_code);
-		}
-		if ('treatment' in input) {
-			const t = str(input.treatment);
-			if (!(TREATMENTS as readonly string[]).includes(t))
-				throw new ValidationError('A limitation is not verifiable or excluded from the scope.');
-			out.treatment = t;
 		}
 		if ('proposed' in input) out.proposed = input.proposed === true || Number(input.proposed) === 1 ? 1 : 0;
 		else if (!existing) out.proposed = 0;
@@ -86,8 +73,6 @@ export interface Limitation {
 	reason: string | null;
 	/** Written by AI and not accepted yet. */
 	proposed: boolean;
-	/** Excluded from the audit scope rather than reported as not verifiable (#194). */
-	excluded: boolean;
 	version: number;
 }
 
@@ -98,7 +83,6 @@ function toLimitation(r: Row): Limitation {
 		text: String(r.text),
 		reason: (r.reason as string | null) ?? null,
 		proposed: Number(r.proposed) === 1,
-		excluded: r.treatment === 'excluded',
 		version: Number(r.current_version)
 	};
 }
@@ -264,31 +248,4 @@ export function acceptAllLimitations(app: AppDatabase, actor: Actor, engagementI
 		for (const l of proposed) acceptLimitation(app, actor, engagementId, l.id);
 		return proposed.length;
 	})();
-}
-
-/**
- * Exclude what a limitation covers from the audit scope, or report it as not verifiable (#194). The
- * auditor's decision: the report lists excluded ones under Exclusions with their requirements.
- */
-export function setLimitationTreatment(
-	app: AppDatabase,
-	actor: Actor,
-	engagementId: string,
-	id: string,
-	treatment: Treatment
-): Limitation {
-	requireHuman(actor, 'Deciding how a limitation is reported');
-	const row = limitationOf(app, engagementId, id);
-	if (row.treatment === treatment) return toLimitation(row);
-	return toLimitation(
-		updateEntity(
-			app,
-			actor,
-			limitationDefinition,
-			id,
-			Number(row.current_version),
-			{ treatment },
-			treatment === 'excluded' ? 'Excluded from the audit scope' : 'Reported as not verifiable'
-		).row
-	);
 }
