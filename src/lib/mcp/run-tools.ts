@@ -16,6 +16,7 @@ import {
 	type Mention
 } from '#lib/domain/execution.ts';
 import { proposeFinding, proposeFindingGap, unitCard, unitCards } from '#lib/domain/findings.ts';
+import { proposeExclusion } from '#lib/domain/exclusions.ts';
 import { assertAiAllowed } from '#lib/domain/guards.ts';
 import { getEngagementArtifact } from '#lib/domain/artifacts.ts';
 import {
@@ -395,6 +396,8 @@ export function registerRunTools(
 					id: c.unitId,
 					requirement: { ref: `${c.sourceCode}:${c.refCode}`, title: c.title, text: c.text },
 					scope: c.scopeName,
+					excluded_reason: c.excludedReason,
+					proposed_exclusion_reason: c.proposedExclusionReason,
 					criticality: c.criticality,
 					evidence: c.evidence.map((x) => ({
 						id: x.id,
@@ -553,6 +556,31 @@ export function registerRunTools(
 					ref: f.refCode,
 					proposed_statement: f.proposedStatement,
 					proposed_limitation_ids: f.proposedLimitationIds
+				};
+			})
+	);
+
+	server.registerTool(
+		'propose_exclusion',
+		{
+			title: 'Propose excluding a requirement from the audit scope',
+			description:
+				'Propose that one requirement (assessment unit) is excluded from the audit scope (#201), with the reason the report prints under Exclusions, for example that it is handled outside the organisation audited. An excluded requirement is outside the conformity opinion and prints as Excluded. The auditor accepts or rejects it in the app; only a person excludes. Do not use it for evidence that was simply not provided: that is a Not verified finding with a limitation (propose_finding_completion).',
+			inputSchema: {
+				engagement_id: engagementId,
+				unit_id: z.string().min(1).describe('The assessment unit, from list_assessment_units.'),
+				reason: z.string().min(1).max(2000).describe('Why it is out of scope, in the report language.')
+			}
+		},
+		({ engagement_id, unit_id, reason }) =>
+			run(() => {
+				const e = engagement(engagement_id);
+				const u = proposeExclusion(app, actor, e.id, unit_id, reason);
+				return {
+					unit_id: u.id,
+					requirement: u.refCode,
+					scope: u.scopeName,
+					proposed_exclusion_reason: u.proposedExclusionReason
 				};
 			})
 	);

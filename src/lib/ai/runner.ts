@@ -343,6 +343,11 @@ export function findingBatchesFor(
 			.map((f) => f.unitId);
 		if (gap === 'limitations') size = size * 2;
 	} else return null;
+	// Only the requirements the auditor selected (#201).
+	if (job.context.units) {
+		const only = new Set(job.context.units.split(','));
+		ids = ids.filter((id) => only.has(id));
+	}
 	const out: string[][] = [];
 	for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
 	return out;

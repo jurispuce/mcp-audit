@@ -97,7 +97,7 @@ test('missing evidence never makes a non-conformity; approve all drafts; conclus
 	expect((await download).suggestedFilename()).toMatch(/^findings-report-\d{4}-\d{2}-\d{2}\.pdf$/);
 });
 
-test('the checks before sending are fixed right there: a missing statement, the exclusions, a limitation excluded from scope (#194)', async ({
+test('Requirements to report: each requirement is fixed on its row, filtered by kind of fix; one is excluded from scope (#194, #201)', async ({
 	page
 }) => {
 	const e = await sampleCopy(page.request);
@@ -123,36 +123,89 @@ test('the checks before sending are fixed right there: a missing statement, the 
 		.getByRole('navigation', { name: 'Findings tabs' })
 		.getByRole('link', { name: 'Conclusions' })
 		.click();
-	// The observation was approved without a statement: it is added here, the conclusion stays approved.
-	const findings = page.getByTestId('check-findings');
-	const gap = findings.locator('[data-testid^="gap-statement-"]');
-	await expect(gap).toHaveCount(1);
-	await gap.locator('summary').click();
-	await gap.getByLabel(/^Statement of/).fill('The awareness plan dates from 2023 (DOC-01).');
-	await gap.getByRole('button', { name: 'Add statement' }).click();
+	const list = page.getByTestId('requirements-to-report');
+	const rows = list.getByRole('list', { name: 'Requirements to report' }).locator('[data-testid^="rtr-"]');
+	const kind = list.getByRole('group', { name: 'Kind of fix' });
+	// The observation was approved without a statement: Kind of fix narrows the list to it.
+	await kind.getByRole('button', { name: /^No statement · 1$/ }).click();
+	await expect(rows).toHaveCount(1);
+	const rowG = list.getByTestId('rtr-Art. 21(2)(g)');
+	await expect(rowG.getByTestId('report-status')).toHaveText('Observation');
+	await expect(rowG).toContainText('No statement');
+	await rowG.getByRole('button', { name: 'Write the statement: Art. 21(2)(g)' }).click();
+	await rowG.getByLabel(/^Statement of/).fill('The awareness plan dates from 2023 (DOC-01).');
+	await rowG.getByRole('button', { name: 'Add statement' }).click();
 	await expect(page.getByRole('status')).toContainText('statement added');
-	await expect(findings.locator('[data-testid^="gap-statement-"]')).toHaveCount(0);
+	// Ready now, so it leaves Needs action; the conclusion stays approved.
+	await expect(rows).toHaveCount(0);
+	await expect(list).toContainText('No requirement matches these filters.');
 	await expect(page.getByRole('list', { name: 'Conclusions' })).toContainText(
 		'The awareness plan dates from 2023 (DOC-01).'
 	);
+	await kind.getByRole('button', { name: /^No statement/ }).click();
 
 	// The objective and the exclusions are written in the scope check.
 	const scope = page.getByTestId('check-scope');
 	await scope.getByLabel('Objective').fill('Assess conformity with NIS2 Article 21.');
 	await scope.getByRole('button', { name: 'Save' }).click();
 	await expect(page.getByRole('status')).toHaveText('Saved.');
-	await expect(scope).not.toContainText('The objective is not written.');
 	await expect(scope).toContainText('The exclusions are not written');
 
-	// The limitation approving made: excluded from scope, it states the exclusions.
-	const nv = page.getByTestId('not-verified');
-	await expect(nv.getByTestId('nv-L-1')).toContainText('Not verifiable');
-	await nv.getByRole('button', { name: 'Exclude from scope: L-1' }).click();
-	await expect(page.getByRole('status')).toHaveText('L-1 is excluded from the audit scope.');
-	await expect(nv.getByTestId('nv-L-1')).toContainText('Excluded from scope');
+	// Not verified with the limitation approving made: ready, and excluded from scope on its own row.
+	await list
+		.getByRole('group', { name: 'Show' })
+		.getByRole('button', { name: /^Ready/ })
+		.click();
+	const rowA = list.getByTestId('rtr-Art. 21(2)(a)');
+	await expect(rowA.getByTestId('report-status')).toHaveText('No reasonable assurance');
+	await rowA.getByRole('button', { name: 'Exclude from scope: Art. 21(2)(a)' }).click();
+	await rowA
+		.getByLabel(/^Why Art\. 21\(2\)\(a\) is excluded/)
+		.fill('Handled by the group IT function, outside this audit.');
+	await rowA.getByRole('button', { name: 'Exclude Art. 21(2)(a) from scope' }).click();
+	await expect(page.getByRole('status')).toHaveText('Art. 21(2)(a) excluded from the audit scope.');
+	await expect(rowA.getByTestId('report-status')).toHaveText('Excluded');
+	await expect(rowA).toContainText('Handled by the group IT function');
 	await expect(scope).not.toContainText('The exclusions are not written');
 	await page.getByText('Preview').click();
 	await expect(page.getByTestId('report-preview')).toContainText('Izslēgts no šī audita');
+	await expect(page.getByTestId('report-preview')).toContainText(
+		'Handled by the group IT function, outside this audit.'
+	);
+
+	// Reversible.
+	await rowA.getByRole('button', { name: 'Bring back into scope: Art. 21(2)(a)' }).click();
+	await expect(page.getByRole('status')).toHaveText('Art. 21(2)(a) is back in the audit scope.');
+	await expect(rowA.getByTestId('report-status')).toHaveText('No reasonable assurance');
+});
+
+test('Requirements to report: select several and exclude them together, closing their open evidence (#201)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/findings/conclusions`);
+	const list = page.getByTestId('requirements-to-report');
+	const rows = list.getByRole('list', { name: 'Requirements to report' }).locator('[data-testid^="rtr-"]');
+	const before = await rows.count();
+	expect(before).toBeGreaterThan(2);
+	await rows.nth(0).getByRole('checkbox').check();
+	await rows.nth(1).getByRole('checkbox').check();
+	const bar = page.getByTestId('selection-actions');
+	await expect(bar).toContainText('2 selected');
+	await expect(bar).toContainText('2 without a finding');
+	await bar.getByRole('button', { name: 'Exclude 2 from scope' }).click();
+	await bar.getByLabel('Reason, as the report will print it').fill('Not part of the services audited.');
+	await bar.getByRole('button', { name: 'Exclude 2 from scope' }).last().click();
+	await expect(page.getByRole('status')).toContainText('2 requirements excluded from the audit scope');
+	await expect(bar).toHaveCount(0);
+	await expect(rows).toHaveCount(before - 2);
+	await list
+		.getByRole('group', { name: 'Kind of fix' })
+		.getByRole('button', { name: /^Excluded/ })
+		.click();
+	await list.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^All/ }).click();
+	await expect(rows).toHaveCount(2);
+	await expect(rows.first().getByTestId('report-status')).toHaveText('Excluded');
 });
 
 test('while deciding a finding, the auditor adds a note and a screenshot as evidence (#179)', async ({

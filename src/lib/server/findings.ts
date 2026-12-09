@@ -42,8 +42,7 @@ export function findingsData(engagementId: string) {
 			refCode: l.refCode,
 			text: l.text,
 			reason: l.reason,
-			proposed: l.proposed,
-			excluded: l.excluded
+			proposed: l.proposed
 		}))
 	};
 }

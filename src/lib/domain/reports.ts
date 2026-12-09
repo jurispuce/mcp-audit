@@ -206,7 +206,10 @@ export function buildFindingsReport(
 	const { words, lines, translated } = findingsWords(e.reportLanguage);
 	const basis = e.reportBasis;
 	const cards = unitCards(app, engagementId);
+	/** Excluded from the audit scope (#201): printed as Excluded, outside the conformity opinion. */
+	const isExcluded = (c: (typeof cards)[number]) => !!c.excludedReason;
 	const isIncluded = (c: (typeof cards)[number]) =>
+		!isExcluded(c) &&
 		!!c.finding?.value &&
 		(c.finding.status === 'approved' || (!!options.includeDrafts && c.finding.status === 'draft'));
 	const included = cards.filter(isIncluded);
@@ -224,17 +227,11 @@ export function buildFindingsReport(
 		CONFORM.has(code) ? words.conforms : code === 'na' ? words.notVerified : label;
 	const markOf = (v: { code: string; mark: string | null }) => v.mark ?? v.code.toUpperCase();
 	const accepted = listLimitations(app, engagementId).filter((l) => !l.proposed);
-	// What the auditor excluded from the scope is listed under Exclusions, the rest in part 4 (#194).
-	const limitations = accepted.filter((l) => !l.excluded);
-	const excludedLimitations = accepted.filter((l) => l.excluded);
+	// A limitation is never excluded itself (#201): every accepted one is in part 4.
+	const limitations = accepted;
 	const limitById = new Map(accepted.map((l) => [l.id, l]));
-	/** Not verified, and every limitation it names is excluded from the audit scope (#194). */
-	const isExcluded = (c: (typeof cards)[number]) =>
-		c.finding?.value?.code === 'na' &&
-		c.finding.limitationIds.length > 0 &&
-		c.finding.limitationIds.every((id) => limitById.get(id)?.excluded);
-	const gradeOf = (c: (typeof cards)[number]) =>
-		isExcluded(c) ? words.excluded : grade(c.finding!.value!.code, c.finding!.value!.label);
+	const excludedCards = cards.filter(isExcluded);
+	const gradeOf = (c: (typeof cards)[number]) => grade(c.finding!.value!.code, c.finding!.value!.label);
 
 	// The evidence register (#163): the IDs of what each card's evidence rests on.
 	const events = listEvents(app, engagementId).filter((x) => !x.proposed);
@@ -272,9 +269,11 @@ export function buildFindingsReport(
 	// Requirement rows R-01, R-02, … in selection order (#165), each with its finding's F code.
 	const rowId = new Map(cards.map((c, i) => [c.unitId, `R-${String(i + 1).padStart(2, '0')}`]));
 	const statusOf = (c: (typeof cards)[number]) =>
-		isIncluded(c)
-			? `${isExcluded(c) ? '' : `${markOf(c.finding!.value!)} `}${gradeOf(c)}${mark(c)}`
-			: words.notConcluded;
+		isExcluded(c)
+			? words.excluded
+			: isIncluded(c)
+				? `${markOf(c.finding!.value!)} ${gradeOf(c)}${mark(c)}`
+				: words.notConcluded;
 	const findingRef = (c: (typeof cards)[number]) => {
 		if (!isIncluded(c)) return '';
 		const v = c.finding!.value!;
@@ -295,7 +294,7 @@ export function buildFindingsReport(
 		if (!counts.has(g)) counts.set(g, 0);
 	}
 	for (const c of cards) {
-		const g = isIncluded(c) ? gradeOf(c) : words.notConcluded;
+		const g = isExcluded(c) ? words.excluded : isIncluded(c) ? gradeOf(c) : words.notConcluded;
 		counts.set(g, (counts.get(g) ?? 0) + 1);
 	}
 	const numbers = words.numbers(
@@ -368,19 +367,14 @@ export function buildFindingsReport(
 	const part2 = [
 		`**${words.objective}:** ${esc(basis.objective || words.notStated)}`,
 		`**${words.scopes}:** ${esc(scopes.map((s) => s.name).join(', '))}`,
-		`**${words.exclusions}:** ${esc(basis.exclusions || (excludedLimitations.length ? '' : words.notStated))}`.trim(),
-		...(excludedLimitations.length
+		`**${words.exclusions}:** ${esc(basis.exclusions || (excludedCards.length ? '' : words.notStated))}`.trim(),
+		...(excludedCards.length
 			? [
 					esc(words.excludedIntro),
-					excludedLimitations
-						.map((l) => {
-							const reqs = included
-								.filter((c) => c.finding!.limitationIds.includes(l.id))
-								.map((c) => c.refCode);
-							return bullet(
-								`${l.refCode}${reqs.length ? ` ${reqs.join(', ')}` : ''}: ${l.text}${l.reason ? ` (${l.reason})` : ''}`
-							);
-						})
+					excludedCards
+						.map((c) =>
+							bullet(`${c.refCode} ${c.title}${multi ? `, ${scopeOf(c)}` : ''}: ${c.excludedReason}`)
+						)
 						.join('\n')
 				]
 			: []),
@@ -435,7 +429,7 @@ export function buildFindingsReport(
 	const areas = new Map<string, Map<string, number>>();
 	for (const c of cards) {
 		const a = areas.get(areaOf(c)) ?? new Map<string, number>();
-		const g = isIncluded(c) ? gradeOf(c) : words.notConcluded;
+		const g = isExcluded(c) ? words.excluded : isIncluded(c) ? gradeOf(c) : words.notConcluded;
 		a.set(g, (a.get(g) ?? 0) + 1);
 		areas.set(areaOf(c), a);
 	}
@@ -791,8 +785,11 @@ export function reportChecks(
 	const e = getEngagement(app, engagementId);
 	const b = e.reportBasis;
 	const cards = unitCards(app, engagementId);
+	// Excluded requirements (#201) are outside the opinion: nothing more is asked of them.
+	const excluded = cards.filter((c) => !!c.excludedReason);
 	const included = cards.filter(
 		(c) =>
+			!c.excludedReason &&
 			c.finding?.value &&
 			(c.finding.status === 'approved' || (!!options.includeDrafts && c.finding.status === 'draft'))
 	);
@@ -829,9 +826,6 @@ export function reportChecks(
 	const limitationGaps = notVerified
 		.filter((c) => gapsOf(c.finding!).includes('limitations'))
 		.map((c) => gap(c, 'limitations', `${name(c)} is Not verified without a limitation.`));
-	const excludedNamed = listLimitations(app, engagementId).some(
-		(l) => l.excluded && !l.proposed && notVerified.some((c) => c.finding!.limitationIds.includes(l.id))
-	);
 	const check = (
 		key: ReportCheck['key'],
 		label: string,
@@ -852,8 +846,10 @@ export function reportChecks(
 			'Page one states the verdict and the counts, and they match the matrix.',
 			[
 				...(!b.verdict ? ['The verdict is not written.'] : []),
-				...(cards.length - included.length
-					? [`${cards.length - included.length} of ${cards.length} requirements are not concluded yet.`]
+				...(cards.length - excluded.length - included.length
+					? [
+							`${cards.length - excluded.length - included.length} of ${cards.length - excluded.length} requirements are not concluded yet.`
+						]
 					: [])
 			],
 			''
@@ -878,8 +874,8 @@ export function reportChecks(
 			'Scope, exclusions and limitations are written down.',
 			[
 				...(!b.objective ? ['The objective is not written.'] : []),
-				// Limitations the auditor excluded from the scope state exclusions of their own (#194).
-				...(!b.exclusions && !excludedNamed
+				// Requirements the auditor excluded state exclusions of their own (#201).
+				...(!b.exclusions && !excluded.length
 					? ['The exclusions are not written (say “None” if nothing was left out).']
 					: [])
 			],

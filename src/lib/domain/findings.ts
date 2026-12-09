@@ -236,6 +236,10 @@ export interface UnitCard {
 	text: string | null;
 	scopeId: string | null;
 	scopeName: string;
+	/** Excluded from the audit scope, with the reason (#201); null while in scope. */
+	excludedReason: string | null;
+	/** An exclusion AI proposed, for a person to accept. */
+	proposedExclusionReason: string | null;
 	criticality: Criticality;
 	evidence: (Pick<EvidenceItem, 'id' | 'refCode' | 'eventId' | 'text' | 'status' | 'kind' | 'criticality'> & {
 		/** The event it was planned at (#182), and that event's evidence ID (ITV, OBV, SYS). */
@@ -420,6 +424,8 @@ function cardBuilder(app: AppDatabase, engagementId: string): (u: AssessmentUnit
 			text: s.pinned.text,
 			scopeId: u.scopeId,
 			scopeName: u.scopeName,
+			excludedReason: u.excludedReason,
+			proposedExclusionReason: u.proposedExclusionReason,
 			criticality: crit.get(u.requirementId)?.level ?? 'medium',
 			evidence: withLinks,
 			evidenceSummary: {

@@ -1,0 +1,164 @@
+import type { AppDatabase } from '#lib/db/client.ts';
+import { ValidationError } from './errors';
+import { fillFindingGap, gapsOf, unitCards, type UnitCard } from './findings';
+import { requireHuman } from './guards';
+import { acceptLimitation, addLimitation, listLimitations, type Limitation } from './limitations';
+import type { Actor } from './write';
+
+/**
+ * Requirements to report (#201): every requirement in scope, what the report says about it, what is
+ * still missing, and so the fix. The list drives the report; Conclusions shows it first.
+ */
+
+/** What a requirement still needs before the report goes out; 'excluded' marks a ready, excluded one. */
+export const FIX_KINDS = ['limitation', 'statement', 'finding', 'evidence', 'excluded'] as const;
+export type FixKind = (typeof FIX_KINDS)[number];
+
+export const FIX_LABELS: Record<FixKind, string> = {
+	limitation: 'No limitation',
+	statement: 'No statement',
+	finding: 'No finding',
+	evidence: 'Evidence still open',
+	excluded: 'Excluded'
+};
+
+const OPEN = new Set(['planned', 'promised']);
+
+export interface ReadinessRow {
+	unitId: string;
+	requirementId: string;
+	refCode: string;
+	title: string;
+	sourceCode: string;
+	scopeId: string | null;
+	scopeName: string;
+	findingId: string | null;
+	/** F-03 */
+	findingCode: string | null;
+	/** What the report says: the grade, Excluded, or where the finding stands. */
+	status: { label: string; tone: string };
+	findingStatus: 'none' | 'proposed' | 'draft' | 'approved';
+	valueCode: string | null;
+	kinds: FixKind[];
+	/** Something is still missing (every kind but 'excluded'). */
+	needs: boolean;
+	/** The missing pieces, in words. */
+	missing: string[];
+	excludedReason: string | null;
+	proposedExclusionReason: string | null;
+	proposedStatement: string | null;
+	proposedLimitationIds: string[];
+	limitationIds: string[];
+	/** Planned or promised evidence for it. */
+	openEvidence: { id: string; refCode: string | null; text: string; status: string }[];
+}
+
+export function readinessOf(c: UnitCard): ReadinessRow {
+	const f = c.finding;
+	const findingStatus = f ? f.status : 'none';
+	const openEvidence = c.evidence
+		.filter((x) => OPEN.has(x.status))
+		.map((x) => ({ id: x.id, refCode: x.refCode ?? null, text: x.text, status: x.status }));
+	const kinds: FixKind[] = [];
+	const missing: string[] = [];
+	let status: ReadinessRow['status'];
+	if (c.excludedReason) {
+		kinds.push('excluded');
+		status = { label: 'Excluded', tone: 'warn' };
+	} else {
+		if (!f || f.status !== 'approved' || !f.value) {
+			kinds.push('finding');
+			missing.push(
+				!f || !f.value
+					? 'No finding'
+					: f.status === 'proposed'
+						? 'Finding proposed by AI, not accepted'
+						: 'Finding not approved'
+			);
+		} else {
+			const gaps = gapsOf(f);
+			if (gaps.includes('limitations')) {
+				kinds.push('limitation');
+				missing.push('No limitation');
+			}
+			if (gaps.includes('statement')) {
+				kinds.push('statement');
+				missing.push('No statement');
+			}
+		}
+		if (openEvidence.length) {
+			kinds.push('evidence');
+			missing.push(`${openEvidence.length} evidence still open`);
+		}
+		const v = f?.value ?? null;
+		status = !v
+			? { label: f?.status === 'proposed' ? 'Proposed by AI' : 'Not decided', tone: 'neutral' }
+			: f!.status === 'approved'
+				? { label: v.label, tone: v.tone }
+				: { label: `${v.label} (${f!.status})`, tone: 'neutral' };
+	}
+	return {
+		unitId: c.unitId,
+		requirementId: c.requirementId,
+		refCode: c.refCode,
+		title: c.title,
+		sourceCode: c.sourceCode,
+		scopeId: c.scopeId,
+		scopeName: c.scopeName,
+		findingId: f?.id ?? null,
+		findingCode: f?.refCode ?? null,
+		status,
+		findingStatus,
+		valueCode: f?.value?.code ?? null,
+		kinds,
+		needs: kinds.some((k) => k !== 'excluded'),
+		missing,
+		excludedReason: c.excludedReason,
+		proposedExclusionReason: c.proposedExclusionReason,
+		proposedStatement: f?.proposedStatement ?? null,
+		proposedLimitationIds: f?.proposedLimitationIds ?? [],
+		limitationIds: f?.limitationIds ?? [],
+		openEvidence
+	};
+}
+
+export function requirementsToReport(app: AppDatabase, engagementId: string): ReadinessRow[] {
+	return unitCards(app, engagementId).map(readinessOf);
+}
+
+/**
+ * Name one limitation for several Not verified findings that name none (#201): an existing one, or a new
+ * one written here. The findings stay approved; each records "Limitation named after approval". People only.
+ */
+export function nameLimitation(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	findingIds: string[],
+	input: { limitationId?: string | null; text?: string | null; reason?: string | null }
+): { limitation: Limitation; named: number } {
+	requireHuman(actor, 'Naming a limitation');
+	const ids = [...new Set(findingIds.filter(Boolean))];
+	if (!ids.length) throw new ValidationError('Select the Not verified requirements first.');
+	return app.sqlite.transaction(() => {
+		let limitation: Limitation | undefined;
+		if (input.limitationId) {
+			limitation = listLimitations(app, engagementId).find((l) => l.id === input.limitationId);
+			if (!limitation) throw new ValidationError('Choose one of this engagement’s limitations.');
+			// Choosing one AI proposed accepts it: the report lists accepted limitations only.
+			if (limitation.proposed) limitation = acceptLimitation(app, actor, engagementId, limitation.id);
+		} else {
+			const text = (input.text ?? '').trim();
+			if (!text)
+				throw new ValidationError('Choose a limitation, or say what could not be verified.', {
+					text: 'Required'
+				});
+			limitation = addLimitation(app, actor, engagementId, {
+				text,
+				reason: (input.reason ?? '').trim() || null
+			});
+		}
+		for (const id of ids) fillFindingGap(app, actor, engagementId, id, { limitationIds: [limitation.id] });
+		return { limitation, named: ids.length };
+	})();
+}

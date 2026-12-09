@@ -427,7 +427,11 @@ export const assessmentUnit = sqliteTable(
 		engagementRequirementId: text('engagement_requirement_id')
 			.notNull()
 			.references(() => engagementRequirement.id),
-		scopeId: text('scope_id')
+		scopeId: text('scope_id'),
+		/** Excluded from the audit scope, with the reason the report prints (#201); null while in scope. */
+		excludedReason: text('excluded_reason'),
+		/** An exclusion AI proposed, waiting for a person (#201). */
+		proposedExclusionReason: text('proposed_exclusion_reason')
 	},
 	(t) => [index('assessment_unit_engagement').on(t.engagementId)]
 );
@@ -520,11 +524,7 @@ export const limitation = sqliteTable(
 		refCode: text('ref_code').notNull(),
 		text: text('text').notNull(),
 		reason: text('reason'),
-		proposed: integer('proposed').notNull().default(0),
-		/** What the auditor decided (#194): reported as not verifiable, or excluded from the audit scope. */
-		treatment: text('treatment', { enum: ['not_verifiable', 'excluded'] })
-			.notNull()
-			.default('not_verifiable')
+		proposed: integer('proposed').notNull().default(0)
 	},
 	(t) => [index('limitation_engagement').on(t.engagementId)]
 );
