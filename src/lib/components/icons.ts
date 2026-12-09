@@ -19,6 +19,9 @@ export const ICONS = {
 	exclude: 'M12 3a9 9 0 100 18 9 9 0 000-18zM5.6 5.6l12.8 12.8',
 	pen: 'M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z',
 	matrix: 'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18',
-	include: 'M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3'
+	include: 'M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3',
+	// Add evidence after fieldwork and review AI's redraft (#206).
+	addfile: 'M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9zM14 3v6h6M12 12v6M9 15h6',
+	compare: 'M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h4M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M12 2v20'
 } as const;
 export type IconName = keyof typeof ICONS;

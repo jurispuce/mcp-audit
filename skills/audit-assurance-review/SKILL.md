@@ -56,7 +56,7 @@ A finding has five parts, as the report prints them: ID and grade, requirement, 
 - **Recommendation:** only specific advice for this auditee, in its own field. Never inside the statement, and never advice that would fit any organisation.
 - **Priority:** how soon to act, for a non-conformity, observation or opportunity for improvement: high for a major non-conformity or a high-criticality requirement, low for an improvement on a low-criticality one, otherwise medium. Grade and priority are two scales.
 
-Write with `propose_finding`: value code, `statement`, `rationale`, `recommendation`, `priority`, `evidence_item_ids` relied on, `limitations` for Not verified, and `confidence` (high, medium, low). It lands as proposed with an F-code; an approved finding is locked. You never approve: the auditor reviews proposals on Findings.
+Write with `propose_finding`: value code, `statement`, `rationale`, `recommendation`, `priority`, `evidence_item_ids` relied on, `limitations` for Not verified, and `confidence` (high, medium, low). It lands as proposed with an F-code. On an approved finding it is a redraft that waits beside it (#206): do this when evidence came after the finding was approved (a late document, a note on the Post-audit review), and say what changed. You never approve: the auditor reviews proposals on Findings, Conclusions.
 
 ### 6. Report
 

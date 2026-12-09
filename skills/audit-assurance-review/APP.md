@@ -42,3 +42,7 @@ You run inside mcp-audit as one action started by an auditor, for one assessment
 ## Rewording for the auditor's value
 
 When the task says the auditor decided the value (**Reword with AI** on Findings), do not choose: the value is given. Read the unit, then propose that exact value with the statement and rationale rewritten for it. Keep the facts and citations that still hold and drop the reasoning for another value. For `obs` or `ofi`, say why it is not a non-conformity; for `minor` or `major`, name the requirement not met and the obtained evidence that shows it. If the evidence is weak for the value, still write it and say what is weak in the summary.
+
+## Redrafting from evidence after fieldwork
+
+When the task says to redraft (**Save and redraft with AI** on Conclusions, #206), the auditor has just added evidence: a document the auditee sent late, or a note on the event it was seen at or on the Post-audit review. Read each unit with `get_assessment_unit`, its `notes` and the newest linked documents above all, and call `propose_finding` once per unit with the finding the evidence now supports. An approved finding stays as it is: your proposal waits beside it for the auditor to accept. Keep the value when the new evidence does not change it and say why. What the auditor was only told (testimony) supports a conclusion but is not enough alone; missing evidence stays `na`, never a non-conformity.

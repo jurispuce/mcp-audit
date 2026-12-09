@@ -387,13 +387,29 @@ const SCRIPTS = {
 	// Propose findings for the engagement, in batches (#168): one proposal, for the batch's first unit.
 	propose_findings_batch: [
 		({ ctx }) => [
-			toolCall('propose_finding', {
-				engagement_id: ctx.engagement_id,
-				unit_id: ctx.unit_ids.split(',')[0],
-				value: 'na',
-				rationale: 'No evidence has been received yet, so there is no reasonable assurance.',
-				confidence: 'medium'
-			})
+			// A redraft from evidence after fieldwork (#206): conformity for each selected unit.
+			...(ctx.redraft
+				? ctx.unit_ids.split(',').map((unit_id) =>
+						toolCall('propose_finding', {
+							engagement_id: ctx.engagement_id,
+							unit_id,
+							value: 'c',
+							rationale: 'Redrafted: the evidence added after fieldwork shows the requirement is met.',
+							confidence: 'medium'
+						})
+					)
+				: []),
+			...(ctx.redraft
+				? []
+				: [
+						toolCall('propose_finding', {
+							engagement_id: ctx.engagement_id,
+							unit_id: ctx.unit_ids.split(',')[0],
+							value: 'na',
+							rationale: 'No evidence has been received yet, so there is no reasonable assurance.',
+							confidence: 'medium'
+						})
+					])
 		]
 	],
 	propose_findings: [

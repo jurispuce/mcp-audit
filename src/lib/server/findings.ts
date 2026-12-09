@@ -29,6 +29,7 @@ export function findingsData(engagementId: string) {
 	const cards = unitCards(app, engagementId).map((c) => ({
 		...c,
 		suspectedIssues: c.suspectedIssues.map((n) => ({ ...n, at: n.at.toISOString() })),
+		notes: c.notes.map((n) => ({ ...n, at: n.at.toISOString() })),
 		finding: c.finding && { ...c.finding, approvedAt: c.finding.approvedAt?.toISOString() ?? null }
 	}));
 	return {

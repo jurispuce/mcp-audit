@@ -2,7 +2,7 @@ import type { AppDatabase } from '#lib/db/client.ts';
 import { nextFindingCode } from './register-codes';
 import { engagementGuard, findingScaleOf, getEngagement, type FindingValue } from './engagements';
 import { ForbiddenError, NotFoundError, ValidationError } from './errors';
-import { issueIndexes, listLinks, type Note } from './execution';
+import { issueIndexes, listLinks, listNotes, type Note } from './execution';
 import { requireHuman } from './guards';
 import { listInternal } from './internal';
 import { listEvidence, type EvidenceItem } from './planning';
@@ -29,7 +29,7 @@ export const CONFIDENCE = ['high', 'medium', 'low'] as const;
 const str = (v: unknown) => (v == null ? '' : String(v)).trim();
 
 /** Where AI's proposals for a gap in a finding wait for a person (#194). */
-const GAP_PROPOSALS = ['proposed_statement', 'proposed_limitation_ids'] as const;
+const GAP_PROPOSALS = ['proposed_statement', 'proposed_limitation_ids', 'proposed_revision'] as const;
 
 /**
  * A gap an approved finding may have filled without reopening it (#194): an empty statement, or the
@@ -42,6 +42,8 @@ function fillsGap(existing: Row, input: Record<string, unknown>): boolean {
 	return keys.every((k) => {
 		if (k === 'proposed_statement') return true;
 		if (k === 'proposed_limitation_ids') return true;
+		// AI's redraft from evidence added after approval (#206) waits beside the approved finding.
+		if (k === 'proposed_revision') return true;
 		if (k === 'statement') return !str(existing.statement);
 		if (k === 'limitation_ids') return idList(existing.limitation_ids).length === 0;
 		return false;
@@ -68,7 +70,8 @@ export const findingDefinition: EntityDefinition = registerEntity({
 		'approved_at',
 		'approved_version',
 		'proposed_statement',
-		'proposed_limitation_ids'
+		'proposed_limitation_ids',
+		'proposed_revision'
 	],
 	detailColumns: [
 		'ref_code',
@@ -96,13 +99,15 @@ export const findingDefinition: EntityDefinition = registerEntity({
 		approved_at: 'Approved at',
 		approved_version: 'Approved version',
 		proposed_statement: 'Statement proposed by AI',
-		proposed_limitation_ids: 'Limitations proposed by AI'
+		proposed_limitation_ids: 'Limitations proposed by AI',
+		proposed_revision: 'Redraft proposed by AI'
 	},
 	formatValue(column, value) {
 		if (column === 'status')
 			return value === 'approved' ? 'Approved (conclusion)' : value === 'draft' ? 'Draft' : 'Proposed';
 		if (column === 'approved_at')
 			return value ? new Date(Number(value)).toISOString().slice(0, 16).replace('T', ' ') : '';
+		if (column === 'proposed_revision') return value ? 'Yes' : '';
 		if (column === 'evidence_item_ids' || column === 'limitation_ids' || column === 'proposed_limitation_ids')
 			return value == null ? '' : `${idList(value).length}`;
 		if (column === 'priority') return value ? String(value).replace(/^./, (c) => c.toUpperCase()) : '';
@@ -184,6 +189,7 @@ export const findingDefinition: EntityDefinition = registerEntity({
 				input.proposed_limitation_ids == null || !idList(input.proposed_limitation_ids).length
 					? null
 					: JSON.stringify(idList(input.proposed_limitation_ids));
+		if ('proposed_revision' in input) out.proposed_revision = cleanRevision(input.proposed_revision);
 		return out;
 	},
 	afterWrite(app, _actor, row) {
@@ -268,6 +274,11 @@ export interface UnitCard {
 	suspectedIssues: Pick<Note, 'id' | 'text' | 'at'>[];
 	/** Suspected issues a person closed as false positives (#127), with the reason. */
 	dismissedIssues: Pick<Note, 'id' | 'text' | 'resolutionReason' | 'resolvedBy'>[];
+	/**
+	 * The notes it rests on (#206): notes and promises from any event that mention the requirement, directly
+	 * or through its planned evidence, oldest first.
+	 */
+	notes: { id: string; text: string; at: Date; type: string; eventId: string; eventTitle: string | null }[];
 	finding: Finding | null;
 }
 
@@ -316,7 +327,59 @@ export interface Finding {
 	proposedStatement: string | null;
 	/** The limitations AI proposed for a Not verified finding that names none (#194). */
 	proposedLimitationIds: string[];
+	/** AI's redraft of the approved finding from evidence added after it (#206), for a person to accept. */
+	proposedRevision: Revision | null;
 	version: number;
+}
+
+/** A redraft of an approved finding (#206): what the finding would become. */
+export interface Revision {
+	findingValueId: string;
+	rationale: string | null;
+	statement: string | null;
+	recommendation: string | null;
+	priority: Priority | null;
+	evidenceItemIds: string[];
+	limitationIds: string[];
+	confidence: string | null;
+}
+
+/** A redraft as stored (JSON), checked; null clears it. */
+function cleanRevision(value: unknown): string | null {
+	if (value == null || value === '') return null;
+	const r = (typeof value === 'string' ? JSON.parse(value) : value) as Partial<Revision>;
+	if (!r || typeof r !== 'object' || !str(r.findingValueId))
+		throw new ValidationError('A redraft names the finding value it proposes.');
+	const text = (x: unknown, label: string) => {
+		const t = str(x);
+		if (t.length > 5000) throw new ValidationError(`Keep the ${label} under 5,000 characters.`);
+		return t || null;
+	};
+	const priority = (str(r.priority).toLowerCase() || null) as Priority | null;
+	if (priority && !(PRIORITIES as readonly string[]).includes(priority))
+		throw new ValidationError('Priority is high, medium or low.');
+	const confidence = str(r.confidence) || null;
+	if (confidence && !(CONFIDENCE as readonly string[]).includes(confidence))
+		throw new ValidationError('Confidence is high, medium or low.');
+	return JSON.stringify({
+		findingValueId: str(r.findingValueId),
+		rationale: text(r.rationale, 'rationale'),
+		statement: text(r.statement, 'statement'),
+		recommendation: text(r.recommendation, 'recommendation'),
+		priority,
+		evidenceItemIds: idList(r.evidenceItemIds),
+		limitationIds: idList(r.limitationIds),
+		confidence
+	} satisfies Revision);
+}
+
+function revisionOf(value: unknown): Revision | null {
+	if (!value) return null;
+	try {
+		return JSON.parse(String(value)) as Revision;
+	} catch {
+		return null;
+	}
 }
 
 function toFinding(app: AppDatabase, r: Row, scale: FindingValue[]): Finding {
@@ -346,6 +409,7 @@ function toFinding(app: AppDatabase, r: Row, scale: FindingValue[]): Finding {
 		approvedVersion: r.approved_version == null ? null : Number(r.approved_version),
 		proposedStatement: (r.proposed_statement as string | null) ?? null,
 		proposedLimitationIds: idList(r.proposed_limitation_ids),
+		proposedRevision: revisionOf(r.proposed_revision),
 		version: Number(r.current_version)
 	};
 }
@@ -386,6 +450,18 @@ function cardBuilder(app: AppDatabase, engagementId: string): (u: AssessmentUnit
 		evidence: allEvidence,
 		internal: allInternal
 	});
+	// The notes each requirement rests on (#206), by what they mention.
+	const evidenceReqs = new Map(allEvidence.map((x) => [x.id, x.requirementIds]));
+	const notesBy = new Map<string, Note[]>();
+	for (const n of listNotes(app, e.id)) {
+		if (n.type === 'issue') continue;
+		const reqs = new Set<string>();
+		for (const m of n.mentions) {
+			if (m.type === 'requirement') reqs.add(m.id);
+			else if (m.type === 'evidence_item') for (const r of evidenceReqs.get(m.id) ?? []) reqs.add(r);
+		}
+		for (const r of reqs) notesBy.set(r, [...(notesBy.get(r) ?? []), n]);
+	}
 	return (u) => {
 		const s = selected.get(u.requirementId)!;
 		const items = evidence.filter(
@@ -457,6 +533,14 @@ function cardBuilder(app: AppDatabase, engagementId: string): (u: AssessmentUnit
 				text: n.text,
 				resolutionReason: n.resolutionReason,
 				resolvedBy: n.resolvedBy
+			})),
+			notes: (notesBy.get(u.requirementId) ?? []).map((n) => ({
+				id: n.id,
+				text: n.text,
+				at: n.at,
+				type: n.type,
+				eventId: n.eventId,
+				eventTitle: events.get(n.eventId)?.title ?? null
 			})),
 			finding: findings.get(u.id) ?? null
 		};
@@ -573,6 +657,34 @@ export function proposeFinding(
 			`A suspected issue is recorded for ${card.refCode}: "${card.suspectedIssues[0]!.text}". Conformity cannot be proposed while it is open; propose an observation, another value, or leave it to the auditor.`
 		);
 	const existing = card.finding;
+	// An approved finding stays as it is (#206): the proposal waits beside it as a redraft.
+	if (existing?.status === 'approved') {
+		if (!value)
+			throw new ValidationError(
+				'This finding is approved and locked; a redraft names the finding value it proposes.'
+			);
+		updateEntity(
+			app,
+			actor,
+			findingDefinition,
+			existing.id,
+			existing.version,
+			{
+				proposed_revision: {
+					findingValueId: value.id,
+					rationale: input.rationale ?? existing.rationale,
+					statement: input.statement !== undefined ? input.statement : existing.statement,
+					recommendation: input.recommendation !== undefined ? input.recommendation : existing.recommendation,
+					priority: (input.priority !== undefined ? input.priority : existing.priority) as Priority | null,
+					evidenceItemIds: input.evidenceItemIds ?? existing.evidenceItemIds,
+					limitationIds: value.code === 'na' ? (input.limitationIds ?? existing.limitationIds) : [],
+					confidence: input.confidence ?? existing.confidence
+				} satisfies Revision
+			},
+			'Redraft proposed'
+		);
+		return findingById(app, engagementId, existing.id);
+	}
 	if (existing) {
 		updateEntity(app, actor, findingDefinition, existing.id, existing.version, {
 			...toRow(input),
@@ -739,6 +851,62 @@ export function reopenFinding(app: AppDatabase, actor: Actor, engagementId: stri
 		{ status: 'draft', approved_by: null, approved_at: null, approved_version: null },
 		'Reopened'
 	);
+	return findingById(app, engagementId, id);
+}
+
+/**
+ * Accept AI's redraft of an approved finding (#206) and approve it again, in one step: the finding is
+ * reopened, takes the redraft (with the person's edits to the statement or rationale), and is approved.
+ * The history keeps each step. People only, in the app, as every approval.
+ */
+export function acceptRevision(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	id: string,
+	edits: { statement?: string | null; rationale?: string | null } = {}
+): Finding {
+	requireHuman(actor, 'Accepting a redraft');
+	if (actor.channel !== 'ui') throw new ForbiddenError('Approving a finding is done in the app.');
+	return app.sqlite.transaction(() => {
+		let f = findingById(app, engagementId, id);
+		const r = f.proposedRevision;
+		if (!r) throw new ValidationError('No redraft waits on this finding.');
+		if (f.status === 'approved') f = reopenFinding(app, actor, engagementId, id);
+		const statement = edits.statement !== undefined ? str(edits.statement) || null : r.statement;
+		const rationale = edits.rationale !== undefined ? str(edits.rationale) || null : r.rationale;
+		updateEntity(
+			app,
+			actor,
+			findingDefinition,
+			id,
+			f.version,
+			{
+				finding_value_id: r.findingValueId,
+				rationale,
+				statement,
+				recommendation: r.recommendation,
+				priority: r.priority,
+				evidence_item_ids: r.evidenceItemIds,
+				limitation_ids: r.limitationIds,
+				confidence: r.confidence,
+				proposed_revision: null,
+				proposed_statement: null,
+				proposed_limitation_ids: null,
+				status: 'draft'
+			},
+			'Redraft accepted'
+		);
+		return approveIn(app, actor, engagementId, id);
+	})();
+}
+
+/** Reject AI's redraft (#206): the approved finding stays as it is. People only. */
+export function rejectRevision(app: AppDatabase, actor: Actor, engagementId: string, id: string): Finding {
+	requireHuman(actor, 'Rejecting a redraft');
+	const f = findingById(app, engagementId, id);
+	if (!f.proposedRevision) throw new ValidationError('No redraft waits on this finding.');
+	updateEntity(app, actor, findingDefinition, id, f.version, { proposed_revision: null }, 'Redraft rejected');
 	return findingById(app, engagementId, id);
 }
 

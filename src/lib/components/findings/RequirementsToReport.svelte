@@ -3,6 +3,7 @@
 	import AiAction from '../ai/AiAction.svelte';
 	import Icon from '../Icon.svelte';
 	import type { IconName } from '../icons';
+	import AddEvidencePanel from './AddEvidencePanel.svelte';
 	import FindingGapPanel from './FindingGapPanel.svelte';
 	import LimitationPicker from './LimitationPicker.svelte';
 
@@ -11,7 +12,14 @@
 	 * is still missing, and the fixes on the row: name a limitation, exclude it from scope, write the
 	 * statement, decide the finding, close the open evidence; one at a time or several selected together.
 	 */
-	type Kind = 'limitation' | 'statement' | 'finding' | 'evidence' | 'excluded';
+	type Kind = 'redraft' | 'limitation' | 'statement' | 'finding' | 'evidence' | 'excluded';
+	interface Side {
+		value: { label: string; tone: string; code: string } | null;
+		rationale: string | null;
+		statement: string | null;
+		evidence: string[];
+		limitations: string[];
+	}
 	interface Row {
 		unitId: string;
 		refCode: string;
@@ -33,6 +41,7 @@
 		proposedLimitationIds: string[];
 		limitationIds: string[];
 		openEvidence: { id: string; refCode: string | null; text: string; status: string }[];
+		revision: { now: Side; proposed: Side } | null;
 	}
 	interface Props {
 		rows: Row[];
@@ -42,10 +51,15 @@
 		limitations: { id: string; refCode: string; text: string; reason: string | null; proposed: boolean }[];
 		base: string;
 		multipleScopes: boolean;
+		/** Add evidence (#206): the held events a note can belong to, documents received, what @ offers. */
+		noteEvents: { id: string; title: string; date: string | null; code: string | null }[];
+		received: { id: string; code: string | null; name: string }[];
+		mentions: Parameters<typeof AddEvidencePanel>[1]['options'];
 	}
-	let { rows, cards, limitations, base, multipleScopes }: Props = $props();
+	let { rows, cards, limitations, base, multipleScopes, noteEvents, received, mentions }: Props = $props();
 
 	const KINDS: { key: Kind; label: string }[] = [
+		{ key: 'redraft', label: 'Redraft to review' },
 		{ key: 'limitation', label: 'No limitation' },
 		{ key: 'statement', label: 'No statement' },
 		{ key: 'finding', label: 'No finding' },
@@ -59,8 +73,8 @@
 	let selected = $state<string[]>([]);
 	/** The row opened, and what for. */
 	let open = $state<{ unitId: string; mode: Mode } | null>(null);
-	type Mode = 'decide' | 'exclude' | 'statement' | 'evidence' | 'propose';
-	let bulk = $state<'limitation' | 'exclude' | null>(null);
+	type Mode = 'decide' | 'exclude' | 'statement' | 'evidence' | 'propose' | 'add' | 'redraft';
+	let bulk = $state<'limitation' | 'exclude' | 'evidence' | null>(null);
 
 	const inShow = (r: Row, s: Show) => s === 'all' || (s === 'action' ? r.needs : !r.needs);
 	const matches = (r: Row) => {
@@ -117,7 +131,10 @@
 			.join(' · ')
 	);
 
-	/** The three fix slots of a row: the manual fix, exclude, and the AI action, always in that place. */
+	/**
+	 * The four fix slots of a row, always in that place: add evidence (#206), the manual fix, exclude, and
+	 * the AI action.
+	 */
 	interface Fix {
 		icon: IconName;
 		label: string;
@@ -129,9 +146,36 @@
 		include?: boolean;
 	}
 	function fixesOf(r: Row): (Fix | null)[] {
+		const fixes = fixesAfter(r);
+		if (r.excludedReason) return [null, ...fixes];
+		const add: Fix = {
+			icon: 'addfile',
+			label: 'Add evidence',
+			hint: 'A document received late, or a note of what you saw or were told. AI then redrafts the finding from it, for you to accept.',
+			preview: `${name(r)}: evidence after fieldwork`,
+			mode: 'add'
+		};
+		if (r.revision)
+			return [
+				add,
+				{
+					icon: 'compare',
+					label: 'Review the redraft',
+					hint: 'AI redrafted the finding from the new evidence. Compare it with the approved one, then accept or reject it.',
+					preview: `${r.findingCode ?? name(r)}: ${r.revision.now.value?.label ?? '—'} → ${r.revision.proposed.value?.label ?? '—'}`,
+					mode: 'redraft',
+					ai: true
+				},
+				fixes[1] ?? null,
+				null
+			];
+		return [add, ...fixes];
+	}
+	function fixesAfter(r: Row): (Fix | null)[] {
 		const n = name(r);
 		if (r.excludedReason)
 			return [
+				null,
 				{
 					icon: 'include',
 					label: 'Bring back into scope',
@@ -139,7 +183,6 @@
 					preview: `${n}: back in the conformity opinion`,
 					include: true
 				},
-				null,
 				null
 			];
 		const exclude: Fix = {
@@ -343,6 +386,13 @@
 				{#if mix}<span class="au-muted">{mix}</span>{/if}
 			</div>
 			<div class="au-row au-wrap">
+				{#if selExcludable.length}<button
+						class="au-btn au-btn--small au-btn--primary"
+						type="button"
+						aria-expanded={bulk === 'evidence'}
+						onclick={() => (bulk = bulk === 'evidence' ? null : 'evidence')}
+						>Add evidence for {selExcludable.length}</button
+					>{/if}
 				{#if selNoLimitation.length}<button
 						class="au-btn au-btn--small au-btn--primary"
 						type="button"
@@ -394,6 +444,13 @@
 						<button class="au-btn au-btn--primary" type="submit">Name it for {selNoLimitation.length}</button>
 					</div>
 				</form>
+			{:else if bulk === 'evidence'}
+				<AddEvidencePanel
+					units={selExcludable.map((r) => ({ unitId: r.unitId, name: name(r) }))}
+					{noteEvents}
+					{received}
+					options={mentions}
+				/>
 			{:else if bulk === 'exclude'}
 				<form method="POST" action="?/exclude" class="au-form" use:enhance={done}>
 					{#each selExcludable as r (r.unitId)}<input type="hidden" name="unit" value={r.unitId} />{/each}
@@ -488,6 +545,7 @@
 											<button
 												class="au-fix__btn"
 												class:au-fix__btn--ai={f.ai}
+												class:au-fix__btn--ev={f.mode === 'add'}
 												type="button"
 												aria-label="{f.label}: {name(r)}"
 												aria-describedby={popId}
@@ -510,7 +568,93 @@
 
 					{#if isOpen && open}
 						<div class="au-rtr__panel" data-testid="panel-{name(r)}">
-							{#if open.mode === 'statement' && r.findingId}
+							{#if open.mode === 'add'}
+								{@const card = cardOf(r.unitId)}
+								<div class="au-add-ev__split">
+									<div class="au-stack">
+										{#if card?.finding?.rationale}<div>
+												<span class="au-label">Why it is {r.status.label} today</span>
+												<p class="au-gap-panel__text">{card.finding.rationale}</p>
+											</div>{/if}
+										{#if r.openEvidence.length}<div>
+												<span class="au-label">Evidence still open</span>
+												<ul class="au-evidence-list">
+													{#each r.openEvidence as x (x.id)}<li>
+															{#if x.refCode}<span class="au-ref">{x.refCode}</span>{/if}
+															{x.text} <span class="au-muted">({x.status})</span>
+														</li>{/each}
+												</ul>
+											</div>{/if}
+										<div data-testid="notes-on-{name(r)}">
+											<span class="au-label">Notes it rests on</span>
+											{#if card?.notes?.length}
+												<ul class="au-notes-on">
+													{#each card.notes as n (n.id)}<li>
+															<span class="au-muted"
+																>{n.eventTitle ?? 'Event'} · {String(n.at).slice(0, 10)}</span
+															>
+															<p class="au-gap-panel__text">{n.text}</p>
+														</li>{/each}
+												</ul>
+											{:else}<p class="au-muted">No note mentions {r.refCode} yet.</p>{/if}
+										</div>
+									</div>
+									<AddEvidencePanel
+										units={[{ unitId: r.unitId, name: name(r) }]}
+										openEvidence={r.openEvidence}
+										{noteEvents}
+										{received}
+										options={mentions}
+									/>
+								</div>
+							{:else if open.mode === 'redraft' && r.revision && r.findingId}
+								{@const rv = r.revision}
+								{@const lines = [
+									['Finding', rv.now.value?.label ?? '—', rv.proposed.value?.label ?? '—'],
+									['Rationale', rv.now.rationale ?? '—', rv.proposed.rationale ?? '—'],
+									['Evidence', rv.now.evidence.join('\n') || '—', rv.proposed.evidence.join('\n') || '—'],
+									[
+										'Limitations',
+										rv.now.limitations.join(', ') || '—',
+										rv.proposed.limitations.join(', ') || '—'
+									]
+								]}
+								<form method="POST" action="?/acceptRedraft" class="au-redraft" use:enhance={done}>
+									<input type="hidden" name="id" value={r.findingId} />
+									<strong>AI redrafted {r.findingCode ?? name(r)} from the new evidence</strong>
+									<div class="au-redraft__table" role="table" aria-label="Approved and proposed">
+										<span class="au-redraft__head" role="columnheader"></span>
+										<span class="au-redraft__head" role="columnheader">Approved now</span>
+										<span class="au-redraft__head" role="columnheader">Proposed by AI</span>
+										{#each lines as [what, before, after] (what)}
+											<span class="au-redraft__what" role="rowheader">{what}</span>
+											<span class="au-redraft__now" role="cell">{before}</span>
+											<span class="au-redraft__new" role="cell">{after}</span>
+										{/each}
+									</div>
+									{#if rv.proposed.value && !['c', 'cp', 'cn', 'na'].includes(rv.proposed.value.code)}
+										<div class="au-field">
+											<label for="{fid(r)}-rd-st">Statement for the report · edit before you accept</label>
+											<textarea
+												id="{fid(r)}-rd-st"
+												name="statement"
+												rows="4"
+												defaultValue={rv.proposed.statement ?? ''}></textarea>
+										</div>
+									{/if}
+									<p class="au-muted">
+										Accepting approves it again as redrafted; the history keeps the approved version.
+									</p>
+									<div class="au-row au-wrap">
+										<button class="au-btn au-btn--primary" type="submit" data-testid="accept-redraft"
+											>Accept and approve {r.findingCode ?? ''}</button
+										>
+										<button class="au-btn" type="submit" formaction="?/rejectRedraft" formnovalidate
+											>Reject the redraft</button
+										>
+									</div>
+								</form>
+							{:else if open.mode === 'statement' && r.findingId}
 								<FindingGapPanel
 									g={{
 										findingId: r.findingId,

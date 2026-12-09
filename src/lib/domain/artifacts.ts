@@ -147,7 +147,8 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 		'proposed_kind',
 		'recognition',
 		'description',
-		'register_code'
+		'register_code',
+		'report_late'
 	],
 	detailColumns: [
 		'title',
@@ -172,6 +173,8 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 		approval_date: 'Approved on',
 		state: 'State',
 		received_from: 'Received from',
+		received_at: 'Received on',
+		report_late: 'Received after fieldwork, said in the report',
 		language: 'Language',
 		text_status: 'Text',
 		file_hash: 'SHA-256'
@@ -180,6 +183,9 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 		if (column === 'kind') return value ? (KIND_LABELS[String(value)] ?? String(value)) : 'Not set';
 		if (column === 'proposed_kind') return value ? (KIND_LABELS[String(value)] ?? String(value)) : '';
 		if (column === 'recognition') return value ? recognitionLine(parseRecognition(value)) : '';
+		if (column === 'report_late') return Number(value) === 1 ? 'Yes' : 'No';
+		if (column === 'received_at')
+			return value ? new Date(Number(value)).toISOString().slice(0, 16).replace('T', ' ') : '';
 		if (column === 'state') return value === 'mentioned' ? 'Mentioned, not received' : 'Received';
 		if (column === 'text_status')
 			return (
@@ -266,6 +272,18 @@ export const artifactDefinition: EntityDefinition = registerEntity({
 		}
 		if ('language' in input) out.language = optional(input.language);
 		if ('received_from' in input && existing) out.received_from = optional(input.received_from);
+		// When the auditee sent it, as the auditor records it (#206), which may be before it was added here.
+		if ('received_at' in input && existing && !('file_hash' in input)) {
+			const at = input.received_at == null || input.received_at === '' ? null : Number(input.received_at);
+			if (at != null && (!Number.isFinite(at) || at > Date.now() + 24 * 3600_000))
+				throw new ValidationError('Give the date it was received, not one in the future.', {
+					received_at: 'Not a past date'
+				});
+			out.received_at = at;
+		}
+		if ('report_late' in input)
+			out.report_late = input.report_late === true || Number(input.report_late) === 1 ? 1 : 0;
+		else if (!existing) out.report_late = 0;
 		return out;
 	},
 	search: (row) => ({
@@ -438,6 +456,8 @@ export interface Artifact {
 	description: string | null;
 	/** DOC-nn or SYS-nn (#163): how reports cite it. */
 	registerCode: string | null;
+	/** The report says it was received after fieldwork, with its received date (#206). */
+	reportLate: boolean;
 	version: number;
 	createdAt: Date;
 }
@@ -470,6 +490,7 @@ function toArtifact(r: Row): Artifact {
 		recognition: parseRecognition(r.recognition),
 		description: (r.description as string | null) ?? null,
 		registerCode: (r.register_code as string | null) ?? null,
+		reportLate: Number(r.report_late ?? 0) === 1,
 		version: Number(r.current_version),
 		createdAt: new Date(Number(r.created_at))
 	};
@@ -1064,6 +1085,28 @@ export function registerGeneratedArtifact(
 		saveText(app, String(row.id), { status: 'extracted', text: input.text, pageStarts: [0] }, now);
 		return getArtifact(app, String(row.id));
 	})();
+}
+
+/**
+ * When a document was received, as the auditor records it (#206), and whether the report says it came
+ * after fieldwork. People only.
+ */
+export function setReceipt(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	id: string,
+	input: { receivedAt?: number | null; reportLate?: boolean }
+): Artifact {
+	const a = getEngagementArtifact(app, engagementId, id);
+	const data: Record<string, unknown> = {};
+	if (input.receivedAt !== undefined && (input.receivedAt ?? null) !== (a.receivedAt?.getTime() ?? null))
+		data.received_at = input.receivedAt;
+	if (input.reportLate !== undefined && input.reportLate !== a.reportLate)
+		data.report_late = input.reportLate;
+	if (!Object.keys(data).length) return a;
+	updateEntity(app, actor, artifactDefinition, id, a.version, data, 'Received date recorded');
+	return getArtifact(app, id);
 }
 
 export function updateArtifact(

@@ -567,7 +567,9 @@ export const artifact = sqliteTable(
 		 * The evidence register ID (#163): DOC-n for a document, SYS-n for a system record, export or
 		 * screenshot. Given at creation per engagement and never reused; reports cite evidence by it.
 		 */
-		registerCode: text('register_code')
+		registerCode: text('register_code'),
+		/** 1 when the report says it was received after fieldwork, with its received date (#206): the auditor's choice. */
+		reportLate: integer('report_late').notNull().default(0)
 	},
 	(t) => [
 		index('artifact_engagement').on(t.engagementId),
@@ -618,7 +620,12 @@ export const event = sqliteTable(
 		proposed: integer('proposed').notNull().default(0),
 		location: text('location'),
 		/** The evidence register ID (#163): ITV-n for an interview, OBV-n for a site visit or walkthrough, SYS-n for a technical test. */
-		registerCode: text('register_code')
+		registerCode: text('register_code'),
+		/**
+		 * 1 for the engagement's Post-audit review (#206): the event that holds the auditor's own notes and the
+		 * evidence received after fieldwork. It stays out of the audit plan, the schedule and coverage.
+		 */
+		postAudit: integer('post_audit').notNull().default(0)
 	},
 	(t) => [
 		index('event_engagement').on(t.engagementId),
@@ -761,7 +768,13 @@ export const finding = sqliteTable(
 		/** What AI drafted for an empty statement (#194), waiting for a person to accept it. */
 		proposedStatement: text('proposed_statement'),
 		/** The limitations AI proposed for a Not verified finding that names none (#194). */
-		proposedLimitationIds: text('proposed_limitation_ids', { mode: 'json' }).$type<string[]>()
+		proposedLimitationIds: text('proposed_limitation_ids', { mode: 'json' }).$type<string[]>(),
+		/**
+		 * AI's redraft of an approved finding from evidence added after it (#206), as JSON: the grade, rationale,
+		 * statement, evidence and limitations it proposes. The approved finding stays as it is until a person
+		 * accepts it.
+		 */
+		proposedRevision: text('proposed_revision')
 	},
 	(t) => [
 		index('finding_engagement').on(t.engagementId),

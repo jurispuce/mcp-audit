@@ -208,6 +208,36 @@ test('Requirements to report: select several and exclude them together, closing 
 	await expect(rows.first().getByTestId('report-status')).toHaveText('Excluded');
 });
 
+test('Requirements to report: one late document for several selected, with when it was received, said in the report (#206)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/findings/conclusions`);
+	const list = page.getByTestId('requirements-to-report');
+	const rows = list.getByRole('list', { name: 'Requirements to report' }).locator('[data-testid^="rtr-"]');
+	await rows.nth(0).getByRole('checkbox').check();
+	await rows.nth(1).getByRole('checkbox').check();
+	const bar = page.getByTestId('selection-actions');
+	await bar.getByRole('button', { name: 'Add evidence for 2' }).click();
+	const panel = bar.getByTestId('add-evidence-panel');
+	await expect(panel).toContainText('Add evidence for 2 requirements');
+	await panel.getByLabel('The document').setInputFiles({
+		name: 'hr-pack.txt',
+		mimeType: 'text/plain',
+		buffer: Buffer.from('Signed appointment letters and training records.')
+	});
+	await panel.getByLabel('Received on').fill('2026-12-08');
+	await panel.getByLabel('At', { exact: true }).fill('17:30');
+	await panel
+		.getByRole('checkbox', { name: /Say in the report that it was received after fieldwork/ })
+		.check();
+	await panel.getByRole('button', { name: 'Save only' }).click();
+	await expect(panel.getByRole('status')).toContainText('Evidence added: Post-audit review');
+	await expect(page.getByTestId('conclusion-figures')).toContainText('in Post-audit review');
+	// Part 3 of the report names it with the date it was received.
+	await expect(page.getByTestId('report-preview')).toContainText('2026-12-08');
+});
+
 test('while deciding a finding, the auditor adds a note and a screenshot as evidence (#179)', async ({
 	page
 }) => {

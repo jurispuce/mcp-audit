@@ -635,6 +635,23 @@ describe('Propose findings on a long engagement (#168)', () => {
 	});
 });
 
+describe('Redraft with AI from evidence after fieldwork (#206)', () => {
+	it('takes the selected units whatever their finding, and needs a selection', async () => {
+		const units = unitCards(app, e.id)
+			.slice(0, 2)
+			.map((c) => c.unitId);
+		const job = {
+			action: 'propose_findings' as const,
+			context: { engagement_id: e.id, units: units.join(','), redraft: '1' }
+		};
+		expect(findingBatchesFor(app, job)).toEqual([units]);
+		expect(taskText('propose_findings', { unit_ids: units.join(','), redraft: '1' })).toMatch(
+			/^Redraft the findings of these assessment units/
+		);
+		await expect(run('propose_findings', { redraft: '1' })).rejects.toThrow(/Choose the findings to redraft/);
+	});
+});
+
 describe('Check the evidence with AI (#198)', () => {
 	it('describes the added images and proposes the links of what the auditor added on the row', async () => {
 		const item = listEvidence(app, e.id)[0]!;

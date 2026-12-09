@@ -230,6 +230,9 @@ export interface FindingsWords {
 	independence: string;
 	method: string;
 	methodCounts: (events: string, documents: number) => string;
+	/** Documents received after fieldwork that the auditor chose to name (#206). */
+	lateEvidence: (list: string) => string;
+	receivedOn: (date: string) => string;
 	remote: string;
 	limitationsIntro: string;
 	matrixIntro: string;
@@ -275,6 +278,8 @@ const FINDINGS_EN: FindingsWords = {
 	independence: 'Independence',
 	method: 'Methods and sampling',
 	methodCounts: (e, d) => `${e || 'no events held'}; ${d} documents reviewed.`,
+	lateEvidence: (list) => `Evidence received after fieldwork was also considered: ${list}.`,
+	receivedOn: (d) => `received ${d}`,
 	remote: 'remote or not stated',
 	limitationsIntro:
 		'What could not be verified, and why. Each Not verified result in part 5 names its limitation.',
@@ -337,6 +342,8 @@ const FINDINGS_LV: FindingsWords = {
 	independence: 'Neatkarība',
 	method: 'Metodes un izlase',
 	methodCounts: (e, d) => `${e || 'pasākumi nav notikuši'}; pārskatīti ${d} dokumenti.`,
+	lateEvidence: (list) => `Ņemti vērā arī pēc lauka darba saņemtie pierādījumi: ${list}.`,
+	receivedOn: (d) => `saņemts ${d}`,
 	remote: 'attālināti vai nav norādīts',
 	limitationsIntro:
 		'Kas netika pārbaudīts un kāpēc. Katrs rezultāts “Nav pārbaudīts” 5. daļā norāda savu ierobežojumu.',
