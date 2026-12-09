@@ -652,6 +652,16 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 .au-gaps > li { border-bottom: 1px solid var(--border); padding: var(--space-1) 0; }
 .au-gaps summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .au-gaps form { margin-top: var(--space-2); }
+.au-gaps summary { min-height: var(--touch-target); color: var(--accent); }
+.au-gaps summary::-webkit-details-marker { display: none; }
+.au-gaps summary::before { content: "▸"; color: var(--ink-muted); }
+.au-gaps details[open] > summary::before { content: "▾"; }
+/* A finding opened in the check (#200): what to write, the finding, its evidence and requirement. */
+.au-gap-panel { margin: var(--space-2) 0 var(--space-3); padding: 0 var(--space-3) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.au-gap-panel .au-tabs { flex-wrap: wrap; column-gap: var(--space-4); row-gap: 0; margin-bottom: var(--space-3); }
+.au-gap-panel__body { display: flex; flex-direction: column; gap: var(--space-2); }
+.au-gap-panel__label { margin: 0; font-size: 13px; color: var(--ink-muted); }
+.au-gap-panel__text { white-space: pre-wrap; margin: 0; }
 
 /* Adding evidence while deciding a finding (#179). */
 .au-finding__add > summary { cursor: pointer; min-height: var(--touch-target); display: inline-flex; align-items: center; color: var(--accent); font-weight: 600; }

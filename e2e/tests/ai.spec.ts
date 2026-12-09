@@ -199,6 +199,66 @@ test('Findings: reword a rationale with AI for the value the auditor chose, then
 	await expect(done).toContainText('Reworded and edited by the auditor.');
 });
 
+test('Conclusions: a finding without a statement opens with its evidence and requirement; AI drafts that one statement, the auditor accepts it (#200)', async ({
+	page,
+	baseURL
+}) => {
+	const e = await sampleCopy(page.request);
+	const client = await mcpClient(baseURL!, await createToken(page, 'Statements one by one'));
+	const { units } = (await call(client, 'list_assessment_units', { engagement_id: e.id })) as {
+		units: { id: string }[];
+	};
+	for (const u of units.slice(0, 2))
+		await call(client, 'propose_finding', {
+			engagement_id: e.id,
+			unit_id: u.id,
+			value: 'ofi',
+			rationale: 'The review could be automated.'
+		});
+	await client.close();
+	await page.goto(`/e/${e.id}/findings/to-approve`);
+	const bar = page.getByTestId('selection-bar');
+	await page
+		.getByRole('checkbox', { name: /^Select / })
+		.first()
+		.check();
+	await bar.getByRole('button', { name: /^Select all/ }).click();
+	await bar.getByRole('button', { name: 'Approve selected' }).click();
+	await expect(page.getByText('Nothing waiting for approval.')).toBeVisible();
+
+	await page.goto(`/e/${e.id}/findings/conclusions`);
+	const rows = page.getByTestId('check-findings').locator('[data-testid^="gap-statement-"]');
+	await expect(rows).toHaveCount(2);
+	const row = rows.first();
+	await row.locator('summary').click();
+	// The finding, its evidence and its requirement, each a tab of the row.
+	const tabs = row.getByRole('tablist');
+	await expect(tabs.getByRole('tab', { name: 'Statement' })).toHaveAttribute('aria-selected', 'true');
+	await tabs.getByRole('tab', { name: 'Finding' }).click();
+	await expect(row.getByRole('tabpanel')).toContainText('The review could be automated.');
+	await tabs.getByRole('tab', { name: /^Evidence/ }).click();
+	await expect(row.getByRole('tabpanel')).toBeVisible();
+	await tabs.getByRole('tab', { name: 'Requirement' }).press('Home');
+	await expect(tabs.getByRole('tab', { name: 'Statement' })).toBeFocused();
+	await tabs.getByRole('tab', { name: 'Requirement' }).click();
+	await expect(row.getByRole('link', { name: 'Open the requirement' })).toBeVisible();
+
+	// AI drafts this finding's statement only; the auditor edits it and accepts it.
+	await tabs.getByRole('tab', { name: 'Statement' }).click();
+	const draft = row.locator('[data-testid^="ai-draft-"]');
+	await draft.getByRole('button', { name: 'Draft with AI', exact: true }).click();
+	await expect(draft).toHaveAttribute('data-status', 'succeeded', { timeout: 20_000 });
+	const box = row.getByLabel(/^Statement of/);
+	await expect(box).toHaveValue(/the fact found \(DOC-01\)\.$/);
+	await expect(row.locator('summary')).toContainText('Proposed by AI');
+	await expect(rows.nth(1).locator('summary')).not.toContainText('Proposed by AI');
+	await box.fill(`${await box.inputValue()} Edited.`);
+	await row.getByRole('button', { name: 'Accept the statement' }).click();
+	await expect(page.getByRole('status')).toContainText('statement added');
+	await expect(rows).toHaveCount(1);
+	await expect(page.getByRole('list', { name: 'Conclusions' })).toContainText('(DOC-01). Edited.');
+});
+
 test('an admin asks the operator for more AI budget; auditors see no budget (#158)', async ({ page }) => {
 	await page.goto('/settings/ai');
 	const section = page.locator('#budget');
