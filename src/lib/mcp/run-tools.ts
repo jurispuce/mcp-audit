@@ -1,6 +1,11 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { answerable, listResponses, recordResponse, resolveFinding } from '#lib/domain/responses.ts';
-import { addLimitation, resolveLimitation, updateLimitation } from '#lib/domain/limitations.ts';
+import {
+	addLimitation,
+	listLimitations,
+	resolveLimitation,
+	updateLimitation
+} from '#lib/domain/limitations.ts';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import type { AppDatabase } from '#lib/db/client.ts';
@@ -391,7 +396,7 @@ export function registerRunTools(
 		{
 			title: 'Get an assessment unit',
 			description:
-				"Everything to reach a finding for one unit: the pinned requirement text, criticality, planned evidence with status and links (locator, excerpt, sufficiency), the auditee's internal rules, suspected issues, and the current finding. `related` names the heading it sits under, the sub-requirements it heads and other units whose findings rely on the same evidence, each with its finding in short: conclude on this requirement's own wording and refer to those findings by F code instead of retelling them.",
+				"Everything to reach a finding for one unit: the pinned requirement text, criticality, planned evidence with status and links (locator, excerpt, sufficiency), the auditee's internal rules, suspected issues, and the current finding. `related` names the heading it sits under, the sub-requirements it heads and other units whose findings rely on the same evidence, each with its finding in short: conclude on this requirement's own wording and refer to those findings by F code instead of retelling them. A finding's limitations come by L code and text, and `engagement_limitations` lists all of the engagement's, to reuse one that fits.",
 			inputSchema: { engagement_id: engagementId, unit_id: z.string().min(1) },
 			annotations: { readOnlyHint: true }
 		},
@@ -399,6 +404,13 @@ export function registerRunTools(
 			run(() => {
 				const e = engagement(engagement_id);
 				const c = unitCard(app, e.id, unit_id);
+				// Limitations by L code and text (#210): ids alone left the AI citing UUIDs it could not read.
+				const lims = new Map(listLimitations(app, e.id).map((l) => [l.id, l]));
+				const named = (ids: string[]) =>
+					ids
+						.map((id) => lims.get(id))
+						.filter((l) => !!l)
+						.map((l) => ({ ref: l.refCode, text: l.text }));
 				return {
 					id: c.unitId,
 					requirement: { ref: `${c.sourceCode}:${c.refCode}`, title: c.title, text: c.text },
@@ -447,15 +459,21 @@ export function registerRunTools(
 						priority: c.finding.priority,
 						status: c.finding.status,
 						evidence_item_ids: c.finding.evidenceItemIds,
-						limitation_ids: c.finding.limitationIds,
+						limitations: named(c.finding.limitationIds),
 						...(c.finding.proposedStatement ? { proposed_statement: c.finding.proposedStatement } : {}),
 						...(c.finding.proposedLimitationIds.length
-							? { proposed_limitation_ids: c.finding.proposedLimitationIds }
+							? { proposed_limitations: named(c.finding.proposedLimitationIds) }
 							: {}),
 						// A redraft waiting beside the approved finding (#206).
 						...(c.finding.proposedRevision ? { proposed_redraft: c.finding.proposedRevision } : {}),
 						version: c.finding.version
 					},
+					// The engagement's limitations, to reuse one that fits before proposing a new one (#210).
+					engagement_limitations: [...lims.values()].map((l) => ({
+						ref: l.refCode,
+						text: l.text,
+						...(l.proposed ? { proposed: true } : {})
+					})),
 					related: related(
 						relatedUnits(
 							app,
@@ -587,7 +605,9 @@ export function registerRunTools(
 					id: f.id,
 					ref: f.refCode,
 					proposed_statement: f.proposedStatement,
-					proposed_limitation_ids: f.proposedLimitationIds
+					proposed_limitations: f.proposedLimitationIds.map(
+						(id) => listLimitations(app, e.id).find((l) => l.id === id)?.refCode ?? id
+					)
 				};
 			})
 	);
