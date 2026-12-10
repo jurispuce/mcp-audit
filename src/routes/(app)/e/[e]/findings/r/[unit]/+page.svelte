@@ -9,6 +9,8 @@
 	import SearchPick from '#lib/components/SearchPick.svelte';
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import { enhance } from '$app/forms';
+	import Icon from '#lib/components/Icon.svelte';
+	import type { IconName } from '#lib/components/icons.ts';
 
 	/**
 	 * One requirement as a page (#212): opened from its name on Conclusions. Back returns to the list as it
@@ -58,6 +60,86 @@
 	let providing = $state<string | null>(null);
 	let closing = $state<string | null>(null);
 	let evStatus = $state<Record<string, string>>({});
+	type EvItem = (typeof card.evidence)[number];
+	type EvMode = 'provide' | 'close' | 'edit';
+	// The row's actions, drawn as the Fix it column draws them on Conclusions (#222).
+	type EvFix = {
+		icon: IconName;
+		label: string;
+		hint: string;
+		preview: string;
+		mode?: EvMode;
+		ev?: boolean;
+		submit?: string;
+	};
+	const EV_TONE: Record<string, string> = {
+		received: 'au-badge--ok',
+		partial: 'au-badge--info',
+		promised: 'au-badge--info',
+		missing: 'au-badge--warn'
+	};
+	const isOpen = (id: string, mode: EvMode) =>
+		(mode === 'provide' ? providing : mode === 'close' ? closing : editing) === id;
+	function toggleEv(id: string, mode: EvMode) {
+		const was = isOpen(id, mode);
+		providing = closing = editing = null;
+		if (was) return;
+		if (mode === 'provide') providing = id;
+		else if (mode === 'close') closing = id;
+		else editing = id;
+	}
+	function evFixes(x: EvItem): EvFix[] {
+		const code = x.refCode ?? 'it';
+		const open = x.status !== 'received';
+		const shared = data.evidence[x.id]?.shared;
+		const out: EvFix[] = [];
+		if (open)
+			out.push({
+				icon: 'addfile',
+				label: 'Provide it',
+				hint: 'A document received late, or a note of what you saw or were told, answering this item.',
+				preview: `${code}: Received`,
+				mode: 'provide',
+				ev: true
+			});
+		if (open && x.status !== 'missing')
+			out.push({
+				icon: 'nofile',
+				label: 'Will not be provided',
+				hint: 'Close it with the reason. Missing evidence means no reasonable assurance, never a non-conformity.',
+				preview: `${code}: Will not be provided`,
+				mode: 'close'
+			});
+		out.push({
+			icon: 'pen',
+			label: 'Edit',
+			hint: 'What to obtain, its status, who promised it and by when.',
+			preview: `${code}: a new version, history kept`,
+			mode: 'edit'
+		});
+		out.push(
+			open
+				? {
+						icon: 'unlink',
+						label: `Not needed for ${row.refCode}`,
+						hint: shared
+							? 'Other requirements still use it: it is unlinked from this one only.'
+							: 'Nothing else uses it: it is removed from the plan. History keeps it.',
+						preview: shared ? `${code}: unlinked from ${row.refCode}` : `${code}: removed from the plan`,
+						submit: '?/evidenceNotNeeded'
+					}
+				: {
+						icon: 'unlink',
+						label: `Unlink from ${row.refCode}`,
+						hint: f?.evidenceItemIds.includes(x.id)
+							? `${f.refCode ?? 'The finding'} relies on it; unlinking leaves the finding as it is.`
+							: 'It stays received and linked to any other requirement.',
+						preview: `${code}: no longer evidence for ${row.refCode}`,
+						submit: '?/evidenceUnlink'
+					}
+		);
+		return out;
+	}
 	let linkChosen = $state(false);
 	let linkKey = $state(0);
 	const statusLabel = (st: string) => data.statuses.find((x) => x.value === st)?.label ?? st;
@@ -294,7 +376,6 @@
 							{#each card.evidence as x (x.id)}
 								{@const meta = data.evidence[x.id]}
 								{@const relied = f?.evidenceItemIds.includes(x.id)}
-								{@const open = x.status !== 'received'}
 								<li class="au-rq__ev" data-testid="rq-ev-{x.refCode ?? x.id}">
 									<div class="au-rq__evrow">
 										<a
@@ -303,7 +384,7 @@
 											data-sveltekit-reset="false"
 											aria-label="Open {x.refCode ?? 'the evidence'}">{x.refCode ?? 'Open'}</a
 										>
-										<span
+										<span class="au-rq__evtext"
 											>{x.text}
 											{#each x.links as l, i (i)}<span class="au-muted">
 													·
@@ -311,64 +392,46 @@
 															href="?item=artifact:{l.artifactId}"
 															data-sveltekit-reset="false">{l.artifactCode ?? l.artifactTitle}</a
 														>{:else}{l.artifactCode ?? l.artifactTitle}{/if} ({l.sufficiency})</span
-												>{/each}</span
+												>{/each}
+											{#if relied}<span class="au-rq__evrely au-muted"
+													>{f?.refCode ?? 'The finding'} relies on it.</span
+												>{/if}</span
 										>
-										<span class="au-badge">{statusLabel(x.status)}</span>
-									</div>
-									<div class="au-row au-wrap">
-										{#if open}
-											<button
-												type="button"
-												class="au-btn au-btn--small au-btn--primary"
-												aria-expanded={providing === x.id}
-												onclick={() => {
-													providing = providing === x.id ? null : x.id;
-													closing = null;
-													editing = null;
-												}}>{providing === x.id ? 'Close' : 'Provide it'}</button
-											>
-											{#if x.status !== 'missing'}<button
-													type="button"
-													class="au-btn au-btn--small"
-													aria-expanded={closing === x.id}
-													onclick={() => {
-														closing = closing === x.id ? null : x.id;
-														providing = null;
-														editing = null;
-													}}>Will not be provided</button
-												>{/if}
-										{/if}
-										<button
-											type="button"
-											class="au-btn au-btn--small"
-											aria-expanded={editing === x.id}
-											onclick={() => {
-												editing = editing === x.id ? null : x.id;
-												providing = null;
-												closing = null;
-											}}>{editing === x.id ? 'Close' : 'Edit'}</button
-										>
-										<form
-											method="POST"
-											action={open ? '?/evidenceNotNeeded' : '?/evidenceUnlink'}
-											use:enhance={keep}
-										>
-											<input type="hidden" name="id" value={x.id} />
-											<input type="hidden" name="requirement" value={card.requirementId} />
-											<button
-												class="au-btn au-btn--small au-btn--ghost"
-												type="submit"
-												title={open
-													? meta?.shared
-														? 'Other requirements still use it: it is unlinked from this one only.'
-														: 'Nothing else uses it: it is removed from the plan. History keeps it.'
-													: undefined}
-												>{open ? `Not needed for ${row.refCode}` : `Unlink from ${row.refCode}`}</button
-											>
-										</form>
-										{#if relied}<span class="au-muted"
-												>{f?.refCode ?? 'The finding'} relies on it; this leaves the finding as it is.</span
-											>{/if}
+										<span class="au-badge {EV_TONE[x.status] ?? ''}">{statusLabel(x.status)}</span>
+										<span class="au-rq__evfix">
+											{#each evFixes(x) as fx, i (fx.label)}
+												{@const popId = `ev-${x.id}-pop-${i}`}
+												<span class="au-fix">
+													{#if fx.submit}
+														<form method="POST" action={fx.submit} use:enhance={keep}>
+															<input type="hidden" name="id" value={x.id} />
+															<input type="hidden" name="requirement" value={card.requirementId} />
+															<button
+																class="au-fix__btn"
+																type="submit"
+																aria-label="{fx.label}: {x.refCode ?? x.text}"
+																aria-describedby={popId}><Icon name={fx.icon} /></button
+															>
+														</form>
+													{:else}
+														<button
+															class="au-fix__btn"
+															class:au-fix__btn--ev={fx.ev}
+															type="button"
+															aria-label="{fx.label}: {x.refCode ?? x.text}"
+															aria-describedby={popId}
+															aria-expanded={isOpen(x.id, fx.mode!)}
+															onclick={() => toggleEv(x.id, fx.mode!)}><Icon name={fx.icon} /></button
+														>
+													{/if}
+													<span class="au-fix__pop" role="tooltip" id={popId}>
+														<strong>{fx.label}</strong>
+														<span class="au-muted">{fx.hint}</span>
+														<span class="au-fix__preview">{fx.preview}</span>
+													</span>
+												</span>
+											{/each}
+										</span>
 									</div>
 									{#if providing === x.id}
 										<div class="au-rq__evedit">

@@ -807,10 +807,22 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 .au-rq__evlist { list-style: none; margin: 0; padding: 0; }
 .au-rq__ev { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0; border-top: 1px solid var(--border); }
 .au-rq__ev:first-child { border-top: 0; }
-.au-rq__evrow { display: grid; grid-template-columns: minmax(64px, max-content) minmax(0, 1fr) max-content; gap: var(--space-3); align-items: baseline; }
+.au-rq__evrow { display: grid; grid-template-columns: minmax(64px, max-content) minmax(0, 1fr) max-content max-content; gap: var(--space-3); align-items: start; }
+.au-rq__evrow > .au-badge { margin-top: var(--space-3); }
+.au-rq__evtext { padding-top: var(--space-3); }
+.au-rq__evrely { display: block; margin-top: var(--space-1); }
+/* The row's actions follow the Fix it column (#222): 44px icon buttons, each with its card. */
+.au-rq__evfix { display: flex; gap: var(--space-2); justify-content: end; }
 .au-rq__evrow > .au-ref { display: inline-flex; align-items: center; min-height: var(--touch-target); }
 .au-rq__evedit { display: flex; flex-direction: column; gap: var(--space-3); background: var(--surface-sunken); border-radius: var(--radius-md); padding: var(--space-3); }
 .au-rq__evlink { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); border-top: 1px solid var(--border); padding-top: var(--space-3); }
 .au-rq__evlink .au-pick { flex: 1 1 320px; }
 .au-rq__evrow a { display: inline-flex; align-items: center; min-height: var(--touch-target); }
 .au-redraft__reword { display: flex; flex-direction: column; gap: var(--space-2); border: 1px dashed var(--ai); border-radius: var(--radius-md); padding: var(--space-3); }
+
+@media (max-width: 767px) {
+  .au-rq__evrow { grid-template-columns: minmax(56px, max-content) minmax(0, 1fr); }
+  .au-rq__evrow > .au-badge { grid-column: 2; justify-self: start; margin-top: 0; }
+  .au-rq__evfix { grid-column: 2; justify-content: start; flex-wrap: wrap; }
+  .au-rq__evfix .au-fix__pop { right: auto; left: 0; }
+}
