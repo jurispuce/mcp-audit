@@ -577,7 +577,13 @@ async function runJob(app: AppDatabase, jobId: string, signal: AbortSignal, deps
 							max_tokens: 16_000,
 							...(webSearch ? { web_search_options: { search_context_size: 'medium' as const } } : {})
 						},
-						{ fetch: deps.fetch, signal }
+						{
+							fetch: deps.fetch,
+							signal,
+							// A hung call is asked once more (#228), and the steps say so.
+							onRetry: (why) =>
+								addJobStep(app, jobId, { kind: 'info', text: `${why} Asking again.`, ok: false })
+						}
 					);
 				} catch (e) {
 					if (cancelled()) return 'cancelled';

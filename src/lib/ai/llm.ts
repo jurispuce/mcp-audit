@@ -71,7 +71,15 @@ export function usageOf(
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 /** Raised for anything the gateway or model got wrong, with a message a person can act on. */
-export class LlmError extends Error {}
+export class LlmError extends Error {
+	/** A call that timed out or lost its connection, worth asking once more (#228); not a refusal. */
+	retryable = false;
+}
+function retryable(message: string): LlmError {
+	const e = new LlmError(message);
+	e.retryable = true;
+	return e;
+}
 
 /**
  * Refusals that are about this instance's allowance at the gateway, not about the request (#95):
@@ -103,8 +111,12 @@ export function allowanceProblem(
 	return null;
 }
 
-/** A long agent turn can take minutes; the gateway itself may time out sooner. */
-const DEFAULT_TIMEOUT_MS = 600_000;
+/**
+ * One model call (#228). Node's fetch gives up by itself when no answer starts within 300 seconds, with
+ * only "fetch failed" to say; this fires first, so the job says plainly that the gateway did not answer.
+ * The gateway on .20 retries a hung provider call after 180 seconds, inside this.
+ */
+export const DEFAULT_TIMEOUT_MS = 270_000;
 
 /**
  * Calls a person waits for in a request (Settings, AI), not in a background job. Behind Cloudflare a
@@ -139,8 +151,12 @@ async function request(
 		res = await doFetch(endpoint(gw, path), { ...init, headers: headers(gw), signal });
 	} catch (e) {
 		if (opts.signal?.aborted) throw new LlmError('Cancelled.');
-		if (timeout.aborted) throw new LlmError('The AI gateway did not answer in time.');
-		throw new LlmError(`Could not reach the AI gateway at ${gw.baseUrl}: ${(e as Error).message}`);
+		const code = (e as { cause?: { code?: string } }).cause?.code;
+		if (timeout.aborted || code === 'UND_ERR_HEADERS_TIMEOUT' || code === 'UND_ERR_BODY_TIMEOUT')
+			throw retryable(
+				`The AI gateway at ${gw.baseUrl} did not answer within ${Math.round((opts.timeoutMs ?? DEFAULT_TIMEOUT_MS) / 1000)} seconds.`
+			);
+		throw retryable(`Could not reach the AI gateway at ${gw.baseUrl}: ${(e as Error).message}`);
 	}
 	const text = await res.text();
 	if (!res.ok) {
@@ -218,7 +234,30 @@ export async function chat(
 		/** OpenAI-style web search; LiteLLM passes it on to models that can search. */
 		web_search_options?: { search_context_size?: 'low' | 'medium' | 'high' };
 	},
-	opts: { fetch?: FetchLike; signal?: AbortSignal; timeoutMs?: number } = {}
+	opts: {
+		fetch?: FetchLike;
+		signal?: AbortSignal;
+		timeoutMs?: number;
+		/** Asked again after a timeout or a lost connection (#228); once by default. */
+		retries?: number;
+		onRetry?: (why: string) => void;
+	} = {}
+): Promise<ChatResult> {
+	const { retries = 1, onRetry, ...rest } = opts;
+	for (let attempt = 0; ; attempt++) {
+		try {
+			return await chatOnce(gw, body, rest);
+		} catch (e) {
+			if (!(e instanceof LlmError) || !e.retryable || attempt >= retries || opts.signal?.aborted) throw e;
+			onRetry?.(e.message);
+		}
+	}
+}
+
+async function chatOnce(
+	gw: Gateway,
+	body: Parameters<typeof chat>[1],
+	opts: { fetch?: FetchLike; signal?: AbortSignal; timeoutMs?: number }
 ): Promise<ChatResult> {
 	const payload: Record<string, unknown> = { ...body };
 	if (body.tools?.length) payload.tool_choice = 'auto';

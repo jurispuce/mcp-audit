@@ -143,3 +143,82 @@ describe('what a key has used of its budget (#95)', () => {
 		).toBeNull();
 	});
 });
+
+describe('a model call that hangs (#228)', () => {
+	const OK = { choices: [{ message: { role: 'assistant', content: 'done' }, finish_reason: 'stop' }] };
+	const headersTimeout = () =>
+		Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } });
+
+	it('is asked once more after Node gives up waiting, and the job is told why', async () => {
+		let calls = 0;
+		const retried: string[] = [];
+		const f: FetchLike = async (input, init) => {
+			calls++;
+			if (calls === 1) throw headersTimeout();
+			return answering(200, OK)(input, init);
+		};
+		const res = await chat(
+			gw,
+			{ model: 'claude', messages: [{ role: 'user', content: 'hi' }] },
+			{
+				fetch: f,
+				onRetry: (why) => retried.push(why)
+			}
+		);
+		expect(res.content).toBe('done');
+		expect(calls).toBe(2);
+		expect(retried).toEqual([
+			'The AI gateway at http://gateway.test:4000/v1 did not answer within 270 seconds.'
+		]);
+	});
+
+	it('says the gateway did not answer in time, not that it could not be reached, when the retry hangs too', async () => {
+		let calls = 0;
+		const f: FetchLike = async () => {
+			calls++;
+			throw headersTimeout();
+		};
+		await expect(ask(f)).rejects.toThrow('did not answer within 270 seconds');
+		expect(calls).toBe(2);
+	});
+
+	it('gives up at its own timeout, before Node does', async () => {
+		const f: FetchLike = (_input, init) =>
+			new Promise((_resolve, reject) =>
+				init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+			);
+		await expect(
+			chat(
+				gw,
+				{ model: 'claude', messages: [{ role: 'user', content: 'hi' }] },
+				{ fetch: f, timeoutMs: 20, retries: 0 }
+			)
+		).rejects.toThrow('did not answer within 0 seconds');
+	});
+
+	it('does not ask again after an answer that refuses, or once cancelled', async () => {
+		let calls = 0;
+		const refuse: FetchLike = async (input, init) => {
+			calls++;
+			return answering(500, { error: { message: 'Internal error' } })(input, init);
+		};
+		await expect(ask(refuse)).rejects.toThrow('The AI gateway answered 500');
+		expect(calls).toBe(1);
+
+		const stop = new AbortController();
+		stop.abort();
+		let tries = 0;
+		const f: FetchLike = async () => {
+			tries++;
+			throw headersTimeout();
+		};
+		await expect(
+			chat(
+				gw,
+				{ model: 'claude', messages: [{ role: 'user', content: 'hi' }] },
+				{ fetch: f, signal: stop.signal }
+			)
+		).rejects.toThrow('Cancelled.');
+		expect(tries).toBe(1);
+	});
+});
