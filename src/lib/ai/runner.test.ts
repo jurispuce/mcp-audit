@@ -802,6 +802,26 @@ describe('Check the evidence with AI (#198)', () => {
 	});
 });
 
+describe('Reword a redraft for the auditor’s value (#218)', () => {
+	it('keeps the approved finding locked and rewords the redraft beside it for the value chosen', async () => {
+		const value = (code: string) => findingScaleOf(app, e.id).find((v) => v.code === code)!.id;
+		const unit = unitCards(app, e.id)[0]!.unitId;
+		const f = approveFinding(
+			app,
+			human,
+			e.id,
+			saveDraft(app, human, e.id, unit, { findingValueId: value('na'), rationale: 'Nothing received.' }).id
+		);
+		const job = await run('propose_findings', { unit_id: unit, value_id: value('obs') });
+		expect(job.status).toBe('succeeded');
+		const after = listFindings(app, e.id).find((x) => x.id === f.id)!;
+		expect(after.status).toBe('approved');
+		expect(after.value?.code).toBe('na');
+		expect(after.proposedRevision?.findingValueId).toBe(value('obs'));
+		expect(after.proposedRevision?.rationale).toContain('Reworded for Observation');
+	});
+});
+
 describe('Complete findings (#194)', () => {
 	it('proposes the missing statements and limitations of approved findings, without changing them', async () => {
 		const value = (code: string) => findingScaleOf(app, e.id).find((v) => v.code === code)!.id;
