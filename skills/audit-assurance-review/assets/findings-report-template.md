@@ -53,12 +53,14 @@
 
 ### {{finding id}} · {{grade}} · {{requirement reference}} {{title}}
 
-**Requirement:** {{what the requirement asks}}
-**Evidence:** {{the evidence IDs and what each showed}}
-**Statement:** {{the fact found}}
-**Why this grade:** {{why this grade and not the neighbouring one}}
-**Recommendation:** {{advice, kept apart from the fact}}
-**Priority:** {{how soon to act}}
+| Finding details | |
+| --- | --- |
+| Requirement | {{what the requirement asks}} |
+| Evidence | {{the evidence IDs and what each showed}} |
+| Statement | {{the fact found}} |
+| Why this grade | {{why this grade and not the neighbouring one}} |
+| Recommendation | {{advice, kept apart from the fact}} |
+| Priority | {{how soon to act}} |
 
 ## 7. Corrective action plan
 
@@ -66,9 +68,11 @@
 
 ### {{finding id}} · {{grade}} · {{requirement reference}} {{title}}
 
-**Requirement:** {{the requirement that is not met}}
-**Statement of the non-conformity:** {{the fact found}}
-**Objective evidence:** {{the evidence IDs and what each showed}}
+| Non-conformity | |
+| --- | --- |
+| Requirement | {{the requirement that is not met}} |
+| Statement of the non-conformity | {{the fact found}} |
+| Objective evidence | {{the evidence IDs and what each showed}} |
 
 | Auditee's response | |
 | --- | --- |

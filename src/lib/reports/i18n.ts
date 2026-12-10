@@ -245,9 +245,40 @@ export interface FindingsWords {
 	abbreviations: Record<string, string>;
 	requestStatus: Record<string, string>;
 	signOffRoles: Record<string, string>;
+	/** Column headings of the tables in parts 1 to 3 (#232). */
+	columns: {
+		finding: string;
+		grade: string;
+		requirement: string;
+		found: string;
+		reason: string;
+		source: string;
+		selected: string;
+		document: string;
+		version: string;
+		date: string;
+		event: string;
+		kind: string;
+		where: string;
+	};
 }
 
 const FINDINGS_EN: FindingsWords = {
+	columns: {
+		finding: 'Finding',
+		grade: 'Grade',
+		requirement: 'Requirement',
+		found: 'What was found',
+		reason: 'Why it is excluded',
+		source: 'Criteria',
+		selected: 'Requirements selected',
+		document: 'Document',
+		version: 'Version',
+		date: 'Date',
+		event: 'Event',
+		kind: 'Kind',
+		where: 'Where'
+	},
 	draft: '(DRAFT)',
 	draftMark: ' (draft)',
 	noEndDate: 'open',
@@ -312,6 +343,21 @@ const FINDINGS_EN: FindingsWords = {
 	signOffRoles: { lead_auditor: 'Lead auditor', auditor: 'Auditor', reviewer: 'Reviewer' }
 };
 const FINDINGS_LV: FindingsWords = {
+	columns: {
+		finding: 'Konstatējums',
+		grade: 'Vērtējums',
+		requirement: 'Prasība',
+		found: 'Kas konstatēts',
+		reason: 'Izslēgšanas iemesls',
+		source: 'Kritēriji',
+		selected: 'Izvēlētās prasības',
+		document: 'Dokuments',
+		version: 'Versija',
+		date: 'Datums',
+		event: 'Notikums',
+		kind: 'Veids',
+		where: 'Vieta'
+	},
 	draft: '(MELNRAKSTS)',
 	draftMark: ' (melnraksts)',
 	noEndDate: 'nav noteikts',
@@ -399,20 +445,24 @@ const FINDINGS_LINES_LV: Record<string, string> = {
 	'| ID | Requirement | Source | Evidence | Status | Finding |':
 		'| ID | Prasība | Avots | Pierādījumi | Statuss | Konstatējums |',
 	'## 6. Findings register': '## 6. Konstatējumu reģistrs',
-	'**Requirement:** {{what the requirement asks}}': '**Prasība:** {{what the requirement asks}}',
-	'**Evidence:** {{the evidence IDs and what each showed}}':
-		'**Pierādījumi:** {{the evidence IDs and what each showed}}',
-	'**Statement:** {{the fact found}}': '**Konstatējums:** {{the fact found}}',
-	'**Why this grade:** {{why this grade and not the neighbouring one}}':
-		'**Vērtējuma pamatojums:** {{why this grade and not the neighbouring one}}',
-	'**Recommendation:** {{advice, kept apart from the fact}}':
-		'**Ieteikums:** {{advice, kept apart from the fact}}',
-	'**Priority:** {{how soon to act}}': '**Prioritāte:** {{how soon to act}}',
+	'| Finding details | |': '| Konstatējuma apraksts | |',
+	'| Requirement | {{what the requirement asks}} |': '| Prasība | {{what the requirement asks}} |',
+	'| Evidence | {{the evidence IDs and what each showed}} |':
+		'| Pierādījumi | {{the evidence IDs and what each showed}} |',
+	'| Statement | {{the fact found}} |': '| Konstatējums | {{the fact found}} |',
+	'| Why this grade | {{why this grade and not the neighbouring one}} |':
+		'| Vērtējuma pamatojums | {{why this grade and not the neighbouring one}} |',
+	'| Recommendation | {{advice, kept apart from the fact}} |':
+		'| Ieteikums | {{advice, kept apart from the fact}} |',
+	'| Priority | {{how soon to act}} |': '| Prioritāte | {{how soon to act}} |',
 	'## 7. Corrective action plan': '## 7. Korektīvo darbību plāns',
-	'**Requirement:** {{the requirement that is not met}}': '**Prasība:** {{the requirement that is not met}}',
-	'**Statement of the non-conformity:** {{the fact found}}': '**Neatbilstības apraksts:** {{the fact found}}',
-	'**Objective evidence:** {{the evidence IDs and what each showed}}':
-		'**Objektīvie pierādījumi:** {{the evidence IDs and what each showed}}',
+	'| Non-conformity | |': '| Neatbilstība | |',
+	'| Requirement | {{the requirement that is not met}} |':
+		'| Prasība | {{the requirement that is not met}} |',
+	'| Statement of the non-conformity | {{the fact found}} |':
+		'| Neatbilstības apraksts | {{the fact found}} |',
+	'| Objective evidence | {{the evidence IDs and what each showed}} |':
+		'| Objektīvie pierādījumi | {{the evidence IDs and what each showed}} |',
 	"| Auditee's response | |": '| Auditējamās organizācijas atbilde | |',
 	'| Accepted or disputed | {{accepted or disputed}} |':
 		'| Pieņemts vai apstrīdēts | {{accepted or disputed}} |',

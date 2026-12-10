@@ -179,7 +179,9 @@ describe('findings report in ten parts (#59, #165)', () => {
 		expect(md).toContain(
 			'Of 8 requirements: 1 not verified, 1 conforms, 1 major non-conformity, 5 not concluded.'
 		);
-		expect(md).toMatch(/\*\*Top findings\*\*\n\n- F-01 · MaN · Art\. 21\(2\)\(i\) .*: Three leaver accounts/);
+		expect(md).toMatch(
+			/\*\*Top findings\*\*\n\n\| Finding \| Grade \| Requirement \| What was found \|\n\| --- \| --- \| --- \| --- \|\n\| F-01 \| MaN Major non-conformity \| Art\. 21\(2\)\(i\) .* \| Three leaver accounts/
+		);
 		expect(md).toContain('1. High: F-01 Disable accounts on the last working day.');
 		expect(md).toContain('**Strengths**');
 		expect(md).toContain('Risk analysis is reviewed every quarter.');
@@ -190,14 +192,14 @@ describe('findings report in ten parts (#59, #165)', () => {
 		expect(md).toMatch(/\| L-1 \| Art\. 21\(2\)\(b\) .*not verified\. \| No incident log provided\. \|/);
 		expect(md).toMatch(/\| R-\d\d \| .* \| nis2 Art\. 21\(2\)\(b\) \| .* \| NV Not verified \| L-1 \|/);
 		expect(md).not.toContain('The continuity plan was last tested');
-		// The register: statement, why, recommendation and priority apart.
+		// The register: statement, why, recommendation and priority apart, as a table per finding (#232).
 		expect(md).toContain('### F-01 · MaN Major non-conformity · Art. 21(2)(i) ');
-		expect(md).toContain('**Statement:** Three leaver accounts were still active after 30 days.');
-		expect(md).toContain('**Why this grade:** The control is absent for contractors.');
-		expect(md).toContain('**Recommendation:** Disable accounts on the last working day.');
-		expect(md).toContain('**Priority:** High');
+		expect(md).toContain('| Statement | Three leaver accounts were still active after 30 days. |');
+		expect(md).toContain('| Why this grade | The control is absent for contractors. |');
+		expect(md).toContain('| Recommendation | Disable accounts on the last working day. |');
+		expect(md).toContain('| Priority | High |');
 		// The corrective action plan: the auditee's columns blank in v1.0.
-		expect(md).toContain('**Statement of the non-conformity:** Three leaver accounts');
+		expect(md).toContain('| Statement of the non-conformity | Three leaver accounts');
 		expect(md).toContain('| Root cause | |');
 		expect(md).toContain('The lead auditor has not written the conclusion yet.');
 		expect(md).toMatch(/\| Lead auditor \| .+ \| \| \|/);

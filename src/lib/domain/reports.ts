@@ -319,6 +319,14 @@ export function buildFindingsReport(
 		`${c.finding!.refCode ?? ''} · ${markOf(c.finding!.value!)} · ${c.refCode} ${c.title}${multi ? `, ${scopeOf(c)}` : ''}`;
 	const fact = (c: (typeof cards)[number]) => c.finding!.statement || c.finding!.rationale || '';
 	const bullet = (s: string) => `- ${esc(s)}`;
+	/** A Markdown table (#232): every cell escaped and on one line. */
+	const table = (head: string[], body: string[][]) =>
+		[
+			`| ${head.map(esc).join(' | ')} |`,
+			`| ${head.map(() => '---').join(' | ')} |`,
+			...body.map((r) => `| ${r.map((c) => esc(c.replace(/\r?\n/g, ' ').trim()) || ' ').join(' | ')} |`)
+		].join('\n');
+	const col = words.columns;
 
 	const top = [...nc, ...improve.filter((c) => c.finding!.value!.code === 'obs')].slice(0, 5);
 	const actions = [...nc, ...improve]
@@ -328,7 +336,18 @@ export function buildFindingsReport(
 		esc(basis.verdict || words.verdictMissing),
 		esc(numbers),
 		...(top.length
-			? [`**${words.topFindings}**`, top.map((c) => bullet(`${head(c)}: ${fact(c)}`)).join('\n')]
+			? [
+					`**${words.topFindings}**`,
+					table(
+						[col.finding, col.grade, col.requirement, col.found],
+						top.map((c) => [
+							c.finding!.refCode ?? '',
+							`${markOf(c.finding!.value!)} ${c.finding!.value!.label}`,
+							`${c.refCode} ${c.title}${multi ? `, ${scopeOf(c)}` : ''}`,
+							fact(c)
+						])
+					)
+				]
 			: []),
 		...(actions.length
 			? [
@@ -371,24 +390,31 @@ export function buildFindingsReport(
 		...(excludedCards.length
 			? [
 					esc(words.excludedIntro),
-					excludedCards
-						.map((c) =>
-							bullet(`${c.refCode} ${c.title}${multi ? `, ${scopeOf(c)}` : ''}: ${c.excludedReason}`)
-						)
-						.join('\n')
+					table(
+						[col.requirement, col.reason],
+						excludedCards.map((c) => [
+							`${c.refCode} ${c.title}${multi ? `, ${scopeOf(c)}` : ''}`,
+							c.excludedReason ?? ''
+						])
+					)
 				]
 			: []),
 		`**${words.criteria}:**`,
-		[...bySource].map(([t, refs]) => bullet(`${t}: ${refs.join(', ')}`)).join('\n'),
+		table(
+			[col.source, col.selected],
+			[...bySource].map(([t, refs]) => [t, refs.join(', ')])
+		),
 		`**${words.internalDocuments}:**`,
 		ruleDocs.length
-			? ruleDocs
-					.map((a) =>
-						bullet(
-							`${a.registerCode ? `${a.registerCode} ` : ''}${a.displayName}${a.versionLabel ? ` v${a.versionLabel}` : ''}${a.approvalDate ? `, ${a.approvalDate}` : ''}`
-						)
-					)
-					.join('\n')
+			? table(
+					['ID', col.document, col.version, col.date],
+					ruleDocs.map((a) => [
+						a.registerCode ?? '',
+						a.displayName,
+						a.versionLabel ?? '',
+						a.approvalDate ?? ''
+					])
+				)
 			: esc(words.none)
 	].join('\n\n');
 
@@ -407,13 +433,16 @@ export function buildFindingsReport(
 	const part3 = [
 		`**${words.gathered}:**`,
 		held.length
-			? held
-					.map((x) =>
-						bullet(
-							`${x.date ?? ''} ${x.formatLabel}${x.registerCode ? ` (${x.registerCode})` : ''}: ${x.title}; ${x.location || words.remote}`
-						)
-					)
-					.join('\n')
+			? table(
+					[col.date, 'ID', col.event, col.kind, col.where],
+					held.map((x) => [
+						x.date ?? '',
+						x.registerCode ?? '',
+						x.title,
+						x.formatLabel,
+						x.location || words.remote
+					])
+				)
 			: esc(words.none),
 		`**${words.team}:** ${esc(members.map((m) => `${m.name} (${words.signOffRoles[m.role] ?? m.role})`).join(', '))}`,
 		`**${words.independence}:** ${esc(basis.independence || words.notStated)}`,

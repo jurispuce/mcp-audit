@@ -87,6 +87,18 @@ const decode = (s: string) =>
 
 const plain = (rs: Run[]) => rs.map((r) => r.text).join('');
 
+/** Styled runs split at line breaks, one list of runs per line. */
+function splitLines(rs: Run[]): Run[][] {
+	const lines: Run[][] = [[]];
+	for (const r of rs) {
+		r.text.split('\n').forEach((p, i) => {
+			if (i > 0) lines.push([]);
+			if (p) lines[lines.length - 1]!.push({ ...r, text: p });
+		});
+	}
+	return lines.filter((l) => l.length);
+}
+
 // ---- DOCX
 
 export async function markdownToDocx(
@@ -111,16 +123,8 @@ export async function markdownToDocx(
 			children.push(new Paragraph({ heading: level, children: textRuns(runs(h.tokens)) }));
 		} else if (t.type === 'paragraph') {
 			// Lines of "**Label:** value" stay separate lines, as in the template.
-			const rs = runs((t as Tokens.Paragraph).tokens);
-			const lines: Run[][] = [[]];
-			for (const r of rs) {
-				const parts = r.text.split('\n');
-				parts.forEach((p, i) => {
-					if (i > 0) lines.push([]);
-					if (p) lines[lines.length - 1]!.push({ ...r, text: p });
-				});
-			}
-			for (const l of lines) children.push(new Paragraph({ children: textRuns(l), spacing: { after: 80 } }));
+			for (const l of splitLines(runs((t as Tokens.Paragraph).tokens)))
+				children.push(new Paragraph({ children: textRuns(l), spacing: { after: 80 } }));
 		} else if (t.type === 'list') {
 			for (const item of (t as Tokens.List).items)
 				children.push(
@@ -208,7 +212,12 @@ export function markdownToPdf(
 		});
 	};
 
-	for (const t of tokens) {
+	// What leads into a table (a heading, a "**Label:**" line) keeps with it: never alone at a page's foot.
+	const leadsIntoTable = (i: number) =>
+		tokens.slice(i + 1).find((x) => x.type !== 'space')?.type === 'table' &&
+		(tokens[i]!.type === 'heading' || tokens[i]!.type === 'paragraph');
+	for (const [i, t] of tokens.entries()) {
+		if (leadsIntoTable(i) && doc.y > doc.page.height - 60 - 90) doc.addPage();
 		if (t.type === 'heading') {
 			const h = t as Tokens.Heading;
 			const size = [20, 15, 12.5, 11][Math.min(h.depth, 4) - 1]!;
@@ -220,12 +229,16 @@ export function markdownToPdf(
 				.text(plain(runs(h.tokens)), { width });
 			doc.moveDown(0.3);
 		} else if (t.type === 'paragraph') {
-			writeRuns(runs((t as Tokens.Paragraph).tokens), 10.5, { width, lineGap: 2 });
+			// Lines of "**Label:** value" stay separate lines, as in the DOCX (#232).
+			for (const line of splitLines(runs((t as Tokens.Paragraph).tokens)))
+				writeRuns(line, 10.5, { width, lineGap: 2 });
 			doc.moveDown(0.5);
 		} else if (t.type === 'list') {
 			for (const item of (t as Tokens.List).items) {
 				const y = doc.y;
-				doc.font('regular').fontSize(10.5).text('•', 58, y);
+				doc.font('regular').fontSize(10.5).text('•', 58, y, { lineBreak: false });
+				// The item's text starts after the bullet, not on it (#232).
+				doc.x = 70;
 				doc.y = y;
 				writeRuns(runs(item.tokens.flatMap((x) => ('tokens' in x && x.tokens ? x.tokens : [x]))), 10.5, {
 					width: width - 20,
@@ -242,10 +255,13 @@ export function markdownToPdf(
 		}
 		doc.x = 50;
 	}
-	// Page numbers.
+	// Page numbers, in the bottom margin: with the margin in place PDFKit would start a new page for each
+	// footer, which left a run of empty pages at the end (#232).
 	const range = doc.bufferedPageRange();
 	for (let i = 0; i < range.count; i++) {
 		doc.switchToPage(i);
+		const bottom = doc.page.margins.bottom;
+		doc.page.margins.bottom = 0;
 		doc
 			.font('regular')
 			.fontSize(8)
@@ -255,38 +271,66 @@ export function markdownToPdf(
 				align: 'center',
 				lineBreak: false
 			});
+		doc.page.margins.bottom = bottom;
 	}
 	doc.end();
 	return done;
 }
 
+/**
+ * A table on as many pages as it needs (#232): the header repeats on each page, and a row taller than
+ * the space left is split across pages instead of running off the bottom. A two-column table whose second
+ * heading is empty (a finding's details, the auditee's response) is label and value: labels in bold.
+ */
 function drawTable(doc: PDFKit.PDFDocument, tb: Tokens.Table, width: number) {
 	const header = tb.header.map((h) => plain(runs(h.tokens)));
 	const rows = tb.rows.map((r) => r.map((c) => plain(runs(c.tokens))));
-	// Column widths follow content length, within limits.
+	const labelled = header.length === 2 && !header[1]!.trim();
+	// Column widths follow content length, within limits; a label column stays narrow.
 	const weight = header.map((h, i) =>
-		Math.max(h.length, ...rows.map((r) => Math.min((r[i] ?? '').length, 40)), 6)
+		Math.max(h.length, ...rows.map((r) => Math.min((r[i] ?? '').length, labelled && i === 0 ? 22 : 40)), 6)
 	);
-	const total = weight.reduce((a, b) => a + b, 0);
-	const widths = weight.map((w) => (w / total) * width);
 	const pad = 4;
 	const size = 8.5;
+	const total = weight.reduce((a, b) => a + b, 0);
+	// Each column at least as wide as the longest word of its heading, so headings never break mid-word.
+	const least = header.map(
+		(h) =>
+			Math.max(...h.split(/\s+/).map((w) => doc.font('bold').fontSize(size).widthOfString(w)), 0) +
+			pad * 2 +
+			2
+	);
+	const share = weight.map((w) => (w / total) * width);
+	const short = share.reduce((n, w, i) => n + Math.max(0, least[i]! - w), 0);
+	const spare = share.reduce((n, w, i) => n + Math.max(0, w - least[i]!), 0);
+	const widths = share.map((w, i) =>
+		w < least[i]! ? least[i]! : spare ? w - ((w - least[i]!) / spare) * short : w
+	);
+	const bottom = () => doc.page.height - 60;
+	const top = doc.page.margins.top;
+	const fontFor = (font: string, i: number) => (labelled && i === 0 && font === 'regular' ? 'bold' : font);
+	const heightOf = (c: string, i: number, font: string) =>
+		doc
+			.font(fontFor(font, i))
+			.fontSize(size)
+			.heightOfString(c || ' ', { width: widths[i]! - pad * 2 });
 	const rowHeight = (cells: string[], font: string) =>
-		Math.max(
-			...cells.map((c, i) =>
-				doc
-					.font(font)
-					.fontSize(size)
-					.heightOfString(c || ' ', { width: widths[i]! - pad * 2 })
-			)
-		) +
-		pad * 2;
-	const drawRow = (cells: string[], font: string, fill?: string) => {
-		const h = rowHeight(cells, font);
-		if (doc.y + h > doc.page.height - 60) {
-			doc.addPage();
-			if (font === 'regular') drawRow(header, 'bold', '#eef1f4');
+		Math.max(...cells.map((c, i) => heightOf(c, i, font))) + pad * 2;
+	/** The longest start of a cell, at a word boundary, that fits in the given height. */
+	const fitting = (c: string, i: number, font: string, room: number): [string, string] => {
+		if (heightOf(c, i, font) <= room) return [c, ''];
+		const words = c.split(/(\s+)/);
+		let lo = 0;
+		let hi = words.length;
+		while (lo < hi) {
+			const mid = Math.ceil((lo + hi) / 2);
+			if (heightOf(words.slice(0, mid).join(''), i, font) <= room) lo = mid;
+			else hi = mid - 1;
 		}
+		if (lo === 0) lo = 1;
+		return [words.slice(0, lo).join('').trimEnd(), words.slice(lo).join('').trimStart()];
+	};
+	const paint = (cells: string[], font: string, h: number, fill?: string) => {
 		let x = 50;
 		const y = doc.y;
 		cells.forEach((c, i) => {
@@ -295,14 +339,43 @@ function drawTable(doc: PDFKit.PDFDocument, tb: Tokens.Table, width: number) {
 			doc.rect(x, y, w, h).lineWidth(0.5).strokeColor('#bbbbbb').stroke();
 			doc
 				.fillColor('#111417')
-				.font(font)
+				.font(fontFor(font, i))
 				.fontSize(size)
-				.text(c, x + pad, y + pad, { width: w - pad * 2 });
+				.text(c, x + pad, y + pad, { width: w - pad * 2, lineBreak: true });
 			x += w;
 		});
 		doc.x = 50;
 		doc.y = y + h;
 	};
-	drawRow(header, 'bold', '#eef1f4');
-	for (const r of rows) drawRow(r, 'regular');
+	const newPage = () => {
+		doc.addPage();
+		paint(header, 'bold', rowHeight(header, 'bold'), '#eef1f4');
+	};
+	const drawRow = (cells: string[]) => {
+		let rest = cells;
+		while (rest.some((c) => c)) {
+			const h = rowHeight(rest, 'regular');
+			if (doc.y + h <= bottom()) {
+				paint(rest, 'regular', h);
+				return;
+			}
+			const room = bottom() - doc.y - pad * 2;
+			// A row that fits on a page of its own moves there whole; only a taller one is split.
+			if (room < 40 || h <= bottom() - top - rowHeight(header, 'bold')) {
+				newPage();
+				continue;
+			}
+			const parts = rest.map((c, i) => fitting(c, i, 'regular', room));
+			paint(
+				parts.map((p) => p[0]),
+				'regular',
+				Math.max(...parts.map((p, i) => heightOf(p[0], i, 'regular'))) + pad * 2
+			);
+			rest = parts.map((p) => p[1]);
+			newPage();
+		}
+	};
+	if (doc.y + rowHeight(header, 'bold') + 30 > bottom()) doc.addPage();
+	paint(header, 'bold', rowHeight(header, 'bold'), '#eef1f4');
+	for (const r of rows) drawRow(r);
 }

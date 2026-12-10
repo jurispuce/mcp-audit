@@ -780,7 +780,7 @@ describe('gaps in approved findings, filled from the checks (#194)', () => {
 
 		const md = buildFindingsReport(app, e.id).markdown;
 		expect(md).toContain('Excluded from this audit, so outside the conformity opinion:');
-		expect(md).toContain(`${unit.refCode} ${unit.title}: Handled by the group HR function.`);
+		expect(md).toContain(`| ${unit.refCode} ${unit.title} | Handled by the group HR function. |`);
 		// Outside the opinion: nothing more is asked of it, and it states the exclusions.
 		const checks = reportChecks(app, e.id);
 		expect(checks.flatMap((c) => c.gaps.map((g) => g.findingId))).toEqual([obs.id]);
