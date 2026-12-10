@@ -24,6 +24,7 @@ import { describeImage } from '#lib/domain/image-descriptions.ts';
 import { getItemHistory } from '#lib/domain/items.ts';
 import { listInternal } from '#lib/domain/internal.ts';
 import { failInterruptedJobs, getJob, listJobs } from '#lib/domain/jobs.ts';
+import { clauseOf, requirementPage } from '#lib/domain/report-readiness.ts';
 import { findRequirement, getSourceByCode, linksOf } from '#lib/domain/library.ts';
 import { uploadLibraryDocuments } from '#lib/domain/library-documents.ts';
 import { listPeople } from '#lib/domain/people.ts';
@@ -706,6 +707,49 @@ describe('A finding stays on its own requirement (#208)', () => {
 		expect(order.indexOf(head.unitId)).toBeGreaterThan(order.indexOf(sub.unitId));
 		expect(taskText('propose_findings', { unit_ids: 'a,b' })).toMatch(/Stay on the requirement/);
 		expect(taskText('complete_findings', { unit_ids: 'a' })).toMatch(/refer to that finding by its F code/);
+	});
+});
+
+describe('The requirement page (#212)', () => {
+	it('names the clause, lists its requirements as a tree, and redrafts with the auditor’s instructions', async () => {
+		expect(clauseOf('9.2.1')).toBe('9');
+		expect(clauseOf('A.5.6')).toBe('A.5');
+		expect(clauseOf('Art. 21(2)(b)')).toBe('Art. 21');
+
+		const nis2 = getSourceByCode(app, 'nis2')!;
+		const heading = findRequirement(app, nis2.id, 'Art. 21(2)') ?? findRequirement(app, nis2.id, 'Art. 21');
+		selectRequirements(app, human, e.id, [heading!.id]);
+		const cards = unitCards(app, e.id);
+		const head = cards.find((c) => c.requirementId === heading!.id)!;
+		const p = requirementPage(app, e.id, head.unitId);
+		expect(p.clause).toBe('Art. 21');
+		expect(p.row.unitId).toBe(head.unitId);
+		const me = p.tree.find((n) => n.current)!;
+		expect(me.unitId).toBe(head.unitId);
+		const subs = p.tree.filter((n) => n.refCode.startsWith(`${head.refCode}(`));
+		expect(subs.length).toBeGreaterThan(0);
+		expect(subs.every((n) => n.depth > me.depth)).toBe(true);
+		expect(p.tree.every((n) => clauseOf(n.refCode) === 'Art. 21')).toBe(true);
+		expect(p.order.map((x) => x.unitId)).toContain(head.unitId);
+		expect(() => requirementPage(app, e.id, 'nope')).toThrow(/not found/);
+
+		// Redraft with instructions: kept on the job, and given to AI as the auditor's words.
+		const run = startJob(
+			app,
+			human,
+			{
+				action: 'propose_findings',
+				context: { engagement_id: e.id, units: head.unitId, redraft: '1', instructions: '  Weigh OBV-03.  ' }
+			},
+			{ ...deps }
+		);
+		expect(run.job.context.instructions).toBe('Weigh OBV-03.');
+		await run.done;
+		const t = taskText('propose_findings', { unit_ids: 'a', redraft: '1', instructions: 'Weigh OBV-03.' });
+		expect(t).toMatch(/auditor's instructions for this redraft, in their words: «Weigh OBV-03\.»/);
+		expect(taskText('propose_findings', { unit_ids: 'a', redraft: '1' })).not.toMatch(
+			/instructions for this redraft/
+		);
 	});
 });
 

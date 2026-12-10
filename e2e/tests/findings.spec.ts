@@ -208,6 +208,43 @@ test('Requirements to report: select several and exclude them together, closing 
 	await expect(rows.first().getByTestId('report-status')).toHaveText('Excluded');
 });
 
+test('a requirement opens as its page from Conclusions; next goes down the list, back returns to it as it was (#212)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/findings/conclusions`);
+	const list = page.getByTestId('requirements-to-report');
+	await list.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^All/ }).click();
+	const rows = list.getByRole('list', { name: 'Requirements to report' }).locator('[data-testid^="rtr-"]');
+	expect(await rows.count()).toBeGreaterThan(2);
+	const second = rows.nth(1);
+	const name = (await second.getAttribute('data-testid'))!.replace(/^rtr-/, '');
+	await second.locator('a.au-rtr__name').click();
+
+	const rq = page.getByTestId('requirement-page');
+	await expect(rq).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Conclusion and statement' })).toBeVisible();
+	await expect(
+		rq.getByRole('navigation', { name: /^Clause / }).locator('[aria-current="page"]')
+	).toContainText(name);
+	await expect(rq.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('All');
+	await expect(rq.getByText(/^2 of \d+$/)).toBeVisible();
+	await rq.getByTestId('rq-add-evidence').click();
+	await expect(rq.getByRole('button', { name: 'Save only' })).toBeVisible();
+
+	// Next goes down the list as Conclusions showed it.
+	await rq.getByTestId('rq-next').click();
+	await expect(rq.getByText(/^3 of \d+$/)).toBeVisible();
+
+	// Back returns to the list as it was, the requirement just done marked.
+	await rq.getByTestId('back-to-list').first().click();
+	await expect(page).toHaveURL(/conclusions\?just=/);
+	await expect(
+		list.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^All/ })
+	).toHaveAttribute('aria-pressed', 'true');
+	await expect(list.locator('.au-rtr__item--just')).toHaveCount(1);
+});
+
 test('Requirements to report: one late document for several selected, with when it was received, said in the report (#206)', async ({
 	page
 }) => {

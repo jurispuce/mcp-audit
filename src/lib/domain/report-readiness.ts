@@ -1,6 +1,6 @@
 import type { AppDatabase } from '#lib/db/client.ts';
 import { findingScaleOf, type FindingValue } from './engagements';
-import { ValidationError } from './errors';
+import { NotFoundError, ValidationError } from './errors';
 import { fillFindingGap, gapsOf, unitCards, type UnitCard } from './findings';
 import { requireHuman } from './guards';
 import { acceptLimitation, addLimitation, listLimitations, type Limitation } from './limitations';
@@ -224,4 +224,78 @@ export function nameLimitation(
 		for (const id of ids) fillFindingGap(app, actor, engagementId, id, { limitationIds: [limitation.id] });
 		return { limitation, named: ids.length };
 	})();
+}
+
+/**
+ * The clause a requirement sits in, by its reference (#212): 9 for 9.2.1, A.5 for A.5.6, Art. 21 for
+ * Art. 21(2)(b). The requirement page lists the requirements of one clause as a tree.
+ */
+export function clauseOf(ref: string): string {
+	const r = ref.trim();
+	const m = /^(?:[A-Z]\.\d+|Art\.\s*\d+|[^.(\s]+)/i.exec(r);
+	return m ? m[0] : r;
+}
+
+/** One requirement in the clause tree of the requirement page (#212). */
+export interface ClauseNode {
+	unitId: string;
+	refCode: string;
+	title: string;
+	findingCode: string | null;
+	status: { label: string; tone: string };
+	revision: boolean;
+	/** 0 for the shallowest requirement of the clause in this audit, 1 under it, and so on. */
+	depth: number;
+	current: boolean;
+}
+
+const levels = (ref: string, root: string) => (ref.slice(root.length).match(/[.(]/g) ?? []).length;
+
+/**
+ * Everything the requirement page shows around one requirement (#212): its row as Conclusions shows it,
+ * the requirements of the same clause, source and scope as a tree with each one's status, and the same
+ * requirement in the engagement's other scopes.
+ */
+export function requirementPage(
+	app: AppDatabase,
+	engagementId: string,
+	unitId: string
+): {
+	row: ReadinessRow;
+	clause: string;
+	tree: ClauseNode[];
+	otherScopes: { unitId: string; scopeName: string; status: { label: string; tone: string } }[];
+	order: { unitId: string; refCode: string; title: string }[];
+} {
+	const rows = requirementsToReport(app, engagementId);
+	const row = rows.find((r) => r.unitId === unitId);
+	if (!row) throw new NotFoundError('Assessment unit not found');
+	const clause = clauseOf(row.refCode);
+	const byRef = (a: { refCode: string }, b: { refCode: string }) =>
+		a.refCode.localeCompare(b.refCode, undefined, { numeric: true });
+	const same = rows
+		.filter(
+			(r) => r.scopeId === row.scopeId && r.sourceCode === row.sourceCode && clauseOf(r.refCode) === clause
+		)
+		.sort(byRef);
+	const top = Math.min(...same.map((r) => levels(r.refCode, clause)));
+	return {
+		row,
+		clause,
+		tree: same.map((r) => ({
+			unitId: r.unitId,
+			refCode: r.refCode,
+			title: r.title,
+			findingCode: r.findingCode,
+			status: r.status,
+			revision: !!r.revision,
+			depth: levels(r.refCode, clause) - top,
+			current: r.unitId === unitId
+		})),
+		otherScopes: rows
+			.filter((r) => r.requirementId === row.requirementId && r.unitId !== unitId)
+			.map((r) => ({ unitId: r.unitId, scopeName: r.scopeName, status: r.status })),
+		// Without the list's own order (it lives in the browser), previous and next go by this one.
+		order: rows.map((r) => ({ unitId: r.unitId, refCode: r.refCode, title: r.title }))
+	};
 }

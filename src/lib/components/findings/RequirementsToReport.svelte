@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
+	import { tick } from 'svelte';
+	import { LIST_KEY, readListMemory, type ListMemory } from './requirement-list';
 	import AiAction from '../ai/AiAction.svelte';
 	import Icon from '../Icon.svelte';
 	import type { IconName } from '../icons';
 	import AddEvidencePanel from './AddEvidencePanel.svelte';
 	import FindingGapPanel from './FindingGapPanel.svelte';
 	import LimitationPicker from './LimitationPicker.svelte';
+	import RedraftReview from './RedraftReview.svelte';
 
 	/**
 	 * Requirements to report (#201): every requirement in scope with what the report says about it, what
@@ -61,8 +65,6 @@
 	let { rows, cards, limitations, base, multipleScopes, noteEvents, received, mentions, scale }: Props =
 		$props();
 	/** The value the auditor picks while reviewing a redraft, by finding; AI's until changed. */
-	let rdValue = $state<Record<string, string>>({});
-	const NO_STATEMENT = ['c', 'cp', 'cn', 'na'];
 
 	const KINDS: { key: Kind; label: string }[] = [
 		{ key: 'redraft', label: 'Redraft to review' },
@@ -306,6 +308,46 @@
 		open = open?.unitId === r.unitId && open.mode === mode ? null : { unitId: r.unitId, mode };
 	}
 	const fid = (r: Row) => `rq-${r.unitId.slice(0, 8)}`;
+
+	// The requirement page (#212): its name opens it; the list remembers its filter, search, order and
+	// scroll, so Back to Conclusions returns to it as it was, with the requirement just done marked.
+	const SHOW_LABEL: Record<Show, string> = { action: 'Needs action', all: 'All', ready: 'Ready' };
+	function remember() {
+		const memory: ListMemory = {
+			order: listed.map((x) => x.unitId),
+			label: [SHOW_LABEL[show], ...kinds.map((k) => KINDS.find((x) => x.key === k)?.label ?? k), query]
+				.filter(Boolean)
+				.join(' · '),
+			show,
+			kinds,
+			query,
+			scrollY: window.scrollY
+		};
+		try {
+			sessionStorage.setItem(LIST_KEY, JSON.stringify(memory));
+		} catch {
+			// Without storage the page steps through all requirements and Back shows the list as it opens.
+		}
+	}
+	const just = $derived(page.url.searchParams.get('just'));
+	let restored = false;
+	$effect(() => {
+		if (restored || !just) return;
+		restored = true;
+		const memory = readListMemory();
+		if (memory) {
+			show = (['action', 'all', 'ready'] as const).includes(memory.show as Show)
+				? (memory.show as Show)
+				: show;
+			kinds = memory.kinds.filter((k): k is Kind => KINDS.some((x) => x.key === k));
+			query = memory.query;
+		}
+		tick().then(() => {
+			const row = document.getElementById(`rtr-row-${just}`);
+			if (memory && !row) window.scrollTo(0, memory.scrollY);
+			else row?.scrollIntoView({ block: 'center' });
+		});
+	});
 </script>
 
 <section class="au-section au-rtr" aria-labelledby="rtr-title" data-testid="requirements-to-report">
@@ -495,6 +537,8 @@
 					class="au-rtr__item"
 					class:au-rtr__item--open={isOpen}
 					class:au-rtr__item--on={selected.includes(r.unitId)}
+					class:au-rtr__item--just={just === r.unitId}
+					id="rtr-row-{r.unitId}"
 					data-testid="rtr-{name(r)}"
 				>
 					<div class="au-rtr__row">
@@ -504,7 +548,9 @@
 							></label
 						>
 						<span class="au-rtr__req"
-							><span><span class="au-ref">{r.refCode}</span> <strong>{r.title}</strong></span>
+							><a class="au-rtr__name" href="{base}/findings/r/{r.unitId}" onclick={remember}
+								><span class="au-ref">{r.refCode}</span> <strong>{r.title}</strong></a
+							>
 							<span class="au-muted"
 								>{[r.findingCode, multipleScopes ? r.scopeName : null, r.sourceCode]
 									.filter(Boolean)
@@ -614,83 +660,15 @@
 									/>
 								</div>
 							{:else if open.mode === 'redraft' && r.revision && r.findingId}
-								{@const rv = r.revision}
-								{@const proposedCode = rv.proposed.value?.code ?? ''}
-								{@const chosenCode = rdValue[r.findingId] ?? proposedCode}
-								{@const lines = [
-									['Finding', rv.now.value?.label ?? '—', rv.proposed.value?.label ?? '—'],
-									['Rationale', rv.now.rationale ?? '—', rv.proposed.rationale ?? '—'],
-									['Evidence', rv.now.evidence.join('\n') || '—', rv.proposed.evidence.join('\n') || '—'],
-									[
-										'Limitations',
-										rv.now.limitations.join(', ') || '—',
-										rv.proposed.limitations.join(', ') || '—'
-									]
-								]}
-								<form method="POST" action="?/acceptRedraft" class="au-redraft" use:enhance={done}>
-									<input type="hidden" name="id" value={r.findingId} />
-									<strong>AI redrafted {r.findingCode ?? name(r)} from the new evidence</strong>
-									<div class="au-redraft__table" role="table" aria-label="Approved and proposed">
-										<span class="au-redraft__head" role="columnheader"></span>
-										<span class="au-redraft__head" role="columnheader">Approved now</span>
-										<span class="au-redraft__head" role="columnheader">Proposed by AI</span>
-										{#each lines as [what, before, after] (what)}
-											<span class="au-redraft__what" role="rowheader">{what}</span>
-											<span class="au-redraft__now" role="cell">{before}</span>
-											<span class="au-redraft__new" role="cell">{after}</span>
-										{/each}
-									</div>
-									<p class="au-muted">
-										AI's redraft is where you start. Your conclusion decides: change the value, the rationale
-										or the statement to what the evidence shows as you read it.
-									</p>
-									<div class="au-field">
-										<label for="{fid(r)}-rd-v">Your conclusion</label>
-										<select
-											id="{fid(r)}-rd-v"
-											name="finding_value_id"
-											value={scale.find((v) => v.code === chosenCode)?.id ?? ''}
-											onchange={(ev) => {
-												const v = scale.find((x) => x.id === (ev.currentTarget as HTMLSelectElement).value);
-												if (v) rdValue[r.findingId!] = v.code;
-											}}
-										>
-											{#each scale as v (v.id)}<option value={v.id}
-													>{v.label}{v.code === proposedCode ? ' (AI)' : ''}</option
-												>{/each}
-										</select>
-									</div>
-									<div class="au-field">
-										<label for="{fid(r)}-rd-ra">Rationale</label>
-										<textarea
-											id="{fid(r)}-rd-ra"
-											name="rationale"
-											rows="6"
-											defaultValue={rv.proposed.rationale ?? ''}></textarea>
-									</div>
-									{#if !NO_STATEMENT.includes(chosenCode)}
-										<div class="au-field">
-											<label for="{fid(r)}-rd-st">Statement for the report</label>
-											<textarea
-												id="{fid(r)}-rd-st"
-												name="statement"
-												rows="4"
-												defaultValue={rv.proposed.statement ?? rv.now.statement ?? ''}></textarea>
-										</div>
-									{/if}
-									<p class="au-muted">
-										Approving replaces the approved finding; the history keeps the approved version.
-									</p>
-									<div class="au-row au-wrap">
-										<button class="au-btn au-btn--primary" type="submit" data-testid="accept-redraft"
-											>{chosenCode === proposedCode ? 'Accept and approve' : 'Approve my conclusion'}
-											{r.findingCode ?? ''}</button
-										>
-										<button class="au-btn" type="submit" formaction="?/rejectRedraft" formnovalidate
-											>Reject the redraft</button
-										>
-									</div>
-								</form>
+								<RedraftReview
+									findingId={r.findingId}
+									findingCode={r.findingCode}
+									name={name(r)}
+									revision={r.revision}
+									{scale}
+									idBase={fid(r)}
+									ondone={() => (open = null)}
+								/>
 							{:else if open.mode === 'statement' && r.findingId}
 								<FindingGapPanel
 									g={{
