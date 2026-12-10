@@ -280,7 +280,9 @@ test('on the requirement page, its evidence is edited, unlinked and linked again
 	);
 
 	// Edit: promised by the CISO.
-	await first.getByRole('button', { name: 'Edit' }).click();
+	// Its actions are icon buttons with their card, as in the Fix it column (#222).
+	await expect(first.locator('.au-fix__btn').first()).toBeVisible();
+	await first.getByRole('button', { name: /^Edit: / }).click();
 	await first.getByLabel('Status').selectOption('promised');
 	await first.getByLabel('Promised by').fill('CISO');
 	await first.getByRole('button', { name: `Save ${code}` }).click();
@@ -289,12 +291,14 @@ test('on the requirement page, its evidence is edited, unlinked and linked again
 
 	// Provide it: the add-evidence form opens on the row, this item already ticked as what it answers.
 	const row = rq.getByTestId(`rq-ev-${code}`);
-	await row.getByRole('button', { name: 'Provide it' }).click();
+	await row.getByRole('button', { name: /^Provide it: / }).click();
 	await expect(row.getByRole('checkbox', { name: new RegExp(code) })).toBeChecked();
-	await row.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(row.getByRole('button', { name: /^Provide it/ })).toHaveAttribute('aria-expanded', 'true');
+	await row.getByRole('button', { name: /^Provide it/ }).click();
+	await expect(row.getByRole('checkbox', { name: new RegExp(code) })).toHaveCount(0);
 
 	// Will not be provided, with the reason, in one step.
-	await row.getByRole('button', { name: 'Will not be provided' }).click();
+	await row.getByRole('button', { name: /^Will not be provided: / }).click();
 	await row.getByLabel(`Why ${code} will not be provided`).fill('The auditee has no such record.');
 	await row.getByRole('button', { name: `Close ${code} as will not be provided` }).click();
 	await expect(page.getByRole('status')).toContainText(`${code} saved.`);
