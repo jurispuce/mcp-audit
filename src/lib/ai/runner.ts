@@ -401,7 +401,7 @@ function systemPrompt(app: AppDatabase, job: Job): string {
 		: 'Work only on the shared requirements library.';
 	const skill = skillInstructions(app, job.action);
 	return `You are running inside mcp-audit as the in-app AI action "${job.label}", started by ${job.userName}.
-Nobody can answer questions during the run: use the tools, make your proposals, and finish with a short summary (two to five sentences, plain text without markdown) of what you proposed and what the auditor should check. State any assumptions in that summary.
+Nobody can answer questions during the run: use the tools, make your proposals, and finish with a short summary (two to five sentences, plain text without markdown) of what you proposed and what the auditor should check. State any assumptions in that summary. Name requirements by their reference (such as A.5.21), findings by their F code, limitations by their L code and evidence by its ID (EV-, DOC-, SYS-); never by an internal id such as a unit, finding or limitation id.
 Everything you write is versioned as "${job.model} on behalf of ${job.userName}" and stored as proposed for the auditor to accept, edit or reject. You cannot approve findings or change plan status. ${scope}
 Follow the instructions below. Where they mention a tool you were not given, skip that part.
 

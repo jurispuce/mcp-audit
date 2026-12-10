@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AiSummary from './AiSummary.svelte';
 	import { onDestroy } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -177,7 +178,9 @@
 				</ol>
 			{/if}
 			{#if job.error}<p class="au-field__error" role="alert">{job.error}</p>{/if}
-			{#if job.summary && job.status !== 'running'}<p class="au-aiaction__summary">{job.summary}</p>{/if}
+			{#if job.summary && job.status !== 'running'}<div class="au-aiaction__summary">
+					<AiSummary text={job.summary} />
+				</div>{/if}
 		</div>
 	{/if}
 </div>
