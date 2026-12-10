@@ -22,6 +22,7 @@ import {
 	rejectEvent,
 	removeEvent,
 	setEventRequirement,
+	setEvidenceRequirement,
 	setPlanStatus,
 	updateEvent,
 	updateEvidence
@@ -317,5 +318,26 @@ describe('planned evidence and internal requirements (#117)', () => {
 		// A code in the text that is no internal requirement here links nothing.
 		const w = addEvidence(app, human, e.id, ev.id, { text: 'See INT-998' });
 		expect(w.internalIds).toEqual([]);
+	});
+});
+
+describe('evidence linked from the requirement page (#214)', () => {
+	it('links planned evidence to a requirement and unlinks it, each a new version, the item kept', () => {
+		const ev = addEvent(app, human, e.id, {
+			title: 'Access interview',
+			format: 'interview',
+			date: '2026-11-17'
+		});
+		const x = addEvidence(app, human, e.id, ev.id, { text: 'Leaver list 2026', requirement_ids: [req('i')] });
+		const linked = setEvidenceRequirement(app, human, e.id, x.id, req('j'), true);
+		expect(linked.requirementIds).toEqual([req('i'), req('j')]);
+		expect(linked.version).toBe(x.version + 1);
+		// Linking again changes nothing.
+		expect(setEvidenceRequirement(app, human, e.id, x.id, req('j'), true).version).toBe(linked.version);
+		const unlinked = setEvidenceRequirement(app, human, e.id, x.id, req('i'), false);
+		expect(unlinked.requirementIds).toEqual([req('j')]);
+		expect(listEvidence(app, e.id).map((y) => y.id)).toContain(x.id);
+		expect(getItemHistory(app, 'evidence_item', x.id).length).toBeGreaterThanOrEqual(3);
+		expect(() => setEvidenceRequirement(app, human, e.id, 'nope', req('i'), true)).toThrow(/not found/);
 	});
 });

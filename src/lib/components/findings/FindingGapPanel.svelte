@@ -143,7 +143,9 @@
 				<input type="hidden" name="gap" value={g.gap} />
 				{#if g.gap === 'statement'}
 					<div class="au-field au-wide">
-						<label for="{fid}-text">Statement of {g.name}</label>
+						<label for="{fid}-text"
+							>Statement of {g.name}{g.proposedStatement ? ' · proposed by AI, not saved yet' : ''}</label
+						>
 						{#key g.proposedStatement}<textarea
 								id="{fid}-text"
 								name="statement"
@@ -152,8 +154,8 @@
 								aria-describedby="{fid}-hint"></textarea>{/key}
 						<span class="au-muted" id="{fid}-hint"
 							>{g.proposedStatement
-								? 'Drafted by AI from the rationale and the evidence. Edit it if needed, then accept it.'
-								: 'The fact found, for the report. The grade and the approval stay as they are.'}</span
+								? `Drafted by AI from the rationale and the evidence. Edit it if needed, then save it to ${code}. The grade and the approval stay as they are.`
+								: `Write the fact found, for the report, then save it to ${code}. The grade and the approval stay as they are.`}</span
 						>
 					</div>
 				{:else}
@@ -178,8 +180,8 @@
 					<button class="au-btn au-btn--small au-btn--primary" type="submit"
 						>{g.gap === 'statement'
 							? proposed
-								? 'Accept the statement'
-								: 'Add statement'
+								? `Save this statement to ${code}`
+								: `Save statement to ${code}`
 							: proposed
 								? 'Accept the limitation'
 								: 'Name limitation'}</button
@@ -190,7 +192,7 @@
 							type="submit"
 							formaction="?/reviewGap"
 							name="verdict"
-							value="reject">Reject the proposal</button
+							value="reject">{g.gap === 'statement' ? "Discard AI's draft" : 'Reject the proposal'}</button
 						>
 					{/if}
 					<a

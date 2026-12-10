@@ -266,7 +266,7 @@ export const findingActions = {
 					: { limitationIds: data.getAll('limitation').map(String) }
 			);
 			return {
-				success: `${f.refCode}: ${gap === 'statement' ? 'statement added' : 'limitation named'}.`
+				success: `${f.refCode}: ${gap === 'statement' ? 'statement saved' : 'limitation named'}.`
 			};
 		} catch (e) {
 			return formFailure(e);
@@ -284,7 +284,12 @@ export const findingActions = {
 				data.get('gap') === 'limitations' ? 'limitations' : 'statement',
 				verdict
 			);
-			return { success: `${f.refCode}: proposal ${verdict === 'accept' ? 'accepted' : 'rejected'}.` };
+			return {
+				success:
+					verdict === 'reject' && data.get('gap') !== 'limitations'
+						? `${f.refCode}: AI's draft discarded; no statement saved.`
+						: `${f.refCode}: proposal ${verdict === 'accept' ? 'accepted' : 'rejected'}.`
+			};
 		} catch (e) {
 			return formFailure(e);
 		}

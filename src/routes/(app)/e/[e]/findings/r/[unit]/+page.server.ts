@@ -1,6 +1,7 @@
 import { relatedUnits } from '#lib/domain/findings.ts';
 import { requirementPage } from '#lib/domain/report-readiness.ts';
 import { listScopes } from '#lib/domain/engagements.ts';
+import { EVIDENCE_STATUSES, listEvidence, STATUS_LABELS } from '#lib/domain/planning.ts';
 import { addEvidenceOptions, conclusionActions } from '#lib/server/conclusions.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { findingActions, findingsData } from '#lib/server/findings.ts';
@@ -25,8 +26,36 @@ export const load: PageServerLoad = ({ params }) => {
 		params.unit,
 		card.evidence.map((x) => x.id)
 	);
+	// The evidence of this requirement to edit, and the engagement's other planned evidence to link (#214).
+	const all = listEvidence(app, params.e);
+	const mine = new Set(card.evidence.map((x) => x.id));
+	const evidence = Object.fromEntries(
+		all
+			.filter((x) => mine.has(x.id))
+			.map((x) => [
+				x.id,
+				{
+					version: x.version,
+					promisedBy: x.promisedBy,
+					promisedDue: x.promisedDue,
+					closedReason: x.closedReason
+				}
+			])
+	);
+	const linkable = all
+		.filter(
+			(x) =>
+				!x.proposed &&
+				!mine.has(x.id) &&
+				!x.requirementIds.includes(card.requirementId) &&
+				(!x.scopeId || !card.scopeId || x.scopeId === card.scopeId)
+		)
+		.map((x) => ({ id: x.id, label: `${x.refCode ?? ''} ${x.text}`.trim() }));
 	return {
 		card,
+		evidence,
+		linkable,
+		statuses: EVIDENCE_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] })),
 		scale: d.scale,
 		mentions: d.mentions,
 		limitations: d.limitations,

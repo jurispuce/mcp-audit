@@ -6,6 +6,9 @@
 	import FindingCard from '#lib/components/findings/FindingCard.svelte';
 	import RedraftReview from '#lib/components/findings/RedraftReview.svelte';
 	import { readListMemory, type ListMemory } from '#lib/components/findings/requirement-list.ts';
+	import SearchPick from '#lib/components/SearchPick.svelte';
+	import FormMessage from '#lib/components/FormMessage.svelte';
+	import { enhance } from '$app/forms';
 
 	/**
 	 * One requirement as a page (#212): opened from its name on Conclusions. Back returns to the list as it
@@ -50,6 +53,27 @@
 	const openCount = $derived(row.openEvidence.length);
 
 	let adding = $state(false);
+	// The evidence of this requirement (#214): edit one, unlink one, link another.
+	let editing = $state<string | null>(null);
+	let evStatus = $state<Record<string, string>>({});
+	let linkChosen = $state(false);
+	let linkKey = $state(0);
+	const statusLabel = (st: string) => data.statuses.find((x) => x.value === st)?.label ?? st;
+	const keep =
+		() =>
+		async ({
+			result,
+			update
+		}: {
+			result: { type: string };
+			update: (o?: { reset?: boolean }) => Promise<void>;
+		}) => {
+			await update({ reset: false });
+			if (result.type === 'success') {
+				linkChosen = false;
+				linkKey++;
+			}
+		};
 	let instructing = $state(false);
 	let instructions = $state('');
 </script>
@@ -80,6 +104,8 @@
 			</div>
 		{/if}
 	</div>
+
+	<FormMessage form={form as { message?: string; success?: string } | null} />
 
 	<div class="au-rq__body">
 		<nav class="au-rq__tree" aria-label="Clause {data.clause}">
@@ -244,21 +270,138 @@
 					/>
 				{/if}
 				{#if card.evidence.length}
-					<ul class="au-rq__list">
+					<ul class="au-rq__evlist" aria-label="Evidence for {row.refCode}">
 						{#each card.evidence as x (x.id)}
-							<li>
-								<span class="au-ref">{x.refCode ?? ''}</span>
-								<span
-									>{x.text}
-									{#each x.links as l, i (i)}<span class="au-muted">
-											· {l.artifactCode ?? l.artifactTitle} ({l.sufficiency})</span
-										>{/each}</span
-								>
-								<span class="au-badge">{x.status}</span>
+							{@const meta = data.evidence[x.id]}
+							{@const relied = f?.evidenceItemIds.includes(x.id)}
+							<li class="au-rq__ev" data-testid="rq-ev-{x.refCode ?? x.id}">
+								<div class="au-rq__evrow">
+									<a
+										class="au-ref"
+										href="?item=evidence_item:{x.id}"
+										data-sveltekit-reset="false"
+										aria-label="Open {x.refCode ?? 'the evidence'}">{x.refCode ?? 'Open'}</a
+									>
+									<span
+										>{x.text}
+										{#each x.links as l, i (i)}<span class="au-muted">
+												·
+												{#if l.artifactId}<a href="?item=artifact:{l.artifactId}" data-sveltekit-reset="false"
+														>{l.artifactCode ?? l.artifactTitle}</a
+													>{:else}{l.artifactCode ?? l.artifactTitle}{/if} ({l.sufficiency})</span
+											>{/each}</span
+									>
+									<span class="au-badge">{statusLabel(x.status)}</span>
+								</div>
+								<div class="au-row au-wrap">
+									<button
+										type="button"
+										class="au-btn au-btn--small"
+										aria-expanded={editing === x.id}
+										onclick={() => (editing = editing === x.id ? null : x.id)}
+										>{editing === x.id ? 'Close' : 'Edit'}</button
+									>
+									<form method="POST" action="?/evidenceUnlink" use:enhance={keep}>
+										<input type="hidden" name="id" value={x.id} />
+										<input type="hidden" name="requirement" value={card.requirementId} />
+										<button class="au-btn au-btn--small au-btn--ghost" type="submit"
+											>Unlink from {row.refCode}</button
+										>
+									</form>
+									{#if relied}<span class="au-muted"
+											>{f?.refCode ?? 'The finding'} relies on it; unlinking leaves the finding as it is.</span
+										>{/if}
+								</div>
+								{#if editing === x.id && meta}
+									<form
+										method="POST"
+										action="?/evidenceEdit"
+										class="au-rq__evedit"
+										use:enhance={() =>
+											async ({ result, update }) => {
+												await update({ reset: false });
+												if (result.type === 'success') editing = null;
+											}}
+									>
+										<input type="hidden" name="id" value={x.id} />
+										<input type="hidden" name="base_version" value={meta.version} />
+										<div class="au-field">
+											<label for="ev-{x.id}-text">What to obtain</label>
+											<textarea id="ev-{x.id}-text" name="text" rows="3" defaultValue={x.text}></textarea>
+										</div>
+										<div class="au-field">
+											<label for="ev-{x.id}-status">Status</label>
+											<select
+												id="ev-{x.id}-status"
+												name="status"
+												value={evStatus[x.id] ?? x.status}
+												onchange={(e) => (evStatus[x.id] = (e.currentTarget as HTMLSelectElement).value)}
+											>
+												{#each data.statuses as st (st.value)}<option value={st.value}>{st.label}</option
+													>{/each}
+											</select>
+										</div>
+										{#if (evStatus[x.id] ?? x.status) === 'promised'}
+											<div class="au-row au-wrap">
+												<div class="au-field">
+													<label for="ev-{x.id}-by">Promised by</label>
+													<input id="ev-{x.id}-by" name="promised_by" defaultValue={meta.promisedBy ?? ''} />
+												</div>
+												<div class="au-field">
+													<label for="ev-{x.id}-due">By when</label>
+													<input
+														id="ev-{x.id}-due"
+														name="promised_due"
+														type="date"
+														defaultValue={meta.promisedDue ?? ''}
+													/>
+												</div>
+											</div>
+										{/if}
+										{#if (evStatus[x.id] ?? x.status) === 'missing'}
+											<div class="au-field">
+												<label for="ev-{x.id}-why">Why it will not be provided</label>
+												<textarea
+													id="ev-{x.id}-why"
+													name="closed_reason"
+													rows="2"
+													defaultValue={meta.closedReason ?? ''}></textarea>
+											</div>
+										{/if}
+										<div class="au-row au-wrap">
+											<button class="au-btn au-btn--primary" type="submit"
+												>Save {x.refCode ?? 'evidence'}</button
+											>
+											<a
+												class="au-btn au-btn--ghost"
+												href="?item=evidence_item:{x.id}&tab=history"
+												data-sveltekit-reset="false">History</a
+											>
+										</div>
+									</form>
+								{/if}
 							</li>
 						{/each}
 					</ul>
 				{:else}<p class="au-muted">No evidence planned for {row.refCode}.</p>{/if}
+				{#if data.linkable.length}
+					<form method="POST" action="?/evidenceLink" class="au-rq__evlink" use:enhance={keep}>
+						<input type="hidden" name="requirement" value={card.requirementId} />
+						{#key linkKey}
+							<SearchPick
+								id="rq-link"
+								name="evidence"
+								label="Link planned evidence to {row.refCode}"
+								options={data.linkable}
+								placeholder="Type part of its EV code or text"
+								max={6}
+								listWhenEmpty={false}
+								onchoose={(o) => (linkChosen = !!o)}
+							/>
+						{/key}
+						<button class="au-btn" type="submit" disabled={!linkChosen}>Link to {row.refCode}</button>
+					</form>
+				{/if}
 			</section>
 
 			{#if data.related.children.length || data.related.parent}
