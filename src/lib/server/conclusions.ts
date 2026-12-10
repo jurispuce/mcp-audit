@@ -4,6 +4,9 @@ import { listArtifacts } from '#lib/domain/artifacts.ts';
 import { dropEvidenceFor, listEvents, setEvidenceRequirement, updateEvidence } from '#lib/domain/planning.ts';
 import { addFindingEvidence, addUnitsEvidence, NOTE_KINDS } from '#lib/domain/finding-evidence.ts';
 import { acceptRevision, rejectRevision } from '#lib/domain/findings.ts';
+import { closeEvidence } from '#lib/domain/evidence-closure.ts';
+import { excludeUnits, includeUnit, reviewExclusion, unitName } from '#lib/domain/exclusions.ts';
+import { nameLimitation } from '#lib/domain/report-readiness.ts';
 import type { Sufficiency } from '#lib/domain/execution.ts';
 import { ValidationError } from '#lib/domain/errors.ts';
 import type { AppDatabase } from '#lib/db/client.ts';
@@ -217,6 +220,100 @@ export const conclusionActions = {
 					? `${code} removed from the plan: nothing else needs it.`
 					: `${code} is no longer needed here; it stays for the other requirements.`
 			};
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	// The fixes of a requirement to report (#201), on Conclusions and on its own page (#225).
+	// Requirements to report (#201): name one limitation for the selected Not verified findings.
+	nameLimitation: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		const pick = String(data.get('limitation') ?? '');
+		try {
+			const r = nameLimitation(
+				appDatabase(),
+				uiActor(locals),
+				String(params.e),
+				data.getAll('finding').map(String),
+				pick && pick !== 'new'
+					? { limitationId: pick }
+					: { text: String(data.get('text') ?? ''), reason: String(data.get('reason') ?? '') }
+			);
+			return {
+				success: `${r.limitation.refCode} named for ${r.named} ${r.named === 1 ? 'requirement' : 'requirements'}.`
+			};
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	// Exclude requirements from the audit scope, with the reason the report prints (#201).
+	exclude: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		try {
+			const r = excludeUnits(
+				appDatabase(),
+				uiActor(locals),
+				String(params.e),
+				data.getAll('unit').map(String),
+				{
+					reason: String(data.get('reason') ?? ''),
+					closeEvidence: data.get('close_evidence') === 'on'
+				}
+			);
+			const what = r.excluded.length === 1 ? unitName(r.excluded[0]!) : `${r.excluded.length} requirements`;
+			return {
+				success: `${what} excluded from the audit scope${r.closed ? `; ${r.closed} open evidence closed as will not be provided` : ''}.`
+			};
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	include: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		try {
+			const u = includeUnit(appDatabase(), uiActor(locals), String(params.e), String(data.get('unit')));
+			return { success: `${unitName(u)} is back in the audit scope.` };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	reviewExclusion: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		const verdict = data.get('verdict') === 'reject' ? 'reject' : 'accept';
+		try {
+			const u = reviewExclusion(
+				appDatabase(),
+				uiActor(locals),
+				String(params.e),
+				String(data.get('unit')),
+				verdict,
+				String(data.get('reason') ?? '')
+			);
+			return {
+				success:
+					verdict === 'accept'
+						? `${unitName(u)} excluded from the audit scope.`
+						: `${unitName(u)}: proposed exclusion rejected.`
+			};
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	// The open evidence of one requirement, closed as will not be provided (#193, #201).
+	closeOpen: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		try {
+			const r = closeEvidence(
+				appDatabase(),
+				uiActor(locals),
+				String(params.e),
+				data.getAll('item').map(String),
+				{
+					reason: String(data.get('reason') ?? ''),
+					limitation: 'none'
+				}
+			);
+			return { success: `${r.closed} evidence closed as will not be provided.` };
 		} catch (e) {
 			return formFailure(e);
 		}

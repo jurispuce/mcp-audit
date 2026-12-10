@@ -317,6 +317,35 @@ test('on the requirement page, its evidence is edited, unlinked and linked again
 	await expect(items).toHaveCount(before);
 });
 
+test('on the requirement page, the same fixes as its row: exclude it from scope and bring it back (#225)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/findings/conclusions`);
+	const list = page.getByTestId('requirements-to-report');
+	await list.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^All/ }).click();
+	await list
+		.getByRole('group', { name: 'Kind of fix' })
+		.getByRole('button', { name: /^No finding/ })
+		.click();
+	const rows = list.getByRole('list', { name: 'Requirements to report' }).locator('[data-testid^="rtr-"]');
+	await rows.first().locator('a.au-rtr__name').click();
+	const rq = page.getByTestId('requirement-page');
+	const fixes = rq.getByTestId('rq-fixes');
+	await expect(fixes.locator('.au-fix__btn').first()).toBeVisible();
+
+	await fixes.getByRole('button', { name: /^Exclude from scope: / }).click();
+	const panel = rq.getByTestId('rq-fix-panel');
+	await panel.getByLabel(/^Why .* is excluded/).fill('Not used by the auditee.');
+	await panel.getByRole('button', { name: /^Exclude .* from scope$/ }).click();
+	await expect(page.getByRole('status')).toContainText('excluded from the audit scope');
+	await expect(rq.getByText('Excluded from scope: Not used by the auditee.')).toBeVisible();
+
+	await fixes.getByRole('button', { name: /^Bring back into scope: / }).click();
+	await expect(page.getByRole('status')).toContainText('back in the audit scope');
+	await expect(fixes.getByRole('button', { name: /^Exclude from scope: / })).toBeVisible();
+});
+
 test('Requirements to report: one late document for several selected, with when it was received, said in the report (#206)', async ({
 	page
 }) => {

@@ -828,3 +828,9 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
   .au-rq__evfix .au-fix { position: static; }
   .au-rq__evfix .au-fix__pop { right: auto; left: 0; max-width: 100%; }
 }
+
+/* The requirement page's Fix it strip (#225): the same buttons as the row on Conclusions. */
+.au-rq__fixit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.au-rq__fixit .au-rtr__fixes { justify-content: start; }
+.au-rq__fixit .au-fix__pop { right: auto; left: 0; }
+.au-rq__fixpanel { padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
