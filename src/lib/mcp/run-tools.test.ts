@@ -210,6 +210,13 @@ describe('report basis and limitations (#162)', () => {
 			limitations: [{ ref: 'L-1', text: 'Backup restore not tested', reason: 'No test window' }]
 		});
 		expect(changed.data.limitations[0]).toMatchObject({ ref: 'L-1', text: 'Backup restore not tested' });
+		// The unit names its limitations by L code and text, not by id (#210).
+		const card = (await call('get_assessment_unit', { engagement_id: e.id, unit_id: units[0].id })).data;
+		expect(card.finding.limitations).toEqual([{ ref: 'L-1', text: 'Backup restore not tested' }]);
+		expect(card.finding).not.toHaveProperty('limitation_ids');
+		expect(card.engagement_limitations).toEqual([
+			expect.objectContaining({ ref: 'L-1', text: 'Backup restore not tested' })
+		]);
 		expect(
 			(
 				await call('propose_finding', {
