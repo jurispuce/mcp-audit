@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plainSummary } from '#lib/ai/summary.ts';
 	import { page } from '$app/state';
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
 	import { enhance } from '$app/forms';
@@ -216,7 +217,7 @@
 							title={j.label}
 							ref="{j.model} · started by {j.userName}"
 							badge={STATUS[j.status]}
-							body={j.error ?? j.summary}
+							body={j.error ?? (j.summary ? plainSummary(j.summary) : j.summary)}
 							at={j.createdAt}
 							testid="job-{j.action}"
 						/>
