@@ -5,6 +5,9 @@
 	import AddEvidencePanel from '#lib/components/findings/AddEvidencePanel.svelte';
 	import FindingCard from '#lib/components/findings/FindingCard.svelte';
 	import RedraftReview from '#lib/components/findings/RedraftReview.svelte';
+	import FixPanel from '#lib/components/findings/FixPanel.svelte';
+	import FixStrip from '#lib/components/findings/FixStrip.svelte';
+	import { fixesOf, type Mode } from '#lib/components/findings/requirement-fixes.ts';
 	import { readListMemory, type ListMemory } from '#lib/components/findings/requirement-list.ts';
 	import SearchPick from '#lib/components/SearchPick.svelte';
 	import FormMessage from '#lib/components/FormMessage.svelte';
@@ -160,6 +163,10 @@
 		};
 	let instructing = $state(false);
 	let instructions = $state('');
+	// The same fixes as the requirement's row on Conclusions, with the same icons and panels (#225).
+	let fixMode = $state<Mode | null>(null);
+	const fixes = $derived(fixesOf(row, name, base).filter((x) => x !== null));
+	const picks = $derived(data.limitations.map((l) => ({ ...l, used: data.limitationUse[l.id] ?? 0 })));
 	// Stepping to another requirement reuses this page: what was open for the last one closes (#220).
 	let shownUnit = '';
 	$effect.pre(() => {
@@ -174,6 +181,7 @@
 		linkChosen = false;
 		instructing = false;
 		instructions = '';
+		fixMode = null;
 	});
 </script>
 
@@ -264,6 +272,22 @@
 						{#if openCount}<span class="au-badge au-badge--warn">{openCount} evidence still open</span>{/if}
 						{#if row.revision}<span class="au-badge au-badge--ai">Redraft waiting</span>{/if}
 					</div>
+					{#if fixes.length}
+						<div class="au-rq__fixit" data-testid="rq-fixes">
+							<span class="au-label">Fix it</span>
+							<span class="au-rtr__fixes">
+								<FixStrip
+									{fixes}
+									{name}
+									unitId={row.unitId}
+									idBase="rq-fix"
+									openMode={fixMode}
+									ontoggle={(m) => (fixMode = fixMode === m ? null : m)}
+									ondone={() => (fixMode = null)}
+								/>
+							</span>
+						</div>
+					{/if}
 					{#if data.otherScopes.length}
 						<p class="au-muted">
 							Also in:
@@ -275,6 +299,26 @@
 					{/if}
 					{#if row.excludedReason}<p class="au-alert">Excluded from scope: {row.excludedReason}</p>{/if}
 				</header>
+				{#if fixMode}
+					<div class="au-rtr__panel au-rq__fixpanel" data-testid="rq-fix-panel">
+						<FixPanel
+							r={row}
+							mode={fixMode}
+							{name}
+							idBase="rq-fix"
+							{base}
+							{card}
+							limitations={data.limitations}
+							{picks}
+							noteEvents={data.noteEvents}
+							received={data.received}
+							mentions={data.mentions}
+							scale={data.scale}
+							onclose={() => (fixMode = null)}
+							onmode={(m) => (fixMode = m)}
+						/>
+					</div>
+				{/if}
 
 				<section class="au-section au-stack" aria-labelledby="rq-c">
 					<h2 class="au-section__title" id="rq-c">Conclusion and statement</h2>

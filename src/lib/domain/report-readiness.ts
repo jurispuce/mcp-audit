@@ -266,6 +266,8 @@ export function requirementPage(
 	tree: ClauseNode[];
 	otherScopes: { unitId: string; scopeName: string; status: { label: string; tone: string } }[];
 	order: { unitId: string; refCode: string; title: string }[];
+	/** How many requirements name each limitation, for the limitation picker (#225). */
+	limitationUse: Record<string, number>;
 } {
 	const rows = requirementsToReport(app, engagementId);
 	const row = rows.find((r) => r.unitId === unitId);
@@ -296,6 +298,10 @@ export function requirementPage(
 			.filter((r) => r.requirementId === row.requirementId && r.unitId !== unitId)
 			.map((r) => ({ unitId: r.unitId, scopeName: r.scopeName, status: r.status })),
 		// Without the list's own order (it lives in the browser), previous and next go by this one.
-		order: rows.map((r) => ({ unitId: r.unitId, refCode: r.refCode, title: r.title }))
+		order: rows.map((r) => ({ unitId: r.unitId, refCode: r.refCode, title: r.title })),
+		limitationUse: rows.reduce<Record<string, number>>((n, r) => {
+			for (const id of r.limitationIds) n[id] = (n[id] ?? 0) + 1;
+			return n;
+		}, {})
 	};
 }
