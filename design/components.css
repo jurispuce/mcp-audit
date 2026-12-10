@@ -824,5 +824,7 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
   .au-rq__evrow { grid-template-columns: minmax(56px, max-content) minmax(0, 1fr); }
   .au-rq__evrow > .au-badge { grid-column: 2; justify-self: start; margin-top: 0; }
   .au-rq__evfix { grid-column: 2; justify-content: start; flex-wrap: wrap; }
-  .au-rq__evfix .au-fix__pop { right: auto; left: 0; }
+  .au-rq__evfix { position: relative; }
+  .au-rq__evfix .au-fix { position: static; }
+  .au-rq__evfix .au-fix__pop { right: auto; left: 0; max-width: 100%; }
 }
