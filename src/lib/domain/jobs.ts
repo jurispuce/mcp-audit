@@ -27,6 +27,16 @@ export interface JobStep {
 	ok?: boolean;
 }
 
+/** The report fields Draft the report basis writes (#230); the verdict and conclusion have their own run. */
+export const BASIS_DRAFTS = [
+	'objective',
+	'exclusions',
+	'independence',
+	'method',
+	'distribution',
+	'classification'
+] as const;
+
 export interface JobContext {
 	engagement_id?: string;
 	event_id?: string;
@@ -54,6 +64,8 @@ export interface JobContext {
 	hint?: string;
 	/** assess_evidence (#198): the documents the auditor just added, comma-separated. */
 	artifact_ids?: string;
+	/** write_report_basis (#230): the report fields to draft, comma-separated; the unwritten ones if none. */
+	fields?: string;
 	/** complete_findings (#194): what the findings lack, statement or limitations. */
 	gap?: string;
 	/** propose_findings and complete_findings on the requirements the auditor selected (#201), comma-separated. */
@@ -251,6 +263,14 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 			const doc = str(input.artifact_id);
 			if (!doc) throw new ValidationError('Choose the filled-in action plan to read.');
 			ctx.artifact_id = getEngagementArtifact(app, ctx.engagement_id!, doc).id;
+			break;
+		}
+		case 'write_report_basis': {
+			const asked = (str(input.fields) ?? '')
+				.split(',')
+				.map((x) => x.trim())
+				.filter((x) => (BASIS_DRAFTS as readonly string[]).includes(x));
+			if (asked.length) ctx.fields = [...new Set(asked)].join(',');
 			break;
 		}
 		case 'propose_findings': {

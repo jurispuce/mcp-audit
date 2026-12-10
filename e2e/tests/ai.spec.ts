@@ -274,6 +274,40 @@ test('Conclusions: a requirement without a statement opens with its evidence and
 	await expect(rows).toHaveCount(0);
 });
 
+test('For the report: AI drafts the report basis as proposals to accept, and each field has a template (#230)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}`);
+	const basis = page.getByTestId('report-basis');
+	const ai = basis.getByTestId('ai-report-basis');
+	await ai.getByRole('button', { name: 'Draft the report basis with AI' }).click();
+	await expect(ai).toHaveAttribute('data-status', 'succeeded', { timeout: 20_000 });
+	const drafted = basis.getByTestId('report-proposal-classification');
+	await expect(drafted).toContainText('CONFIDENTIAL');
+	await expect(basis.getByTestId('report-proposal-method')).toBeVisible();
+	await drafted.getByRole('button', { name: 'Accept the classification' }).click();
+	await expect(drafted).toHaveCount(0);
+	await expect(basis.locator('dl')).toContainText('CONFIDENTIAL, under the classification scheme');
+
+	// A template, filled from the engagement, edited and saved by the auditor.
+	await basis.getByRole('button', { name: 'Edit report basis' }).click();
+	const distribution = basis.getByLabel('Distribution');
+	await basis
+		.locator('.au-field', { hasText: 'Who may receive the report.' })
+		.getByRole('button', { name: /^(Use a template|Replace with the template)$/ })
+		.click();
+	await expect(distribution).toHaveValue(/Audit team: the lead auditor\./);
+	await basis.getByRole('button', { name: 'Save report basis' }).click();
+	await expect(basis.getByRole('status')).toHaveText('Report basis saved.');
+	await expect(basis.locator('dl')).toContainText('Audit team: the lead auditor.');
+
+	// On Conclusions the distribution and classification are written: the check no longer asks for them.
+	await page.goto(`/e/${e.id}/findings/conclusions`);
+	await expect(page.getByTestId('check-control')).not.toContainText('distribution is not written');
+	await expect(page.getByTestId('check-control')).not.toContainText('classification is not written');
+});
+
 test('an admin asks the operator for more AI budget; auditors see no budget (#158)', async ({ page }) => {
 	await page.goto('/settings/ai');
 	const section = page.locator('#budget');

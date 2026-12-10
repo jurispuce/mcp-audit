@@ -93,6 +93,13 @@ export const AI_ACTIONS = {
 		skill: 'audit-report-writer',
 		scope: 'engagement'
 	},
+	// The report basis (#230): objective, exclusions, independence, method, distribution, classification,
+	// proposed for the lead auditor to accept.
+	write_report_basis: {
+		label: 'Draft the report basis',
+		skill: 'audit-report-writer',
+		scope: 'engagement'
+	},
 	// Evidence the notes show will not come (#193): proposed as will not be provided, with the reason.
 	// Evidence the auditor added on its row (#198): AI judges it and proposes the links and the status.
 	assess_evidence: {

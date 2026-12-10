@@ -69,6 +69,7 @@ Five engagement buttons and two library buttons, each running the matching skill
 | Clarify with AI | Event screen, per planned evidence | audit-event-debrief | A proposed rewrite of the item, or not needed with a note, with an explanation |
 | Propose finding(s) | Findings | audit-assurance-review | Proposed findings with statement, rationale, recommendation and priority |
 | Draft the verdict and conclusion | Findings, Conclusions | audit-report-writer | The verdict and the conclusion as proposals on Home, For the report, and the checks that fail |
+| Draft the report basis | Home, For the report (all unwritten fields, or one field); the checks on Findings, Conclusions | audit-report-writer | The objective, exclusions, independence, method, distribution and classification as proposals to accept (#230); the classification from the auditee's own scheme in its internal requirements, else Confidential. Each field also has Use a template, filled from the engagement. |
 | Read the answers with AI | Findings, Action plan | audit-response-review | The auditee's answers from a filled-in plan, as proposals |
 | Review the answers with AI | Findings, Action plan | audit-response-review | A comment on each answer: correction, root cause, action, owner and date, a dispute |
 | Find roles | Library, Import | audit-library-curator | A proposed source with whom the document applies to, for the auditor to choose from (#108) |

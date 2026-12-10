@@ -273,3 +273,26 @@ describe('findings report in ten parts (#59, #165)', () => {
 		expect(lv).toContain('**Stiprās puses**');
 	});
 });
+
+describe('templates for the report basis (#230)', () => {
+	it('fills them from the engagement, with Confidential until the auditee defines a scheme', async () => {
+		const { reportBasisTemplates } = await import('./report-basis');
+		const before = reportBasisTemplates(app, e.id);
+		expect(before.objective).toContain(e.auditeeName);
+		expect(before.objective).toMatch(/\[the management review/);
+		expect(before.exclusions).toMatch(/^None: every selected requirement/);
+		expect(before.independence).toContain('nobody audited their own work');
+		expect(before.method).toMatch(/^Review of \d+ documents? provided by/);
+		expect(before.classification).toBe('Confidential. Shared only with the people named under Distribution.');
+
+		const { addInternal } = await import('./internal');
+		const scheme = addInternal(app, human, e.id, {
+			title: 'All information is classified as PUBLIC, INTERNAL, CONFIDENTIAL or RESTRICTED'
+		});
+		addInternal(app, human, e.id, { title: 'Restricted data is encrypted at rest' });
+		const after = reportBasisTemplates(app, e.id);
+		expect(after.classification).toBe(
+			`CONFIDENTIAL, under ${e.auditeeName}'s classification scheme (${scheme.refCode}); handled as that level requires.`
+		);
+	});
+});

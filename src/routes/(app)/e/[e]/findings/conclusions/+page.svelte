@@ -4,6 +4,7 @@
 	import FormMessage from '#lib/components/FormMessage.svelte';
 	import FindingList from '#lib/components/findings/FindingList.svelte';
 	import AiAction from '#lib/components/ai/AiAction.svelte';
+	import BasisInline from '#lib/components/BasisInline.svelte';
 	import RequirementsToReport from '#lib/components/findings/RequirementsToReport.svelte';
 	import ConclusionsView from '#lib/components/findings/ConclusionsView.svelte';
 
@@ -18,10 +19,6 @@
 	const result = $derived((form ?? null) as Result | null);
 	const base = $derived(`/e/${data.engagement.id}`);
 	const r = $derived(data.report);
-	const keep =
-		() =>
-		async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) =>
-			update({ reset: false });
 	type Check = (typeof data.checks)[number];
 	const othersOf = (c: Check) => c.problems.filter((p) => !c.gaps.some((g) => g.text === p));
 	// The figures at the top (#206).
@@ -126,32 +123,53 @@
 									{#each others as p (p)}<li>{p}</li>{/each}
 								</ul>{/if}
 							{#if c.key === 'scope' && (!data.basis.objective || others.some( (p) => p.startsWith('The exclusions') ))}
-								<!-- Written right here (#194). -->
-								<form
-									method="POST"
-									action="?/setBasis"
-									class="au-form"
-									use:enhance={keep}
-									data-testid="scope-basis"
-								>
-									{#if !data.basis.objective}<div class="au-field au-wide">
-											<label for="basis-objective">Objective</label>
-											<textarea id="basis-objective" name="objective" rows="2"></textarea>
-										</div>{/if}
-									{#if others.some((p) => p.startsWith('The exclusions'))}<div class="au-field au-wide">
-											<label for="basis-exclusions">Exclusions</label>
-											<textarea
-												id="basis-exclusions"
-												name="exclusions"
-												rows="2"
-												aria-describedby="basis-exclusions-hint"></textarea>
-											<span class="au-muted" id="basis-exclusions-hint"
-												>What was left out of the audit and why; “None” if nothing. Limitations you exclude
-												below are added to it.</span
-											>
-										</div>{/if}
-									<div class="au-wide"><button class="au-btn au-btn--small" type="submit">Save</button></div>
-								</form>
+								<!-- Written right here (#194), with a template or drafted by AI (#230). -->
+								<BasisInline
+									testid="scope-basis"
+									basis={data.basis}
+									templates={data.reportTemplates}
+									fields={[
+										...(!data.basis.objective
+											? [
+													{
+														key: 'objective',
+														label: 'Objective',
+														hint: 'Why the audit is done, and which decision it supports.'
+													}
+												]
+											: []),
+										...(others.some((p) => p.startsWith('The exclusions'))
+											? [
+													{
+														key: 'exclusions',
+														label: 'Exclusions',
+														hint: 'What was left out of the audit and why; “None” if nothing. Limitations you exclude below are added to it.'
+													}
+												]
+											: [])
+									]}
+								/>
+							{/if}
+							{#if c.key === 'control' && (!data.basis.distribution || !data.basis.classification)}
+								<BasisInline
+									testid="control-basis"
+									basis={data.basis}
+									templates={data.reportTemplates}
+									fields={[
+										...(!data.basis.distribution
+											? [{ key: 'distribution', label: 'Distribution', hint: 'Who may receive the report.' }]
+											: []),
+										...(!data.basis.classification
+											? [
+													{
+														key: 'classification',
+														label: 'Classification',
+														hint: "The auditee's own level when its documents define a scheme."
+													}
+												]
+											: [])
+									]}
+								/>
 							{/if}
 							{#if c.gaps.length}
 								<!-- Fixed in the requirements list above (#201). -->
@@ -166,7 +184,7 @@
 											: 'Not verified findings name no limitation'}: fix them in Requirements to report above.
 								</p>
 							{/if}
-							{#if others.length && c.key !== 'scope'}
+							{#if others.length && c.key !== 'scope' && !(c.key === 'control' && others.every( (p) => /distribution|classification/.test(p) ))}
 								{#if c.fix}<a class="au-btn au-btn--small au-btn--ghost" href="{base}{c.fix}">Fix it</a
 									>{:else}<a class="au-btn au-btn--small au-btn--ghost" href={base}
 										>Fix it on Home, For the report</a

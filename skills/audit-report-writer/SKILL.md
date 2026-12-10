@@ -17,15 +17,22 @@ Read `references/audit-rules.md` first. The app builds the report in ten parts f
 
 ### 2. What the report must state about the audit
 
-Part 2 and part 3 let someone else rely on the conclusions (ISO 19011 cl. 6.5). For each missing field, ask the auditor; do not invent it:
+Part 2 and part 3 let someone else rely on the conclusions (ISO 19011 cl. 6.5). For each missing field, draft what the engagement shows and ask the auditor for the rest; do not invent it:
 
 - **objective**: why the audit was done and which decision it supports;
 - **exclusions**: which sites, services, processes or suppliers were left out, and why ("None" when nothing was);
 - **independence**: that nobody audited their own work, and the team's competence;
 - **method**: document review, interviews, observation, tests, and what was sampled and how;
-- **distribution** and **classification**: who may receive the report, and how it is classified.
+- **distribution**: who may receive the report, by role (the people the events were held with, the auditee's management), and who decides further distribution;
+- **classification**: the auditee's own level when its documents define a scheme. Look for it with `list_internal_requirements` (rules naming levels such as PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED, or how documents are labelled) and cite the rule codes; an audit report names weaknesses, so it usually belongs at the confidential level. Without a scheme, "Confidential".
 
-Record the answers with `set_report_basis`.
+Templates the auditor can start from (the app's Use a template fills them from the engagement):
+
+- Objective: "To determine whether {the management system} of {auditee} conforms to {criteria and version}, in the audit held {period}, and to report the findings and what could not be verified as input to {the management review / the decision on …}."
+- Distribution: "{auditee}: {roles}. Audit team: the lead auditor. Further distribution within {auditee} is decided by {role}. Not to be passed outside {auditee} without its written consent."
+- Classification: "{level}, under {auditee}'s classification scheme ({rule codes}); handled as that level requires." or "Confidential."
+
+Record them with `set_report_basis`. Written through the connector they are proposals: the lead auditor accepts each on Home, For the report.
 
 ### 3. Page one
 
