@@ -38,7 +38,9 @@ export const load: PageServerLoad = ({ params }) => {
 					version: x.version,
 					promisedBy: x.promisedBy,
 					promisedDue: x.promisedDue,
-					closedReason: x.closedReason
+					closedReason: x.closedReason,
+					// Other requirements use it too: Not needed unlinks it instead of removing it (#216).
+					shared: x.requirementIds.some((r) => r !== card.requirementId)
 				}
 			])
 	);

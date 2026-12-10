@@ -1,7 +1,7 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { startJob } from '#lib/ai/runner.ts';
 import { listArtifacts } from '#lib/domain/artifacts.ts';
-import { listEvents, setEvidenceRequirement, updateEvidence } from '#lib/domain/planning.ts';
+import { dropEvidenceFor, listEvents, setEvidenceRequirement, updateEvidence } from '#lib/domain/planning.ts';
 import { addFindingEvidence, addUnitsEvidence, NOTE_KINDS } from '#lib/domain/finding-evidence.ts';
 import { acceptRevision, rejectRevision } from '#lib/domain/findings.ts';
 import type { Sufficiency } from '#lib/domain/execution.ts';
@@ -151,7 +151,8 @@ export const conclusionActions = {
 				String(data.get('id')),
 				Number(data.get('base_version')),
 				{
-					text: values.text,
+					// Only what the form sent: closing one as will not be provided sends no text (#216).
+					...(data.has('text') ? { text: values.text } : {}),
 					status,
 					...(status === 'promised'
 						? { promised_by: values.promised_by || null, promised_due: values.promised_due || null }
@@ -195,6 +196,27 @@ export const conclusionActions = {
 				false
 			);
 			return { success: `${x.refCode ?? 'The evidence'} unlinked; it stays on its event.` };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	// Evidence the requirement does not need (#216): unlinked, or removed when nothing else uses it.
+	evidenceNotNeeded: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		try {
+			const r = dropEvidenceFor(
+				appDatabase(),
+				uiActor(locals),
+				String(params.e),
+				String(data.get('id')),
+				String(data.get('requirement'))
+			);
+			const code = r.item.refCode ?? 'The evidence';
+			return {
+				success: r.removed
+					? `${code} removed from the plan: nothing else needs it.`
+					: `${code} is no longer needed here; it stays for the other requirements.`
+			};
 		} catch (e) {
 			return formFailure(e);
 		}

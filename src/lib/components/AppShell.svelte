@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { page } from '$app/state';
+	import { page, updated } from '$app/state';
+	import { beforeNavigate } from '$app/navigation';
 	import { DESTINATIONS, destinationFor } from '#lib/navigation.ts';
 	import Icon from './Icon.svelte';
 	import { money } from '#lib/format.ts';
@@ -13,6 +14,11 @@
 		children: Snippet;
 	}
 	let { user, engagement, proposals = 0, children }: Props = $props();
+	// A new version was deployed while this tab was open (#216): the next click loads the page afresh,
+	// so screens never run old code against new data.
+	beforeNavigate(({ willUnload, to }) => {
+		if (updated.current && !willUnload && to?.url) location.href = to.url.href;
+	});
 	const proposalsLabel = $derived(`${proposals} ${proposals === 1 ? 'proposal' : 'proposals'} to review`);
 
 	const current = $derived(engagement ? destinationFor(page.url.pathname, engagement.id) : null);
@@ -120,6 +126,14 @@
 	</header>
 
 	<main class="au-main" id="main">
+		{#if updated.current}<div
+				class="au-alert au-alert--info au-row au-wrap"
+				aria-live="polite"
+				data-testid="new-version"
+			>
+				<span>A new version of mcp-audit is available.</span>
+				<button class="au-btn au-btn--small" type="button" onclick={() => location.reload()}>Reload</button>
+			</div>{/if}
 		{@render children()}
 	</main>
 
