@@ -39,14 +39,14 @@ export function summaryBlocks(text: string): SummaryBlock[] {
 		};
 		for (const raw of chunk.split('\n')) {
 			if (!raw.trim()) continue;
-			const item = LIST.exec(raw);
+			const item = raw.match(LIST);
 			if (item) {
 				if (para.length) flush();
 				list.push({ depth: item[1]!.replace(/\t/g, '  ').length >= 2 ? 1 : 0, parts: inlineParts(item[2]!) });
 				continue;
 			}
 			if (list.length) flush();
-			const heading = HEADING.exec(raw);
+			const heading = raw.match(HEADING);
 			para.push(
 				heading ? [{ text: heading[1]!.replace(/[*_`]/g, ''), bold: true }] : inlineParts(raw.trim())
 			);
