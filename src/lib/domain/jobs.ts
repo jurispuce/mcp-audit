@@ -355,7 +355,11 @@ export function createJob(
 	if (action === 'propose_findings' && ctx.unit_id && ctx.value_code && engagement) {
 		const value = findingScaleOf(app, engagement.id).find((v) => v.code === ctx.value_code)!;
 		const current = unitCard(app, engagement.id, ctx.unit_id).finding;
-		if (!current || current.status !== 'draft' || current.value?.id !== value.id)
+		// An approved finding stays locked (#218): the reworded redraft waits beside it with that value.
+		if (
+			current?.status !== 'approved' &&
+			(!current || current.status !== 'draft' || current.value?.id !== value.id)
+		)
 			saveDraft(app, actor, engagement.id, ctx.unit_id, { findingValueId: value.id });
 	}
 	if (engagement && !engagement.aiAllowed) {

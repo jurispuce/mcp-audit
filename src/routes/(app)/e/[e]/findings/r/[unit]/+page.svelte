@@ -183,6 +183,7 @@
 					<div class="au-rq__ai">
 						<RedraftReview
 							findingId={row.findingId}
+							unitId={row.unitId}
 							findingCode={row.findingCode}
 							{name}
 							revision={row.revision}

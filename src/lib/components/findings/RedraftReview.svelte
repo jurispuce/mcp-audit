@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import AiAction from '../ai/AiAction.svelte';
 
 	/**
 	 * AI's redraft of an approved finding beside the approved one (#206), with the auditor's own value,
@@ -14,6 +15,8 @@
 	}
 	interface Props {
 		findingId: string;
+		/** The assessment unit, for Reword with AI on the auditor's own value (#218). */
+		unitId: string;
 		findingCode: string | null;
 		/** How the requirement is named in the heading: 5.3, or 5.3 @ scope. */
 		name: string;
@@ -23,12 +26,13 @@
 		idBase: string;
 		ondone?: () => void;
 	}
-	let { findingId, findingCode, name, revision, scale, idBase, ondone }: Props = $props();
+	let { findingId, unitId, findingCode, name, revision, scale, idBase, ondone }: Props = $props();
 
 	const NO_STATEMENT = ['c', 'cp', 'cn', 'na'];
 	const proposedCode = $derived(revision.proposed.value?.code ?? '');
 	let chosen = $state<string | null>(null);
 	const chosenCode = $derived(chosen ?? proposedCode);
+	const chosenValue = $derived(scale.find((v) => v.code === chosenCode));
 	const lines = $derived([
 		['Finding', revision.now.value?.label ?? '—', revision.proposed.value?.label ?? '—'],
 		['Rationale', revision.now.rationale ?? '—', revision.proposed.rationale ?? '—'],
@@ -83,21 +87,38 @@
 				>{/each}
 		</select>
 	</div>
-	<div class="au-field">
-		<label for="{idBase}-rd-ra">Rationale</label>
-		<textarea id="{idBase}-rd-ra" name="rationale" rows="6" defaultValue={revision.proposed.rationale ?? ''}
-		></textarea>
-	</div>
-	{#if !NO_STATEMENT.includes(chosenCode)}
-		<div class="au-field">
-			<label for="{idBase}-rd-st">Statement for the report</label>
-			<textarea
-				id="{idBase}-rd-st"
-				name="statement"
-				rows="4"
-				defaultValue={revision.proposed.statement ?? revision.now.statement ?? ''}></textarea>
+	{#if chosenCode !== proposedCode && chosenValue}
+		<div class="au-redraft__reword">
+			<p class="au-muted">
+				You chose {chosenValue.label}; AI's redraft argues for {revision.proposed.value?.label ??
+					'another value'}. Rewrite it yourself below, or let AI reword the rationale and statement for {chosenValue.label}.
+			</p>
+			<AiAction
+				action="propose_findings"
+				label="Reword with AI for {chosenValue.label}"
+				testid="rd-reword"
+				context={{ unit_id: unitId, value_id: chosenValue.id }}
+				hint="AI keeps {chosenValue.label} and rewrites the redraft for it. The approved finding stays until you approve."
+			/>
 		</div>
 	{/if}
+	{#key `${revision.proposed.value?.code}|${revision.proposed.rationale}|${revision.proposed.statement}`}
+		<div class="au-field">
+			<label for="{idBase}-rd-ra">Rationale</label>
+			<textarea id="{idBase}-rd-ra" name="rationale" rows="6" defaultValue={revision.proposed.rationale ?? ''}
+			></textarea>
+		</div>
+		{#if !NO_STATEMENT.includes(chosenCode)}
+			<div class="au-field">
+				<label for="{idBase}-rd-st">Statement for the report</label>
+				<textarea
+					id="{idBase}-rd-st"
+					name="statement"
+					rows="4"
+					defaultValue={revision.proposed.statement ?? revision.now.statement ?? ''}></textarea>
+			</div>
+		{/if}
+	{/key}
 	<p class="au-muted">Approving replaces the approved finding; the history keeps the approved version.</p>
 	<div class="au-row au-wrap">
 		<button class="au-btn au-btn--primary" type="submit" data-testid="accept-redraft"

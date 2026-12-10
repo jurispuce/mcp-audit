@@ -662,6 +662,7 @@
 							{:else if open.mode === 'redraft' && r.revision && r.findingId}
 								<RedraftReview
 									findingId={r.findingId}
+									unitId={r.unitId}
 									findingCode={r.findingCode}
 									name={name(r)}
 									revision={r.revision}

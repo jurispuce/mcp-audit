@@ -928,6 +928,25 @@ test('Conclusions: evidence after fieldwork on the row, a note on the Post-audit
 	const table = row.getByRole('table', { name: 'Approved and proposed' });
 	await expect(table).toContainText('No reasonable assurance');
 	await expect(table).toContainText('Redrafted: the evidence added after fieldwork');
+	// The auditor concludes otherwise: AI rewords the redraft for the value they chose (#218).
+	await expect(row.getByTestId('rd-reword')).toHaveCount(0);
+	await row.getByLabel('Your conclusion').selectOption({ label: 'Observation' });
+	await row.getByTestId('rd-reword').getByRole('button', { name: 'Reword with AI for Observation' }).click();
+	await expect(async () => {
+		await page.reload();
+		await expect(list).toContainText('Redraft proposed by AI: Observation', { timeout: 1000 });
+	}).toPass({ timeout: 20_000 });
+	await list
+		.getByRole('group', { name: 'Kind of fix' })
+		.getByRole('button', { name: /^Redraft to review · 1$/ })
+		.click();
+	await row.getByRole('button', { name: /^Review the redraft: / }).click();
+	await expect(row.getByLabel('Your conclusion')).toHaveValue(/.+/);
+	await expect(row.getByTestId('rd-reword')).toHaveCount(0);
+	await expect(row.getByLabel('Rationale')).toHaveValue(/^Reworded for Observation/);
+	await row
+		.getByLabel('Statement for the report')
+		.fill('The intranet page lists the roles, but it is from 2024 (DOC-01).');
 	await row.getByTestId('accept-redraft').click();
 	await expect(page.getByRole('status').first()).toContainText('approved as you concluded it');
 	await list.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^All/ }).click();
@@ -935,7 +954,7 @@ test('Conclusions: evidence after fieldwork on the row, a note on the Post-audit
 		.getByRole('group', { name: 'Kind of fix' })
 		.getByRole('button', { name: /^Redraft to review/ })
 		.click();
-	await expect(list.getByTestId(rowId).getByTestId('report-status')).toHaveText('Conformity');
+	await expect(list.getByTestId(rowId).getByTestId('report-status')).toHaveText('Observation');
 
 	// The note sits on the Post-audit review, which is no part of the plan.
 	await page.goto(`/e/${e.id}/run/events`);

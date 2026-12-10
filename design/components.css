@@ -808,3 +808,4 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 .au-rq__evlink { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); border-top: 1px solid var(--border); padding-top: var(--space-3); }
 .au-rq__evlink .au-pick { flex: 1 1 320px; }
 .au-rq__evrow a { display: inline-flex; align-items: center; min-height: var(--touch-target); }
+.au-redraft__reword { display: flex; flex-direction: column; gap: var(--space-2); border: 1px dashed var(--ai); border-radius: var(--radius-md); padding: var(--space-3); }
