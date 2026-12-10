@@ -261,9 +261,17 @@ describe('Home audit path, Plan and Run (#115)', () => {
 		setPlanStatus(app, human, e.id, sent.version, 'agreed');
 		expect(sub('agree').done).toBe(true);
 		expect(sub('hold')).toMatchObject({ number: '4.1', done: false, fact: '0 of 1 event held' });
-		expect(sub('report').fact).toBe('0 post-event reports exported · 1 evidence still open');
+		expect(sub('report').fact).toBe('1 evidence still open');
 		updateEvidence(app, human, e.id, x.id, x.version, { status: 'received' });
-		expect(sub('report').fact).toBe('0 post-event reports exported · 0 evidence still open');
+		expect(sub('report').fact).toBe('0 evidence still open');
+		// Held, nothing open: done without any post-event report exported (#224).
+		updateEvent(app, human, e.id, ev.id, ev.version, { status: 'held' });
+		expect(sub('report')).toMatchObject({
+			number: '4.3',
+			title: 'Close the open evidence',
+			done: true,
+			fact: '0 evidence still open · 0 of 1 post-event report exported, optional'
+		});
 	});
 });
 

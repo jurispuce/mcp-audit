@@ -210,8 +210,11 @@ export function engagementOverview(app: AppDatabase, engagementId: string): Over
 			fact: waiting ? `${plural(waiting, 'item')} waiting in the inbox` : 'Nothing waiting'
 		},
 		report: {
-			done: evidence > 0 && stillPlanned === 0 && postEventReports >= held && held > 0,
-			fact: `${plural(postEventReports, 'post-event report')} exported · ${stillPlanned} evidence still open`,
+			// Post-event reports are optional (#224): what closes the step is that no evidence is still open.
+			done: evidence > 0 && stillPlanned === 0 && held > 0,
+			fact: held
+				? `${stillPlanned} evidence still open · ${postEventReports} of ${plural(held, 'post-event report')} exported, optional`
+				: `${stillPlanned} evidence still open`,
 			...(stillPlanned ? { screen: '/run/evidence?status=waiting' } : {})
 		},
 		propose: {
