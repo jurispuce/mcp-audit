@@ -900,6 +900,28 @@ export function setEvidenceRequirement(
 	return updateEvidence(app, actor, engagementId, evidenceId, x.version, { requirement_ids: ids });
 }
 
+/**
+ * Evidence a requirement does not need (#216): unlinked when other requirements still use it, otherwise
+ * removed from the plan with its document links. History keeps both.
+ */
+export function dropEvidenceFor(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	evidenceId: string,
+	requirementId: string
+): { removed: boolean; item: EvidenceItem } {
+	const x = listEvidence(app, engagementId).find((e) => e.id === evidenceId);
+	if (!x) throw new NotFoundError('Planned evidence not found');
+	if (x.requirementIds.some((r) => r !== requirementId))
+		return {
+			removed: false,
+			item: setEvidenceRequirement(app, actor, engagementId, evidenceId, requirementId, false)
+		};
+	removeEvidence(app, actor, engagementId, evidenceId, 'Not needed for the requirement');
+	return { removed: true, item: x };
+}
+
 /** Accept one drafted evidence item. Accepting it under a drafted event accepts the event too. */
 export function acceptEvidence(
 	app: AppDatabase,

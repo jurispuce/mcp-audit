@@ -19,8 +19,10 @@
 		options: Parameters<typeof NoteComposer>[1]['options'];
 		/** Called after a save, so the list can close the panel. */
 		onsaved?: () => void;
+		/** The planned evidence it is opened for (#216): ticked as what it answers from the start. */
+		answering?: string;
 	}
-	let { units, openEvidence = [], noteEvents, received, options, onsaved }: Props = $props();
+	let { units, openEvidence = [], noteEvents, received, options, onsaved, answering }: Props = $props();
 	const id = $props.id();
 	const one = $derived(units.length === 1);
 	const forWhom = $derived(one ? units[0]!.name : `${units.length} requirements`);
@@ -170,7 +172,7 @@
 							<legend>It answers</legend>
 							{#each openEvidence as x (x.id)}
 								<label class="au-check-row"
-									><input type="checkbox" name="item" value={x.id} />
+									><input type="checkbox" name="item" value={x.id} checked={x.id === answering} />
 									{#if x.refCode}<span class="au-ref">{x.refCode}</span>{/if}
 									{x.text} <span class="au-muted">({x.status})</span></label
 								>
