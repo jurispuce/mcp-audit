@@ -63,6 +63,8 @@ export interface JobContext {
 	 * from all their evidence, including what was added after fieldwork. "1" when set.
 	 */
 	redraft?: string;
+	/** propose_findings as a redraft (#212): what the auditor asks the redraft to take into account. */
+	instructions?: string;
 }
 
 export interface Job {
@@ -257,6 +259,8 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 			if (str(input.redraft)) {
 				if (!ctx.units) throw new ValidationError('Choose the findings to redraft.');
 				ctx.redraft = '1';
+				const say = str(input.instructions)?.trim();
+				if (say) ctx.instructions = say.slice(0, 2000);
 			}
 			const valueId = str(input.value_id);
 			if (valueId) {
