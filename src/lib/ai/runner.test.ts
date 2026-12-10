@@ -709,6 +709,32 @@ describe('A finding stays on its own requirement (#208)', () => {
 	});
 });
 
+describe('Proportionate evidence (#210)', () => {
+	it('judges a redraft afresh, weighs the auditor’s observation, and does not hold a heading at Not verified', () => {
+		const redraft = taskText('propose_findings', { unit_ids: 'a', redraft: '1' });
+		expect(redraft).toMatch(/Judge it afresh from all the evidence/);
+		expect(redraft).not.toMatch(/Keep the current value/);
+		for (const t of [
+			redraft,
+			taskText('propose_findings', { unit_ids: 'a,b' }),
+			taskText('propose_findings', { unit_id: 'a' }),
+			taskText('propose_findings', {})
+		]) {
+			expect(t).toMatch(/Reasonable assurance, not certainty/);
+			expect(t).toMatch(
+				/What the auditor saw, examined or took part in is objective evidence, not testimony/
+			);
+			expect(t).toMatch(/missing evidence never makes a non-conformity/);
+		}
+		expect(taskText('propose_findings', { unit_ids: 'a,b' })).toMatch(
+			/does not hold its heading at Not verified.*Name limitations by their L code/
+		);
+		const app_ = skillInstructions(app, 'propose_findings');
+		expect(app_).toMatch(/Reasonable assurance, not certainty/);
+		expect(app_).not.toMatch(/Keep the value when the new evidence does not change it/);
+	});
+});
+
 describe('Check the evidence with AI (#198)', () => {
 	it('describes the added images and proposes the links of what the auditor added on the row', async () => {
 		const item = listEvidence(app, e.id)[0]!;
