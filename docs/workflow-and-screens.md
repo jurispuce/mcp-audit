@@ -22,7 +22,7 @@ Five steps, each with substeps in the order the work is done (#115). One list in
 | 3.4 | Send and agree the plan | plan status is agreed | Plan, Audit plan |
 | 4.1 | Hold the meetings | every event held | Run, Today |
 | 4.2 | Link what arrives later | an event held and no transcript, photo, evidence or event file left unlinked | Run, Inbox |
-| 4.3 | Send the post-event reports | no evidence still planned, and a post-event report exported per held event | Run, All events |
+| 4.3 | Close the open evidence | no evidence still planned or promised; post-event reports are optional and do not gate it (#224) | Run, All events |
 | 5.1 | Review the proposed findings | every assessment unit has a finding beyond a proposal | Findings, Conclusions, Matrix |
 | 5.2 | Approve the findings | every assessment unit has an approved finding | Findings, To approve |
 | 5.3 | Export the findings report | a findings report (not a draft) exported | Findings, Conclusions |

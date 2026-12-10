@@ -269,8 +269,8 @@ export const STEPS: GuideStep[] = [
 			},
 			{
 				key: 'report',
-				title: 'Send the post-event reports',
-				text: 'Close what is still open: on Run, Evidence, mark what the auditee will not provide, with the reason, and record it as a limitation. Then export the post-event report for the people who attended: what was received, what is outstanding, who promised what.',
+				title: 'Close the open evidence',
+				text: 'Close what is still open: on Run, Evidence, mark what the auditee will not provide, with the reason, and record it as a limitation. If the people who attended should have it, export the post-event report: what was received, what is outstanding, who promised what. It is optional and does not hold the step open.',
 				screen: '/run/events'
 			}
 		],
