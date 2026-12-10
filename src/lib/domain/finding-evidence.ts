@@ -62,20 +62,27 @@ function noteEvent(app: AppDatabase, actor: Actor, engagementId: string, eventId
 	return ev;
 }
 
-/** The received date and report choice (#206), on every document just added or chosen. */
+/**
+ * The received date and report choice (#206). The report choice goes on every document just added or
+ * chosen; the date only on a new upload: a document received before keeps the date it was received.
+ */
 function recordReceipt(
 	app: AppDatabase,
 	actor: Actor,
 	engagementId: string,
 	artifacts: Artifact[],
+	uploaded: { artifact?: Artifact | null }[],
 	input: { receivedAt?: number | null; reportLate?: boolean }
 ): void {
-	if (input.receivedAt === undefined && input.reportLate === undefined) return;
-	for (const a of new Map(artifacts.map((x) => [x.id, x])).values())
+	const fresh = new Set(uploaded.flatMap((u) => (u.artifact ? [u.artifact.id] : [])));
+	for (const a of new Map(artifacts.map((x) => [x.id, x])).values()) {
+		const receivedAt = fresh.has(a.id) ? input.receivedAt : undefined;
+		if (receivedAt === undefined && input.reportLate === undefined) continue;
 		setReceipt(app, actor, engagementId, a.id, {
-			...(input.receivedAt !== undefined ? { receivedAt: input.receivedAt } : {}),
+			...(receivedAt !== undefined ? { receivedAt } : {}),
 			...(input.reportLate !== undefined ? { reportLate: input.reportLate } : {})
 		});
+	}
 }
 
 export interface MeetingInput {
@@ -159,7 +166,17 @@ export async function addFindingEvidence(
 	if (chosen.some((id) => !own.has(id)))
 		throw new ValidationError('Choose planned evidence of this requirement.', { items: 'Unknown' });
 	const newItem = (input.newItem ?? '').trim();
-	if (!chosen.length && !newItem && !meeting && !(input.eventId && note) && card.evidence.length)
+	// On Conclusions (#206) a document needs no choice: it becomes evidence of its own, named after it,
+	// and AI reads it to decide how it applies. Elsewhere the auditor says what it answers.
+	const documentOnly = input.afterFieldwork && (files.length > 0 || documents.length > 0);
+	if (
+		!chosen.length &&
+		!newItem &&
+		!meeting &&
+		!(input.eventId && note) &&
+		!documentOnly &&
+		card.evidence.length
+	)
 		throw new ValidationError('Choose the planned evidence it supports, or describe new planned evidence.', {
 			items: 'Required'
 		});
@@ -232,7 +249,11 @@ export async function addFindingEvidence(
 				event?.id ?? eventFor(app, actor, engagementId, card.requirementId, input.afterFieldwork);
 			items.push(
 				addEvidence(app, actor, engagementId, eventId, {
-					text: newItem || `Evidence the auditor added for ${ref}`,
+					text:
+						newItem ||
+						(documentOnly
+							? `${artifacts.map((a) => a.registerCode ?? a.displayName).join(', ')}, received for ${ref}`
+							: `Evidence the auditor added for ${ref}`),
 					kind: 'record',
 					requirement_ids: [card.requirementId],
 					scope_id: card.scopeId
@@ -244,7 +265,7 @@ export async function addFindingEvidence(
 			for (const item of items)
 				if (!linked.has(`${a.id}:${item}`))
 					addEvidenceLink(app, actor, engagementId, { artifactId: a.id, evidenceItemId: item, sufficiency });
-		recordReceipt(app, actor, engagementId, artifacts, input);
+		recordReceipt(app, actor, engagementId, artifacts, uploaded, input);
 		// The finding now rests on it too; "all of it" (no items named) already includes it. An approved
 		// finding is left as it is: the redraft names the evidence it relies on (#206).
 		const f = card.finding;
@@ -357,7 +378,7 @@ export async function addUnitsEvidence(
 				evidenceItemId: item.id,
 				sufficiency: input.sufficiency ?? 'supports'
 			});
-		recordReceipt(app, actor, engagementId, artifacts, input);
+		recordReceipt(app, actor, engagementId, artifacts, uploaded, input);
 		return {
 			artifacts,
 			itemId: item.id,

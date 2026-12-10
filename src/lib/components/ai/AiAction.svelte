@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import Icon from '../Icon.svelte';
@@ -84,10 +84,13 @@
 		timer = setTimeout(() => poll(id), 1000);
 	}
 
-	onMount(() => {
+	// Follow a job of this action that is already running here, including one a form just started
+	// (Save and redraft with AI, #206), so the button shows its progress instead of offering a second run.
+	$effect(() => {
 		const existing = ai?.running.find((r) => r.action === action && sameContext(r.context));
-		if (existing) {
+		if (existing && job?.id !== existing.id && job?.status !== 'running') {
 			job = { id: existing.id, status: 'running', steps: [], summary: null, error: null, model: '' };
+			clearTimeout(timer);
 			poll(existing.id);
 		}
 	});

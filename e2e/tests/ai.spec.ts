@@ -908,6 +908,12 @@ test('Conclusions: evidence after fieldwork on the row, a note on the Post-audit
 	await expect(panel.getByRole('radio', { name: /After fieldwork/ })).toBeChecked();
 	await panel.getByRole('button', { name: 'Save and redraft with AI' }).click();
 	await expect(panel.getByRole('status')).toContainText('Evidence added');
+	// The AI button follows the redraft the save started, rather than offering a second run that is refused;
+	// the form starts again with its defaults chosen.
+	await expect(panel.getByTestId('ai-redraft')).not.toHaveAttribute('data-status', 'idle');
+	await expect(panel.getByTestId('ai-redraft')).not.toContainText('already running');
+	await expect(panel.getByRole('radio', { name: /After fieldwork/ })).toBeChecked();
+	await expect(panel.getByLabel('Note')).toHaveValue('');
 
 	// The redraft waits beside the approved finding; the auditor compares and accepts it.
 	await expect(async () => {
@@ -923,7 +929,7 @@ test('Conclusions: evidence after fieldwork on the row, a note on the Post-audit
 	await expect(table).toContainText('No reasonable assurance');
 	await expect(table).toContainText('Redrafted: the evidence added after fieldwork');
 	await row.getByTestId('accept-redraft').click();
-	await expect(page.getByRole('status').first()).toContainText('approved as redrafted');
+	await expect(page.getByRole('status').first()).toContainText('approved as you concluded it');
 	await list.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^All/ }).click();
 	await list
 		.getByRole('group', { name: 'Kind of fix' })

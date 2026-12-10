@@ -57,7 +57,13 @@ export const load: PageServerLoad = ({ params, url }) => {
 		.reverse();
 	const received = listArtifacts(app, params.e)
 		.filter((a) => a.state === 'received' && a.kind !== 'generated_report')
-		.map((a) => ({ id: a.id, code: a.registerCode, name: a.displayName }))
+		.map((a) => ({
+			id: a.id,
+			code: a.registerCode,
+			name: a.displayName,
+			// When it was received (#206): reusing it keeps this date.
+			receivedAt: (a.receivedAt ?? a.createdAt).toISOString()
+		}))
 		.reverse();
 	// What came after fieldwork (#206): the Post-audit review's notes and evidence.
 	const afterFieldwork = postAudit
@@ -270,9 +276,10 @@ export const actions: Actions = {
 		try {
 			const f = acceptRevision(appDatabase(), uiActor(locals), params.e, String(data.get('id')), {
 				...(data.has('statement') ? { statement: String(data.get('statement') ?? '') } : {}),
-				...(data.has('rationale') ? { rationale: String(data.get('rationale') ?? '') } : {})
+				...(data.has('rationale') ? { rationale: String(data.get('rationale') ?? '') } : {}),
+				...(data.get('finding_value_id') ? { findingValueId: String(data.get('finding_value_id')) } : {})
 			});
-			return { success: `${f.refCode ?? 'The finding'} is approved as redrafted.` };
+			return { success: `${f.refCode ?? 'The finding'} is approved as you concluded it.` };
 		} catch (e) {
 			return formFailure(e);
 		}

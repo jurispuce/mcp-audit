@@ -15,7 +15,14 @@ import {
 	SUFFICIENCY,
 	type Mention
 } from '#lib/domain/execution.ts';
-import { proposeFinding, proposeFindingGap, unitCard, unitCards } from '#lib/domain/findings.ts';
+import {
+	proposeFinding,
+	proposeFindingGap,
+	relatedUnits,
+	unitCard,
+	unitCards,
+	type RelatedUnit
+} from '#lib/domain/findings.ts';
 import { proposeExclusion } from '#lib/domain/exclusions.ts';
 import { assertAiAllowed } from '#lib/domain/guards.ts';
 import { getEngagementArtifact } from '#lib/domain/artifacts.ts';
@@ -384,7 +391,7 @@ export function registerRunTools(
 		{
 			title: 'Get an assessment unit',
 			description:
-				"Everything to reach a finding for one unit: the pinned requirement text, criticality, planned evidence with status and links (locator, excerpt, sufficiency), the auditee's internal rules, suspected issues, and the current finding.",
+				"Everything to reach a finding for one unit: the pinned requirement text, criticality, planned evidence with status and links (locator, excerpt, sufficiency), the auditee's internal rules, suspected issues, and the current finding. `related` names the heading it sits under, the sub-requirements it heads and other units whose findings rely on the same evidence, each with its finding in short: conclude on this requirement's own wording and refer to those findings by F code instead of retelling them.",
 			inputSchema: { engagement_id: engagementId, unit_id: z.string().min(1) },
 			annotations: { readOnlyHint: true }
 		},
@@ -449,6 +456,14 @@ export function registerRunTools(
 						...(c.finding.proposedRevision ? { proposed_redraft: c.finding.proposedRevision } : {}),
 						version: c.finding.version
 					},
+					related: related(
+						relatedUnits(
+							app,
+							e.id,
+							c.unitId,
+							c.evidence.map((x) => x.id)
+						)
+					),
 					finding_scale: findingScaleOf(app, e.id).map((v) => ({
 						code: v.code,
 						label: v.label,
@@ -792,4 +807,24 @@ export function registerRunTools(
 				return { artifact_id: a.id, filename: a.filename };
 			})
 	);
+}
+
+/** The units around one, for get_assessment_unit: what its finding must not retell. */
+function related(r: { parent: RelatedUnit | null; children: RelatedUnit[]; sameEvidence: RelatedUnit[] }) {
+	const short = (u: RelatedUnit) => ({
+		unit_id: u.unitId,
+		ref: u.refCode,
+		title: u.title,
+		finding: u.finding && {
+			ref: u.finding.refCode,
+			value: u.finding.value,
+			status: u.finding.status,
+			statement: u.finding.statement
+		}
+	});
+	return {
+		heading: r.parent && short(r.parent),
+		sub_requirements: r.children.map(short),
+		same_evidence: r.sameEvidence.map(short)
+	};
 }

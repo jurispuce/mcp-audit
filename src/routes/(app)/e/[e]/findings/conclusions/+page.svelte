@@ -109,6 +109,7 @@
 		noteEvents={data.noteEvents}
 		received={data.received}
 		mentions={data.mentions}
+		scale={data.scale}
 	/>
 	<section class="au-item" aria-labelledby="checks-title" data-testid="report-checks">
 		<h3 class="au-section__title" id="checks-title">

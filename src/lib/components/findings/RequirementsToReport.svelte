@@ -53,10 +53,16 @@
 		multipleScopes: boolean;
 		/** Add evidence (#206): the held events a note can belong to, documents received, what @ offers. */
 		noteEvents: { id: string; title: string; date: string | null; code: string | null }[];
-		received: { id: string; code: string | null; name: string }[];
+		received: { id: string; code: string | null; name: string; receivedAt: string }[];
 		mentions: Parameters<typeof AddEvidencePanel>[1]['options'];
+		/** The engagement's finding scale: the auditor's own value when reviewing a redraft (#208). */
+		scale: { id: string; code: string; label: string }[];
 	}
-	let { rows, cards, limitations, base, multipleScopes, noteEvents, received, mentions }: Props = $props();
+	let { rows, cards, limitations, base, multipleScopes, noteEvents, received, mentions, scale }: Props =
+		$props();
+	/** The value the auditor picks while reviewing a redraft, by finding; AI's until changed. */
+	let rdValue = $state<Record<string, string>>({});
+	const NO_STATEMENT = ['c', 'cp', 'cn', 'na'];
 
 	const KINDS: { key: Kind; label: string }[] = [
 		{ key: 'redraft', label: 'Redraft to review' },
@@ -609,6 +615,8 @@
 								</div>
 							{:else if open.mode === 'redraft' && r.revision && r.findingId}
 								{@const rv = r.revision}
+								{@const proposedCode = rv.proposed.value?.code ?? ''}
+								{@const chosenCode = rdValue[r.findingId] ?? proposedCode}
 								{@const lines = [
 									['Finding', rv.now.value?.label ?? '—', rv.proposed.value?.label ?? '—'],
 									['Rationale', rv.now.rationale ?? '—', rv.proposed.rationale ?? '—'],
@@ -632,22 +640,51 @@
 											<span class="au-redraft__new" role="cell">{after}</span>
 										{/each}
 									</div>
-									{#if rv.proposed.value && !['c', 'cp', 'cn', 'na'].includes(rv.proposed.value.code)}
+									<p class="au-muted">
+										AI's redraft is where you start. Your conclusion decides: change the value, the rationale
+										or the statement to what the evidence shows as you read it.
+									</p>
+									<div class="au-field">
+										<label for="{fid(r)}-rd-v">Your conclusion</label>
+										<select
+											id="{fid(r)}-rd-v"
+											name="finding_value_id"
+											value={scale.find((v) => v.code === chosenCode)?.id ?? ''}
+											onchange={(ev) => {
+												const v = scale.find((x) => x.id === (ev.currentTarget as HTMLSelectElement).value);
+												if (v) rdValue[r.findingId!] = v.code;
+											}}
+										>
+											{#each scale as v (v.id)}<option value={v.id}
+													>{v.label}{v.code === proposedCode ? ' (AI)' : ''}</option
+												>{/each}
+										</select>
+									</div>
+									<div class="au-field">
+										<label for="{fid(r)}-rd-ra">Rationale</label>
+										<textarea
+											id="{fid(r)}-rd-ra"
+											name="rationale"
+											rows="6"
+											defaultValue={rv.proposed.rationale ?? ''}></textarea>
+									</div>
+									{#if !NO_STATEMENT.includes(chosenCode)}
 										<div class="au-field">
-											<label for="{fid(r)}-rd-st">Statement for the report · edit before you accept</label>
+											<label for="{fid(r)}-rd-st">Statement for the report</label>
 											<textarea
 												id="{fid(r)}-rd-st"
 												name="statement"
 												rows="4"
-												defaultValue={rv.proposed.statement ?? ''}></textarea>
+												defaultValue={rv.proposed.statement ?? rv.now.statement ?? ''}></textarea>
 										</div>
 									{/if}
 									<p class="au-muted">
-										Accepting approves it again as redrafted; the history keeps the approved version.
+										Approving replaces the approved finding; the history keeps the approved version.
 									</p>
 									<div class="au-row au-wrap">
 										<button class="au-btn au-btn--primary" type="submit" data-testid="accept-redraft"
-											>Accept and approve {r.findingCode ?? ''}</button
+											>{chosenCode === proposedCode ? 'Accept and approve' : 'Approve my conclusion'}
+											{r.findingCode ?? ''}</button
 										>
 										<button class="au-btn" type="submit" formaction="?/rejectRedraft" formnovalidate
 											>Reject the redraft</button

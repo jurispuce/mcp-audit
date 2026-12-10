@@ -236,6 +236,20 @@ test('Requirements to report: one late document for several selected, with when 
 	await expect(page.getByTestId('conclusion-figures')).toContainText('in Post-audit review');
 	// Part 3 of the report names it with the date it was received.
 	await expect(page.getByTestId('report-preview')).toContainText('2026-12-08');
+
+	// The same document, already received, is found for another requirement by typing part of its name,
+	// and keeps the date it was received.
+	await bar.getByRole('button', { name: 'Clear' }).click();
+	const third = rows.nth(2);
+	await third.getByRole('button', { name: /^Add evidence: / }).click();
+	const again = third.getByTestId('add-evidence-panel');
+	await again.getByLabel('Or one already received').fill('hr-pack');
+	await again.getByRole('button', { name: /hr-pack\.txt/ }).click();
+	await expect(again.getByTestId(/-doc-chosen$/)).toContainText('hr-pack.txt');
+	await expect(again.getByTestId('received-on')).toContainText('2026');
+	await expect(again.getByLabel('Received on')).toHaveCount(0);
+	await again.getByRole('button', { name: 'Save only' }).click();
+	await expect(again.getByRole('status')).toContainText('Evidence added');
 });
 
 test('while deciding a finding, the auditor adds a note and a screenshot as evidence (#179)', async ({

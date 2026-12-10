@@ -66,6 +66,7 @@ Finish with the summary: counts per finding value, units with no reasonable assu
 
 ## Judgement notes
 
+- **One requirement, one conclusion.** Conclude only on the unit's own wording and cite only the evidence that bears on it. `get_assessment_unit` gives `related`: the heading it sits under, its sub-requirements and other units whose findings rely on the same evidence. Do not retell their facts, gaps or limitations; refer to them by F code. Write a shared gap out once, on the requirement whose wording it fails most directly, and share one limitation. A heading whose obligations all sit in sub-requirements assessed here is concluded through them in one sentence, naming them, with only what the heading itself adds; if it adds nothing, suggest to the auditor that they exclude it as covered by its sub-requirements. Assess the sub-requirements before their heading.
 - A suspected issue is a lead, not evidence. It blocks proposing conformity until checked, and it cannot support a non-conformity alone. A suspected issue that was checked and not confirmed as a breach is usually an observation.
 - Proposed (unreviewed) links may inform your reading, but say that the finding depends on them.
 - Be willing to say "conformity". Hedging every unit into an auditor note or observation makes the report useless; an observation names a concrete weakness and the evidence for it.

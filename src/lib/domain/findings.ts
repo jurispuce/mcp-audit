@@ -560,6 +560,88 @@ export function unitCard(app: AppDatabase, engagementId: string, unitId: string)
 	return cardBuilder(app, engagementId)(u);
 }
 
+/** A unit near another one, with its finding in short: what AI must not repeat. */
+export interface RelatedUnit {
+	unitId: string;
+	refCode: string;
+	title: string;
+	finding: {
+		refCode: string | null;
+		value: string | null;
+		status: Finding['status'];
+		statement: string | null;
+	} | null;
+}
+
+/**
+ * The units around one unit, in the same scope, so a finding stays on its own requirement and does not
+ * retell the others: the heading it sits under, the sub-requirements it heads (by the library's parent
+ * link, or by reference, 7 over 7.1), and other units whose findings rely on the same evidence.
+ */
+export function relatedUnits(
+	app: AppDatabase,
+	engagementId: string,
+	unitId: string,
+	/** The unit's planned evidence, which the caller usually has already. */
+	ownEvidenceIds: string[] = []
+): { parent: RelatedUnit | null; children: RelatedUnit[]; sameEvidence: RelatedUnit[] } {
+	const units = listAssessmentUnits(app, engagementId);
+	const self = units.find((u) => u.id === unitId);
+	if (!self) throw new NotFoundError('Assessment unit not found');
+	const peers = units.filter((u) => u.id !== unitId && u.scopeId === self.scopeId && !u.excludedReason);
+	const ids = [self, ...peers].map((u) => u.requirementId);
+	const reqs = new Map(
+		(
+			app.sqlite
+				.prepare(
+					`SELECT id, source_id, parent_id FROM requirement WHERE id IN (${ids.map(() => '?').join(',')})`
+				)
+				.all(...ids) as { id: string; source_id: string; parent_id: string | null }[]
+		).map((r) => [r.id, r])
+	);
+	const me = reqs.get(self.requirementId);
+	const sameSource = (u: AssessmentUnit) => reqs.get(u.requirementId)?.source_id === me?.source_id;
+	const under = (ref: string, head: string) => ref.startsWith(`${head}.`) || ref.startsWith(`${head}(`);
+	const findings = new Map(listFindings(app, engagementId).map((f) => [f.unitId, f]));
+	const short = (u: AssessmentUnit): RelatedUnit => {
+		const f = findings.get(u.id);
+		return {
+			unitId: u.id,
+			refCode: u.refCode,
+			title: u.title,
+			finding: f
+				? {
+						refCode: f.refCode,
+						value: f.value?.code ?? null,
+						status: f.status,
+						statement: f.statement && f.statement.length > 300 ? `${f.statement.slice(0, 300)}…` : f.statement
+					}
+				: null
+		};
+	};
+	const parentUnit =
+		peers.find((u) => u.requirementId === me?.parent_id) ??
+		peers
+			.filter((u) => sameSource(u) && under(self.refCode, u.refCode))
+			.sort((a, b) => b.refCode.length - a.refCode.length)[0];
+	const children = peers.filter(
+		(u) =>
+			reqs.get(u.requirementId)?.parent_id === self.requirementId ||
+			(sameSource(u) && under(u.refCode, self.refCode))
+	);
+	const near = new Set([parentUnit?.id, ...children.map((u) => u.id)]);
+	const mine = new Set(findings.get(unitId)?.evidenceItemIds ?? []);
+	const evidenceIds = new Set([...mine, ...ownEvidenceIds]);
+	const sameEvidence = peers.filter(
+		(u) => !near.has(u.id) && (findings.get(u.id)?.evidenceItemIds ?? []).some((x) => evidenceIds.has(x))
+	);
+	return {
+		parent: parentUnit ? short(parentUnit) : null,
+		children: children.slice(0, 40).map(short),
+		sameEvidence: sameEvidence.slice(0, 12).map(short)
+	};
+}
+
 // ---- Commands
 
 export interface FindingInput {
@@ -864,7 +946,8 @@ export function acceptRevision(
 	actor: Actor,
 	engagementId: string,
 	id: string,
-	edits: { statement?: string | null; rationale?: string | null } = {}
+	/** The auditor's own conclusion (#208): AI's redraft is where it starts, not what it must be. */
+	edits: { statement?: string | null; rationale?: string | null; findingValueId?: string } = {}
 ): Finding {
 	requireHuman(actor, 'Accepting a redraft');
 	if (actor.channel !== 'ui') throw new ForbiddenError('Approving a finding is done in the app.');
@@ -875,6 +958,9 @@ export function acceptRevision(
 		if (f.status === 'approved') f = reopenFinding(app, actor, engagementId, id);
 		const statement = edits.statement !== undefined ? str(edits.statement) || null : r.statement;
 		const rationale = edits.rationale !== undefined ? str(edits.rationale) || null : r.rationale;
+		const valueId = edits.findingValueId || r.findingValueId;
+		if (!findingScaleOf(app, engagementId).some((v) => v.id === valueId))
+			throw new ValidationError('Choose a value of the engagement’s scale.', { finding_value_id: 'Unknown' });
 		updateEntity(
 			app,
 			actor,
@@ -882,7 +968,7 @@ export function acceptRevision(
 			id,
 			f.version,
 			{
-				finding_value_id: r.findingValueId,
+				finding_value_id: valueId,
 				rationale,
 				statement,
 				recommendation: r.recommendation,
