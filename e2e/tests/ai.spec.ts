@@ -908,9 +908,9 @@ test('Conclusions: evidence after fieldwork on the row, a note on the Post-audit
 	await expect(panel.getByRole('radio', { name: /After fieldwork/ })).toBeChecked();
 	await panel.getByRole('button', { name: 'Save and redraft with AI' }).click();
 	await expect(panel.getByRole('status')).toContainText('Evidence added');
-	// The AI button follows the redraft the save started, rather than offering a second run that is refused;
-	// the form starts again with its defaults chosen.
-	await expect(panel.getByTestId('ai-redraft')).not.toHaveAttribute('data-status', 'idle');
+	// The AI button follows the redraft the save started, rather than offering a second run that is refused
+	// (the test model can finish before the button looks, so its status is not checked); the form starts
+	// again with its defaults chosen.
 	await expect(panel.getByTestId('ai-redraft')).not.toContainText('already running');
 	await expect(panel.getByRole('radio', { name: /After fieldwork/ })).toBeChecked();
 	await expect(panel.getByLabel('Note')).toHaveValue('');

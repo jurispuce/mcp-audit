@@ -280,20 +280,29 @@ test('on the requirement page, its evidence is edited, unlinked and linked again
 	await expect(page.getByRole('status')).toContainText(`${code} saved.`);
 	await expect(rq.getByTestId(`rq-ev-${code}`)).toContainText('Promised');
 
-	// Unlink, and link it again by typing its code.
-	await rq
-		.getByTestId(`rq-ev-${code}`)
-		.getByRole('button', { name: /^Unlink from / })
-		.click();
-	await expect(page.getByRole('status')).toContainText(`${code} unlinked`);
+	// Provide it: the add-evidence form opens on the row, this item already ticked as what it answers.
+	const row = rq.getByTestId(`rq-ev-${code}`);
+	await row.getByRole('button', { name: 'Provide it' }).click();
+	await expect(row.getByRole('checkbox', { name: new RegExp(code) })).toBeChecked();
+	await row.getByRole('button', { name: 'Close', exact: true }).click();
+
+	// Will not be provided, with the reason, in one step.
+	await row.getByRole('button', { name: 'Will not be provided' }).click();
+	await row.getByLabel(`Why ${code} will not be provided`).fill('The auditee has no such record.');
+	await row.getByRole('button', { name: `Close ${code} as will not be provided` }).click();
+	await expect(page.getByRole('status')).toContainText(`${code} saved.`);
+	await expect(row).toContainText('Will not be provided');
+
+	// Not needed for this requirement: it leaves the list (unlinked, or removed when nothing else uses it).
+	await row.getByRole('button', { name: /^Not needed for / }).click();
+	await expect(page.getByRole('status')).toContainText(code);
 	await expect(items).toHaveCount(before - 1);
-	await rq.getByLabel(/^Link planned evidence to /).fill(code);
-	await rq
-		.getByRole('button', { name: new RegExp(`^${code} `) })
-		.first()
-		.click();
+
+	// Link planned evidence back by typing.
+	await rq.getByLabel(/^Link planned evidence to /).fill('EV-');
+	await rq.getByRole('list', { name: 'Matches' }).getByRole('button').first().click();
 	await rq.getByRole('button', { name: /^Link to / }).click();
-	await expect(page.getByRole('status')).toContainText(`${code} linked.`);
+	await expect(page.getByRole('status')).toContainText('linked.');
 	await expect(items).toHaveCount(before);
 });
 

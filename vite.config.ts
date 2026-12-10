@@ -6,6 +6,8 @@ export default defineConfig({
 	plugins: [
 		sveltekit({
 			adapter: adapter({ out: 'build', precompress: true }),
+			// An open tab learns of a new deploy within a minute (#216); AppShell offers a reload.
+			version: { pollInterval: 60_000 },
 			// The cross-site form check is applied in src/hooks.server.ts instead (isCrossSiteFormPost), so
 			// the OAuth token endpoint can take form posts from other servers. '*' only turns off the
 			// built-in copy; forms still must post from the app's own origin.

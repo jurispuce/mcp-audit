@@ -55,6 +55,8 @@
 	let adding = $state(false);
 	// The evidence of this requirement (#214): edit one, unlink one, link another.
 	let editing = $state<string | null>(null);
+	let providing = $state<string | null>(null);
+	let closing = $state<string | null>(null);
 	let evStatus = $state<Record<string, string>>({});
 	let linkChosen = $state(false);
 	let linkKey = $state(0);
@@ -275,6 +277,7 @@
 						{#each card.evidence as x (x.id)}
 							{@const meta = data.evidence[x.id]}
 							{@const relied = f?.evidenceItemIds.includes(x.id)}
+							{@const open = x.status !== 'received'}
 							<li class="au-rq__ev" data-testid="rq-ev-{x.refCode ?? x.id}">
 								<div class="au-rq__evrow">
 									<a
@@ -295,24 +298,100 @@
 									<span class="au-badge">{statusLabel(x.status)}</span>
 								</div>
 								<div class="au-row au-wrap">
+									{#if open}
+										<button
+											type="button"
+											class="au-btn au-btn--small au-btn--primary"
+											aria-expanded={providing === x.id}
+											onclick={() => {
+												providing = providing === x.id ? null : x.id;
+												closing = null;
+												editing = null;
+											}}>{providing === x.id ? 'Close' : 'Provide it'}</button
+										>
+										{#if x.status !== 'missing'}<button
+												type="button"
+												class="au-btn au-btn--small"
+												aria-expanded={closing === x.id}
+												onclick={() => {
+													closing = closing === x.id ? null : x.id;
+													providing = null;
+													editing = null;
+												}}>Will not be provided</button
+											>{/if}
+									{/if}
 									<button
 										type="button"
 										class="au-btn au-btn--small"
 										aria-expanded={editing === x.id}
-										onclick={() => (editing = editing === x.id ? null : x.id)}
-										>{editing === x.id ? 'Close' : 'Edit'}</button
+										onclick={() => {
+											editing = editing === x.id ? null : x.id;
+											providing = null;
+											closing = null;
+										}}>{editing === x.id ? 'Close' : 'Edit'}</button
 									>
-									<form method="POST" action="?/evidenceUnlink" use:enhance={keep}>
+									<form
+										method="POST"
+										action={open ? '?/evidenceNotNeeded' : '?/evidenceUnlink'}
+										use:enhance={keep}
+									>
 										<input type="hidden" name="id" value={x.id} />
 										<input type="hidden" name="requirement" value={card.requirementId} />
-										<button class="au-btn au-btn--small au-btn--ghost" type="submit"
-											>Unlink from {row.refCode}</button
+										<button
+											class="au-btn au-btn--small au-btn--ghost"
+											type="submit"
+											title={open
+												? meta?.shared
+													? 'Other requirements still use it: it is unlinked from this one only.'
+													: 'Nothing else uses it: it is removed from the plan. History keeps it.'
+												: undefined}
+											>{open ? `Not needed for ${row.refCode}` : `Unlink from ${row.refCode}`}</button
 										>
 									</form>
 									{#if relied}<span class="au-muted"
-											>{f?.refCode ?? 'The finding'} relies on it; unlinking leaves the finding as it is.</span
+											>{f?.refCode ?? 'The finding'} relies on it; this leaves the finding as it is.</span
 										>{/if}
 								</div>
+								{#if providing === x.id}
+									<div class="au-rq__evedit">
+										<AddEvidencePanel
+											units={[{ unitId: row.unitId, name }]}
+											openEvidence={[
+												{ id: x.id, refCode: x.refCode ?? null, text: x.text, status: x.status }
+											]}
+											answering={x.id}
+											noteEvents={data.noteEvents}
+											received={data.received}
+											options={data.mentions}
+											onsaved={() => (providing = null)}
+										/>
+									</div>
+								{/if}
+								{#if closing === x.id && meta}
+									<form
+										method="POST"
+										action="?/evidenceEdit"
+										class="au-rq__evedit"
+										use:enhance={() =>
+											async ({ result, update }) => {
+												await update({ reset: false });
+												if (result.type === 'success') closing = null;
+											}}
+									>
+										<input type="hidden" name="id" value={x.id} />
+										<input type="hidden" name="base_version" value={meta.version} />
+										<input type="hidden" name="status" value="missing" />
+										<div class="au-field">
+											<label for="ev-{x.id}-close">Why {x.refCode ?? 'it'} will not be provided</label>
+											<textarea id="ev-{x.id}-close" name="closed_reason" rows="2" required></textarea>
+										</div>
+										<div class="au-row au-wrap">
+											<button class="au-btn au-btn--primary" type="submit"
+												>Close {x.refCode ?? 'it'} as will not be provided</button
+											>
+										</div>
+									</form>
+								{/if}
 								{#if editing === x.id && meta}
 									<form
 										method="POST"

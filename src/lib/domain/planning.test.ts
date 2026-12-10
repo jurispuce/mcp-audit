@@ -23,6 +23,7 @@ import {
 	removeEvent,
 	setEventRequirement,
 	setEvidenceRequirement,
+	dropEvidenceFor,
 	setPlanStatus,
 	updateEvent,
 	updateEvidence
@@ -339,5 +340,25 @@ describe('evidence linked from the requirement page (#214)', () => {
 		expect(listEvidence(app, e.id).map((y) => y.id)).toContain(x.id);
 		expect(getItemHistory(app, 'evidence_item', x.id).length).toBeGreaterThanOrEqual(3);
 		expect(() => setEvidenceRequirement(app, human, e.id, 'nope', req('i'), true)).toThrow(/not found/);
+	});
+});
+
+describe('evidence a requirement does not need (#216)', () => {
+	it('unlinks it while another requirement uses it, and removes it from the plan when none does', () => {
+		const ev = addEvent(app, human, e.id, {
+			title: 'Access interview',
+			format: 'interview',
+			date: '2026-11-17'
+		});
+		const x = addEvidence(app, human, e.id, ev.id, {
+			text: 'Leaver list 2026',
+			requirement_ids: [req('i'), req('j')]
+		});
+		const first = dropEvidenceFor(app, human, e.id, x.id, req('i'));
+		expect(first.removed).toBe(false);
+		expect(first.item.requirementIds).toEqual([req('j')]);
+		const second = dropEvidenceFor(app, human, e.id, x.id, req('j'));
+		expect(second.removed).toBe(true);
+		expect(listEvidence(app, e.id).map((y) => y.id)).not.toContain(x.id);
 	});
 });
