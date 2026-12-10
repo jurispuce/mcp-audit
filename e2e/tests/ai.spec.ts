@@ -258,8 +258,8 @@ test('Conclusions: a requirement without a statement opens with its evidence and
 	await expect(row).toContainText('Proposed by AI');
 	await expect(rows.nth(1)).not.toContainText('Proposed by AI');
 	await box.fill(`${await box.inputValue()} Edited.`);
-	await row.getByRole('button', { name: 'Accept the statement' }).click();
-	await expect(page.getByRole('status')).toContainText('statement added');
+	await row.getByRole('button', { name: /^Save this statement to / }).click();
+	await expect(page.getByRole('status')).toContainText('statement saved');
 	await expect(rows).toHaveCount(1);
 	await expect(page.getByRole('list', { name: 'Conclusions' })).toContainText('(DOC-01). Edited.');
 

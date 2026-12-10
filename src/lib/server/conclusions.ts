@@ -1,14 +1,15 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { startJob } from '#lib/ai/runner.ts';
 import { listArtifacts } from '#lib/domain/artifacts.ts';
-import { listEvents } from '#lib/domain/planning.ts';
+import { listEvents, setEvidenceRequirement, updateEvidence } from '#lib/domain/planning.ts';
 import { addFindingEvidence, addUnitsEvidence, NOTE_KINDS } from '#lib/domain/finding-evidence.ts';
 import { acceptRevision, rejectRevision } from '#lib/domain/findings.ts';
 import type { Sufficiency } from '#lib/domain/execution.ts';
+import { ValidationError } from '#lib/domain/errors.ts';
 import type { AppDatabase } from '#lib/db/client.ts';
 import { loadConfig } from '#lib/server/config.ts';
 import { appDatabase } from '#lib/server/db.ts';
-import { formFailure, uiActor } from '#lib/server/http.ts';
+import { formFailure, formValues, uiActor } from '#lib/server/http.ts';
 
 /**
  * Adding evidence after fieldwork and reviewing AI's redraft (#206), shared by Conclusions and the
@@ -133,6 +134,67 @@ export const conclusionActions = {
 		try {
 			const f = rejectRevision(appDatabase(), uiActor(locals), String(params.e), String(data.get('id')));
 			return { success: `${f.refCode ?? 'The finding'}: redraft rejected; the approved finding stays.` };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	// The evidence of one requirement, worked on from its page (#214): edit what to obtain and its status.
+	evidenceEdit: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		const values = formValues(data, ['text', 'status', 'promised_by', 'promised_due', 'closed_reason', 'id']);
+		try {
+			const status = values.status;
+			const x = updateEvidence(
+				appDatabase(),
+				uiActor(locals),
+				String(params.e),
+				String(data.get('id')),
+				Number(data.get('base_version')),
+				{
+					text: values.text,
+					status,
+					...(status === 'promised'
+						? { promised_by: values.promised_by || null, promised_due: values.promised_due || null }
+						: {}),
+					...(status === 'missing' ? { closed_reason: values.closed_reason || null } : {})
+				}
+			);
+			return { success: `${x.refCode ?? 'The evidence'} saved.`, evidence: x.id };
+		} catch (e) {
+			return formFailure(e, values);
+		}
+	},
+	// Link planned evidence to the requirement, or unlink it (#214).
+	evidenceLink: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		try {
+			const id = String(data.get('evidence') ?? '');
+			if (!id) return formFailure(new ValidationError('Choose the planned evidence to link.'));
+			const x = setEvidenceRequirement(
+				appDatabase(),
+				uiActor(locals),
+				String(params.e),
+				id,
+				String(data.get('requirement')),
+				true
+			);
+			return { success: `${x.refCode ?? 'The evidence'} linked.` };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	evidenceUnlink: async ({ request, locals, params }: RequestEvent) => {
+		const data = await request.formData();
+		try {
+			const x = setEvidenceRequirement(
+				appDatabase(),
+				uiActor(locals),
+				String(params.e),
+				String(data.get('id')),
+				String(data.get('requirement')),
+				false
+			);
+			return { success: `${x.refCode ?? 'The evidence'} unlinked; it stays on its event.` };
 		} catch (e) {
 			return formFailure(e);
 		}

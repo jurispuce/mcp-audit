@@ -878,6 +878,28 @@ export function updateEvidence(
 	return listEvidence(app, engagementId).find((x) => x.id === id)!;
 }
 
+/**
+ * Link planned evidence to a requirement, or unlink it (#214), from the requirement page. The item stays on
+ * its event with its other requirements; a finding that relies on it keeps it until the finding is changed.
+ */
+export function setEvidenceRequirement(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	evidenceId: string,
+	requirementId: string,
+	linked: boolean
+): EvidenceItem {
+	const x = listEvidence(app, engagementId).find((e) => e.id === evidenceId);
+	if (!x) throw new NotFoundError('Planned evidence not found');
+	const has = x.requirementIds.includes(requirementId);
+	if (has === linked) return x;
+	const ids = linked
+		? [...x.requirementIds, requirementId]
+		: x.requirementIds.filter((r) => r !== requirementId);
+	return updateEvidence(app, actor, engagementId, evidenceId, x.version, { requirement_ids: ids });
+}
+
 /** Accept one drafted evidence item. Accepting it under a drafted event accepts the event too. */
 export function acceptEvidence(
 	app: AppDatabase,

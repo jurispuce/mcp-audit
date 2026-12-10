@@ -275,7 +275,11 @@
 			<form method="POST" action="?/fillGap" class="au-form" use:enhance={keep} data-testid="add-statement">
 				<input type="hidden" name="id" value={f.id} /><input type="hidden" name="gap" value="statement" />
 				<div class="au-field au-wide">
-					<label for="{id}-add-statement">No statement yet</label>
+					<label for="{id}-add-statement"
+						>{f.proposedStatement
+							? 'Statement proposed by AI · not saved yet'
+							: 'Statement · none yet'}</label
+					>
 					{#key f.proposedStatement}<textarea
 							id="{id}-add-statement"
 							name="statement"
@@ -284,15 +288,25 @@
 							aria-describedby="{id}-add-statement-hint"></textarea>{/key}
 					<span class="au-muted" id="{id}-add-statement-hint"
 						>{f.proposedStatement
-							? 'Drafted by AI from the rationale. Edit it if needed, then add it.'
-							: 'The fact found, for the report. The grade and the approval stay as they are.'}</span
+							? `Drafted by AI from the rationale. Edit it if needed, then save it to ${f.refCode ?? 'the finding'}. The grade and the approval stay as they are.`
+							: `Write the fact found, for the report, then save it to ${f.refCode ?? 'the finding'}. The grade and the approval stay as they are.`}</span
 					>
 				</div>
 				<div class="au-row au-wrap au-wide">
-					<button class="au-btn au-btn--small" type="submit">Add statement</button>
+					<button class="au-btn au-btn--small au-btn--primary" type="submit"
+						>{f.proposedStatement ? 'Save this statement to' : 'Save statement to'}
+						{f.refCode ?? 'the finding'}</button
+					>
+					{#if f.proposedStatement}<button
+							class="au-btn au-btn--small au-btn--ghost"
+							type="submit"
+							formaction="?/reviewGap"
+							name="verdict"
+							value="reject">Discard AI's draft</button
+						>{/if}
 					<AiAction
 						action="complete_findings"
-						label="Draft it with AI"
+						label={f.proposedStatement ? 'Draft again with AI' : 'Draft it with AI'}
 						testid="ai-statement"
 						context={{ gap: 'statement', unit_id: card.unitId }}
 					/>

@@ -134,8 +134,8 @@ test('Requirements to report: each requirement is fixed on its row, filtered by 
 	await expect(rowG).toContainText('No statement');
 	await rowG.getByRole('button', { name: 'Write the statement: Art. 21(2)(g)' }).click();
 	await rowG.getByLabel(/^Statement of/).fill('The awareness plan dates from 2023 (DOC-01).');
-	await rowG.getByRole('button', { name: 'Add statement' }).click();
-	await expect(page.getByRole('status')).toContainText('statement added');
+	await rowG.getByRole('button', { name: /^Save statement to / }).click();
+	await expect(page.getByRole('status')).toContainText('statement saved');
 	// Ready now, so it leaves Needs action; the conclusion stays approved.
 	await expect(rows).toHaveCount(0);
 	await expect(list).toContainText('No requirement matches these filters.');
@@ -243,6 +243,58 @@ test('a requirement opens as its page from Conclusions; next goes down the list,
 		list.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^All/ })
 	).toHaveAttribute('aria-pressed', 'true');
 	await expect(list.locator('.au-rtr__item--just')).toHaveCount(1);
+});
+
+test('on the requirement page, its evidence is edited, unlinked and linked again (#214)', async ({
+	page
+}) => {
+	const e = await sampleCopy(page.request);
+	await page.goto(`/e/${e.id}/findings/conclusions`);
+	const list = page.getByTestId('requirements-to-report');
+	await list.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^All/ }).click();
+	await list
+		.getByRole('group', { name: 'Kind of fix' })
+		.getByRole('button', { name: /^Evidence still open/ })
+		.click();
+	const rows = list.getByRole('list', { name: 'Requirements to report' }).locator('[data-testid^="rtr-"]');
+	await rows.first().locator('a.au-rtr__name').click();
+	const rq = page.getByTestId('requirement-page');
+	const items = rq.locator('[data-testid^="rq-ev-"]');
+	await expect(items.first()).toBeVisible();
+	const before = await items.count();
+	expect(before).toBeGreaterThan(0);
+	const first = items.first();
+	const code = (await first.getAttribute('data-testid'))!.replace(/^rq-ev-/, '');
+
+	// The evidence item opens as itself.
+	await expect(first.getByRole('link', { name: `Open ${code}` })).toHaveAttribute(
+		'href',
+		/item=evidence_item:/
+	);
+
+	// Edit: promised by the CISO.
+	await first.getByRole('button', { name: 'Edit' }).click();
+	await first.getByLabel('Status').selectOption('promised');
+	await first.getByLabel('Promised by').fill('CISO');
+	await first.getByRole('button', { name: `Save ${code}` }).click();
+	await expect(page.getByRole('status')).toContainText(`${code} saved.`);
+	await expect(rq.getByTestId(`rq-ev-${code}`)).toContainText('Promised');
+
+	// Unlink, and link it again by typing its code.
+	await rq
+		.getByTestId(`rq-ev-${code}`)
+		.getByRole('button', { name: /^Unlink from / })
+		.click();
+	await expect(page.getByRole('status')).toContainText(`${code} unlinked`);
+	await expect(items).toHaveCount(before - 1);
+	await rq.getByLabel(/^Link planned evidence to /).fill(code);
+	await rq
+		.getByRole('button', { name: new RegExp(`^${code} `) })
+		.first()
+		.click();
+	await rq.getByRole('button', { name: /^Link to / }).click();
+	await expect(page.getByRole('status')).toContainText(`${code} linked.`);
+	await expect(items).toHaveCount(before);
 });
 
 test('Requirements to report: one late document for several selected, with when it was received, said in the report (#206)', async ({
