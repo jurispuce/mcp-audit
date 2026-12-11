@@ -1,8 +1,10 @@
 import type { AppDatabase } from '#lib/db/client.ts';
 import { eventWords, findingsWords } from '#lib/reports/i18n.ts';
 import { markdownToDocx, markdownToPdf } from '#lib/reports/render.ts';
+import { readReportStyle } from './report-style';
 import { fillTemplate, readTemplate } from '#lib/reports/template.ts';
 import { findingsReportHtml } from '#lib/reports/html.ts';
+import type { ReportStyle } from '#lib/reports/style.ts';
 import { listArtifacts, registerGeneratedArtifact, type Artifact } from './artifacts';
 import { findingScaleOf, getEngagement, listMembers, listScopes } from './engagements';
 import { ValidationError } from './errors';
@@ -50,8 +52,8 @@ async function store(
 	const title = doc.markdown.split('\n')[0]!.replace(/^#\s*/, '').replace(/\\/g, '');
 	const bytes =
 		format === 'docx'
-			? await markdownToDocx(doc.markdown, { title, language: doc.language })
-			: await markdownToPdf(doc.markdown, { title, language: doc.language });
+			? await markdownToDocx(doc.markdown, { title, language: doc.language, style: readReportStyle(app) })
+			: await markdownToPdf(doc.markdown, { title, language: doc.language, style: readReportStyle(app) });
 	const date = today.toISOString().slice(0, 10);
 	return registerGeneratedArtifact(app, actor, filesDir, engagementId, {
 		title: `${title} (${date})`,
@@ -783,7 +785,7 @@ export async function exportFindingsReport(
 	}
 	if (format === 'html') {
 		const title = r.markdown.split('\n')[0]!.replace(/^#\s*/, '').replace(/\\/g, '');
-		const html = findingsHtml(r);
+		const html = findingsHtml(r, readReportStyle(app));
 		return registerGeneratedArtifact(app, actor, filesDir, engagementId, {
 			title: `${title} (${date})`,
 			filename: `${r.draft ? 'findings-report-draft' : 'findings-report'}-${date}.html`,
@@ -806,12 +808,13 @@ export async function exportFindingsReport(
 }
 
 /** The findings report as one HTML file (#238), in the report language. */
-export function findingsHtml(r: FindingsReport): string {
+export function findingsHtml(r: FindingsReport, style?: ReportStyle): string {
 	const { words } = findingsWords(r.language);
 	return findingsReportHtml({
 		markdown: r.markdown,
 		language: r.language,
 		overview: r.overview,
+		style,
 		words: {
 			...words.html,
 			columns: {

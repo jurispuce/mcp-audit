@@ -1,4 +1,5 @@
 import { markdownToHtml } from './render';
+import { DEFAULT_STYLE, styleVars, type ReportStyle } from './style';
 
 /**
  * The findings report as one self-contained HTML file (#238): the same Markdown as the DOCX and PDF,
@@ -268,17 +269,19 @@ ${withFinding.length ? `<div class="card"><h3>${esc(w.byPriority)}</h3>${byPrior
 }
 
 const CSS = `
-:root{--bg:#ffffff;--surface:#f6f7f9;--ink:#1a1d23;--muted:#5b6270;--border:#d9dde3;--accent:#1f5fbf;--ok:#1e7a46;--info:#1f5fbf;--warn:#a86400;--danger:#b3261e;--neutral:#7a808c;--mark:#fff3bf;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#14161a;--surface:#1d2026;--ink:#e8eaee;--muted:#a3a9b4;--border:#353a43;--accent:#7fb0ff;--ok:#5fc98d;--info:#7fb0ff;--warn:#f0b44c;--danger:#ff8a80;--neutral:#9aa0ab;--mark:#4d4420}}
+:root{--bg:#ffffff;--surface:#f6f7f9;--muted:#5b6270;--mark:#fff3bf;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--surface:#1d2026;--ink:#e8eaee;--heading:#f2f3f5;--muted:#a3a9b4;--border:#353a43;--th-bg:#262a31;--th-ink:#e8eaee;--stripe:#1a1d22;--accent:#7fb0ff;--ok:#5fc98d;--info:#7fb0ff;--warn:#f0b44c;--danger:#ff8a80;--neutral:#9aa0ab;--mark:#4d4420}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--body-font)}
+h1,h2,h3{font-family:var(--heading-font);color:var(--heading)}
+img.logo{display:block;max-width:220px;max-height:64px;margin:0 0 12px}
 main{max-width:1080px;margin:0 auto;padding:24px 16px 64px}
 h1{font-size:1.9rem;line-height:1.2;margin:.2em 0 .6em}h2{font-size:1.4rem;margin:2.2em 0 .6em;padding-top:.6em;border-top:1px solid var(--border)}h3{font-size:1.1rem;margin:1.6em 0 .5em}
 a{color:var(--accent)}a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 :target{background:var(--mark);scroll-margin-top:16px}h1,h2,h3,tr{scroll-margin-top:16px}
 .tbl{overflow-x:auto;margin:.6em 0 1.2em}table{border-collapse:collapse;width:100%;font-size:.95rem}
-th,td{border:1px solid var(--border);padding:6px 10px;text-align:left;vertical-align:top}th{background:var(--surface)}
-tbody tr:nth-child(even){background:color-mix(in srgb,var(--surface) 60%,transparent)}
+th,td{border:1px solid var(--border);padding:6px 10px;text-align:left;vertical-align:top}th{background:var(--th-bg);color:var(--th-ink)}
+tbody tr:nth-child(even){background:var(--stripe)}
 .cited{display:block;margin-top:4px;color:var(--muted);font-size:.85rem}h2+.cited,h3+.cited{margin-top:-.3em;margin-bottom:.6em}
 nav.toc{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 16px;margin:1em 0}
 nav.toc ol{margin:.3em 0 0;padding-left:1.2em;columns:2 260px}
@@ -317,7 +320,10 @@ export function findingsReportHtml(input: {
 	language: string;
 	overview: HtmlOverview;
 	words: HtmlWords;
+	/** The instance's report style (#239); the app's own when not given. */
+	style?: ReportStyle;
 }): string {
+	const st = input.style ?? DEFAULT_STYLE;
 	const title = textOf(markdownToHtml(input.markdown.split('\n')[0] ?? ''));
 	const linkedReport = linkReport(markdownToHtml(input.markdown), input.words.citedBy);
 	const toc = linkedReport.toc;
@@ -353,10 +359,11 @@ export function findingsReportHtml(input: {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title>
-<style>${CSS}</style>
+<style>:root{${styleVars(st)}}${CSS}</style>
 </head>
 <body>
 <main id="top">
+${st.logo ? `<img class="logo" src="${esc(st.logo)}" alt="">` : ''}
 ${cover}
 ${overviewHtml(input.overview, w, linked)}
 ${nav}
