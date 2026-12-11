@@ -7,13 +7,15 @@ import {
 	approveAllDrafts,
 	fillFindingGap,
 	reviewFindingGap,
+	separateAdvice,
 	approveFinding,
 	approveFindings,
 	rejectProposal,
 	reopenFinding,
 	saveAndApprove,
 	saveDraft,
-	unitCards
+	unitCards,
+	type FindingGap
 } from '#lib/domain/findings.ts';
 import { bulkMessage, reviewProposalItems } from '#lib/domain/proposals.ts';
 import { listLimitations } from '#lib/domain/limitations.ts';
@@ -256,6 +258,14 @@ export const findingActions = {
 		const id = String(data.get('id'));
 		const gap = data.get('gap') === 'limitations' ? 'limitations' : 'statement';
 		try {
+			if (data.get('gap') === 'advice') {
+				// The advice moved out of the statement, into the recommendation (#236).
+				const f = separateAdvice(appDatabase(), uiActor(locals), String(params.e), id, {
+					statement: String(data.get('statement') ?? ''),
+					recommendation: String(data.get('recommendation') ?? '')
+				});
+				return { success: `${f.refCode}: advice moved to the recommendation.` };
+			}
 			const f = fillFindingGap(
 				appDatabase(),
 				uiActor(locals),
@@ -281,12 +291,12 @@ export const findingActions = {
 				uiActor(locals),
 				String(params.e),
 				String(data.get('id')),
-				data.get('gap') === 'limitations' ? 'limitations' : 'statement',
+				gapOf(data.get('gap')),
 				verdict
 			);
 			return {
 				success:
-					verdict === 'reject' && data.get('gap') !== 'limitations'
+					verdict === 'reject' && data.get('gap') === 'statement'
 						? `${f.refCode}: AI's draft discarded; no statement saved.`
 						: `${f.refCode}: proposal ${verdict === 'accept' ? 'accepted' : 'rejected'}.`
 			};
@@ -296,13 +306,16 @@ export const findingActions = {
 	},
 	acceptAllGaps: async ({ request, locals, params }: RequestEvent) => {
 		const data = await request.formData();
-		const gap = data.get('gap') === 'limitations' ? 'limitations' : 'statement';
+		const gap = gapOf(data.get('gap'));
 		try {
 			const n = acceptAllFindingGaps(appDatabase(), uiActor(locals), String(params.e), gap);
 			if (!n) throw new ValidationError('Nothing proposed to accept.');
-			return {
-				success: `${n} proposed ${gap === 'statement' ? (n === 1 ? 'statement' : 'statements') : n === 1 ? 'limitation' : 'limitations'} accepted.`
-			};
+			const what = {
+				statement: ['statement', 'statements'],
+				limitations: ['limitation', 'limitations'],
+				advice: ['separation of advice', 'separations of advice']
+			}[gap];
+			return { success: `${n} proposed ${what[n === 1 ? 0 : 1]} accepted.` };
 		} catch (e) {
 			return formFailure(e);
 		}
@@ -317,3 +330,8 @@ export const findingActions = {
 		}
 	}
 };
+
+/** The gap a form names (#194, #236). */
+function gapOf(v: FormDataEntryValue | null): FindingGap {
+	return v === 'limitations' ? 'limitations' : v === 'advice' ? 'advice' : 'statement';
+}

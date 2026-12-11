@@ -305,8 +305,8 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 		}
 		case 'complete_findings': {
 			const gap = str(input.gap);
-			if (gap !== 'statement' && gap !== 'limitations')
-				throw new ValidationError('Say what to complete: the statements or the limitations.');
+			if (gap !== 'statement' && gap !== 'limitations' && gap !== 'advice')
+				throw new ValidationError('Say what to complete: the statements, the limitations or the advice.');
 			ctx.gap = gap;
 			// One finding (from its card), or every finding with that gap.
 			if (str(input.unit_id)) {

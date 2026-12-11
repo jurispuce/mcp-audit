@@ -767,6 +767,8 @@ export const finding = sqliteTable(
 		approvedVersion: integer('approved_version'),
 		/** What AI drafted for an empty statement (#194), waiting for a person to accept it. */
 		proposedStatement: text('proposed_statement'),
+		/** With a proposed statement for one that gives advice (#236): the recommendation the advice moves to. */
+		proposedRecommendation: text('proposed_recommendation'),
 		/** The limitations AI proposed for a Not verified finding that names none (#194). */
 		proposedLimitationIds: text('proposed_limitation_ids', { mode: 'json' }).$type<string[]>(),
 		/**

@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { formatWhen } from '#lib/format.ts';
 	import AiAction from '../ai/AiAction.svelte';
+	import { ADVICE, sentences, splitAdvice } from '#lib/domain/advice.ts';
 
 	/**
 	 * A finding the report checks list as incomplete (#200): opened right in the check, with tabs for
@@ -13,9 +14,13 @@
 		findingId: string;
 		unitId: string;
 		name: string;
-		gap: 'statement' | 'limitations';
+		gap: 'statement' | 'limitations' | 'advice';
 		proposedStatement: string | null;
 		proposedLimitationIds: string[];
+		/** For a statement that gives advice (#236): what it says now, and what AI proposes. */
+		statement?: string | null;
+		recommendation?: string | null;
+		proposedRecommendation?: string | null;
 	}
 	interface Card {
 		requirementId: string;
@@ -65,7 +70,10 @@
 
 	type Tab = 'write' | 'finding' | 'evidence' | 'requirement';
 	const tabs = $derived<{ key: Tab; label: string }[]>([
-		{ key: 'write', label: g.gap === 'statement' ? 'Statement' : 'Limitation' },
+		{
+			key: 'write',
+			label: g.gap === 'statement' ? 'Statement' : g.gap === 'advice' ? 'Move the advice' : 'Limitation'
+		},
 		...(card
 			? ([
 					{ key: 'finding', label: 'Finding' },
@@ -79,8 +87,18 @@
 	const code = $derived(g.name.split(' ')[0]);
 	const f = $derived(card?.finding ?? null);
 	const proposed = $derived(
-		g.gap === 'statement' ? !!g.proposedStatement : g.proposedLimitationIds.length > 0
+		g.gap === 'limitations' ? g.proposedLimitationIds.length > 0 : !!g.proposedStatement
 	);
+	// A first split by sentence (#236): the auditor checks both before saving, or takes AI's proposal.
+	const split = $derived(splitAdvice(g.statement ?? '', g.recommendation ?? null));
+	const adviceStart = $derived(
+		g.proposedStatement
+			? { statement: g.proposedStatement, recommendation: g.proposedRecommendation ?? '' }
+			: split.statement
+				? split
+				: { statement: g.statement ?? '', recommendation: split.recommendation }
+	);
+	const parts = $derived(sentences(g.statement ?? '').map((t) => ({ t, advice: ADVICE.test(t) })));
 	const engagementId = $derived((page.params as { e?: string }).e ?? null);
 	const keep =
 		() =>
@@ -158,6 +176,44 @@
 								: `Write the fact found, for the report, then save it to ${code}. The grade and the approval stay as they are.`}</span
 						>
 					</div>
+				{:else if g.gap === 'advice'}
+					<div class="au-wide" data-testid="advice-now">
+						<span class="au-label">The statement now · advice marked</span>
+						<p class="au-gap-panel__text">
+							{#each parts as p, i (i)}{i ? ' ' : ''}{#if p.advice}<mark>{p.t}</mark>{:else}{p.t}{/if}{/each}
+						</p>
+					</div>
+					{#key adviceStart}
+						<div class="au-field au-wide">
+							<label for="{fid}-text"
+								>Statement of {g.name}{g.proposedStatement ? ' · proposed by AI, not saved yet' : ''}</label
+							>
+							<textarea
+								id="{fid}-text"
+								name="statement"
+								rows="3"
+								defaultValue={adviceStart.statement}
+								aria-describedby="{fid}-hint"></textarea>
+							<span class="au-muted" id="{fid}-hint"
+								>{g.proposedStatement
+									? 'AI rewrote it as the fact found. Edit it if needed.'
+									: split.statement
+										? 'The marked sentences are moved to the recommendation below. Keep only the fact found here.'
+										: 'Every sentence gives advice: rewrite it as the fact found, and move the advice below.'}</span
+							>
+						</div>
+						<div class="au-field au-wide">
+							<label for="{fid}-rec">Recommendation of {g.name}</label>
+							<textarea
+								id="{fid}-rec"
+								name="recommendation"
+								rows="3"
+								defaultValue={adviceStart.recommendation}></textarea>
+							<span class="au-muted"
+								>What the auditee could do. The owner and the date are left for the auditee’s action plan.</span
+							>
+						</div>
+					{/key}
 				{:else}
 					<fieldset class="au-field au-wide">
 						<legend>Why {g.name} could not be verified</legend>
@@ -178,13 +234,15 @@
 				{/if}
 				<div class="au-row au-wrap au-wide">
 					<button class="au-btn au-btn--small au-btn--primary" type="submit"
-						>{g.gap === 'statement'
-							? proposed
-								? `Save this statement to ${code}`
-								: `Save statement to ${code}`
-							: proposed
-								? 'Accept the limitation'
-								: 'Name limitation'}</button
+						>{g.gap === 'advice'
+							? `Save both to ${code}`
+							: g.gap === 'statement'
+								? proposed
+									? `Save this statement to ${code}`
+									: `Save statement to ${code}`
+								: proposed
+									? 'Accept the limitation'
+									: 'Name limitation'}</button
 					>
 					{#if proposed}
 						<button
@@ -192,7 +250,7 @@
 							type="submit"
 							formaction="?/reviewGap"
 							name="verdict"
-							value="reject">{g.gap === 'statement' ? "Discard AI's draft" : 'Reject the proposal'}</button
+							value="reject">{g.gap === 'limitations' ? 'Reject the proposal' : "Discard AI's draft"}</button
 						>
 					{/if}
 					<a
@@ -204,12 +262,20 @@
 			</form>
 			<AiAction
 				action="complete_findings"
-				label={proposed ? 'Draft it again with AI' : 'Draft with AI'}
+				label={g.gap === 'advice'
+					? proposed
+						? 'Separate it again with AI'
+						: 'Separate it with AI'
+					: proposed
+						? 'Draft it again with AI'
+						: 'Draft with AI'}
 				testid="ai-draft-{code}"
 				context={{ gap: g.gap, unit_id: g.unitId }}
-				hint={g.gap === 'statement'
-					? `Drafts the statement of ${code} from its rationale and evidence, for you to edit or accept.`
-					: `Names the limitation that explains ${code}, for you to accept.`}
+				hint={g.gap === 'advice'
+					? `Rewrites the statement of ${code} as the fact found and moves the advice to the recommendation, for you to edit or accept.`
+					: g.gap === 'statement'
+						? `Drafts the statement of ${code} from its rationale and evidence, for you to edit or accept.`
+						: `Names the limitation that explains ${code}, for you to accept.`}
 			/>
 		{:else if tab === 'finding' && f}
 			<p>
