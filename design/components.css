@@ -868,3 +868,8 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 .au-rs-preview__logo { display: block; max-width: 180px; max-height: 48px; margin-bottom: var(--space-2); }
 .au-rs-preview__badge { display: inline-block; padding: 0 8px; border: 1px solid currentColor; border-radius: 10px; font-size: 13px; white-space: nowrap; }
 .au-rs-preview__badge--ok { color: var(--ok); } .au-rs-preview__badge--info { color: var(--info); } .au-rs-preview__badge--warn { color: var(--warn); } .au-rs-preview__badge--danger { color: var(--danger); }
+
+/* A badge that opens what it names (#248): AI's proposal on a requirement to report. */
+.au-badge--button { cursor: pointer; font: inherit; font-size: 12px; min-height: var(--touch-target); }
+.au-badge--button:hover { text-decoration: underline; }
+.au-badge--button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
