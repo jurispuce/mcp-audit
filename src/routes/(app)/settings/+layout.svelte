@@ -10,7 +10,8 @@
 					{ href: resolve('/(app)/settings/users'), label: 'Users' },
 					{ href: resolve('/(app)/settings/ai'), label: 'AI' },
 					{ href: resolve('/(app)/settings/email'), label: 'Email' },
-					{ href: resolve('/(app)/settings/findings'), label: 'Finding scale' }
+					{ href: resolve('/(app)/settings/findings'), label: 'Finding scale' },
+					{ href: resolve('/(app)/settings/report-style'), label: 'Report style' }
 				]
 			: []),
 		{ href: resolve('/(app)/settings/skills'), label: 'Skills' },

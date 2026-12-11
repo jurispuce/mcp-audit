@@ -3,6 +3,7 @@ import { listLinks } from './execution';
 import { fillTemplate, readTemplate } from '#lib/reports/template.ts';
 import { planWords } from '#lib/reports/i18n.ts';
 import { markdownToDocx, markdownToPdf } from '#lib/reports/render.ts';
+import { readReportStyle } from './report-style';
 import { listArtifacts, registerGeneratedArtifact, type Artifact } from './artifacts';
 import { getEngagement, listMembers, listScopes } from './engagements';
 import { evidenceLabel, listEvents, listEvidence, testsLine } from './planning';
@@ -193,8 +194,16 @@ export async function exportAuditPlan(
 	const title = `${plan.markdown.split('\n')[0]!.replace(/^#\s*/, '')}: ${e.name}`;
 	const bytes =
 		format === 'docx'
-			? await markdownToDocx(plan.markdown, { title, language: e.reportLanguage })
-			: await markdownToPdf(plan.markdown, { title, language: e.reportLanguage });
+			? await markdownToDocx(plan.markdown, {
+					title,
+					language: e.reportLanguage,
+					style: readReportStyle(app)
+				})
+			: await markdownToPdf(plan.markdown, {
+					title,
+					language: e.reportLanguage,
+					style: readReportStyle(app)
+				});
 	const date = today.toISOString().slice(0, 10);
 	return registerGeneratedArtifact(app, actor, filesDir, e.id, {
 		title: `${title} (${date})`,
