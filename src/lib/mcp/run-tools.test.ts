@@ -181,9 +181,12 @@ describe('report basis and limitations (#162)', () => {
 			objective: 'Annual NIS2 compliance review for the board',
 			classification: 'Confidential'
 		});
+		// AI writes are proposals for the lead auditor to accept (#230).
 		expect(basis.data.report_basis).toMatchObject({
-			objective: 'Annual NIS2 compliance review for the board',
-			classification: 'Confidential',
+			objective: null,
+			proposedObjective: 'Annual NIS2 compliance review for the board',
+			classification: null,
+			proposedClassification: 'Confidential',
 			exclusions: null
 		});
 		const lim = await call('upsert_limitations', {
@@ -203,7 +206,7 @@ describe('report basis and limitations (#162)', () => {
 		});
 		expect(f.isError).toBe(false);
 		const overview = (await call('get_engagement_overview', { engagement_id: e.id })).data;
-		expect(overview.engagement.report_basis.classification).toBe('Confidential');
+		expect(overview.engagement.report_basis.proposedClassification).toBe('Confidential');
 		expect(overview.limitations).toEqual([expect.objectContaining({ ref: 'L-1', proposed: true })]);
 		const changed = await call('upsert_limitations', {
 			engagement_id: e.id,
