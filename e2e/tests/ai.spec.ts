@@ -177,6 +177,19 @@ test('Findings: reword a rationale with AI for the value the auditor chose, then
 	await expect(why).toHaveValue(/^Reworded for Observation/);
 	await expect(reword).toContainText('Done');
 
+	// Instructions for one run (#237): behind the chevron, sent with that run only.
+	const more = reword.getByRole('button', { name: 'Add instructions' });
+	await more.click();
+	await expect(reword.getByRole('button', { name: 'Hide instructions' })).toHaveAttribute(
+		'aria-expanded',
+		'true'
+	);
+	await reword.getByLabel('Instructions for this run (optional)').fill('Say it is not a problem per se.');
+	await reword.getByRole('button', { name: 'Reword with AI, with instructions' }).click();
+	await expect(reword).toHaveAttribute('data-status', 'succeeded', { timeout: 20_000 });
+	await expect(why).toHaveValue(/As asked: Say it is not a problem per se\.$/);
+	await expect(reword.getByLabel('Instructions for this run (optional)')).toHaveCount(0);
+
 	// Accept and approve in one step from the menu, with the auditor's edit saved first (#155).
 	await why.fill('Reworded and edited by the auditor.');
 	await card.getByLabel(/^More ways to accept/).click();

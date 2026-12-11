@@ -75,7 +75,7 @@ export interface JobContext {
 	 * from all their evidence, including what was added after fieldwork. "1" when set.
 	 */
 	redraft?: string;
-	/** propose_findings as a redraft (#212): what the auditor asks the redraft to take into account. */
+	/** What the auditor asks of this one run, in their words (#212, #237): any action. */
 	instructions?: string;
 }
 
@@ -279,8 +279,6 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 			if (str(input.redraft)) {
 				if (!ctx.units) throw new ValidationError('Choose the findings to redraft.');
 				ctx.redraft = '1';
-				const say = str(input.instructions)?.trim();
-				if (say) ctx.instructions = say.slice(0, 2000);
 			}
 			const valueId = str(input.value_id);
 			if (valueId) {
@@ -352,6 +350,12 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 			break;
 		}
 	}
+	// Any run can carry the auditor's own instructions (#237), limited in length.
+	const say = str(input.instructions)?.trim();
+	if (say) {
+		if (say.length > 2000) throw new ValidationError('Keep the instructions under 2,000 characters.');
+		ctx.instructions = say;
+	}
 	return ctx;
 }
 
@@ -396,7 +400,12 @@ export function createJob(
 
 	const id = randomUUID();
 	const at = now.getTime();
-	const steps: JobStep[] = [{ at: now.toISOString(), kind: 'info', text: `Started with ${model}.` }];
+	const steps: JobStep[] = [
+		{ at: now.toISOString(), kind: 'info', text: `Started with ${model}.` },
+		...(ctx.instructions
+			? [{ at: now.toISOString(), kind: 'info' as const, text: `Your instructions: ${ctx.instructions}` }]
+			: [])
+	];
 	app.sqlite
 		.prepare(
 			`INSERT INTO ai_job (id, action, engagement_id, user_id, model, status, context, steps, cancel_requested, created_at, updated_at)

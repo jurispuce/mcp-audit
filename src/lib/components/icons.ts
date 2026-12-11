@@ -9,6 +9,7 @@ export const ICONS = {
 	settings: 'M12 9a3 3 0 100 6 3 3 0 000-6zM4 12h2M18 12h2M12 4v2M12 18v2',
 	spark: 'M12 3v6M12 15v6M3 12h6M15 12h6',
 	back: 'M15 5l-7 7 7 7',
+	chevron: 'M6 9l6 6 6-6',
 	close: 'M6 6l12 12M18 6L6 18',
 	list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
 	signout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',

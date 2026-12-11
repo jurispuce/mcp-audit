@@ -222,6 +222,15 @@ const FINDING_FOCUS =
 const ASSURANCE =
 	"Reasonable assurance, not certainty: the evidence needed is proportionate to the requirement's criticality and risk, and a low-risk practice needs less than a high-risk control. What the auditor saw, examined or took part in is objective evidence, not testimony; what the auditee said counts once a record, a second person or the auditor's observation corroborates it. Weigh the auditor's notes on how they read the evidence, and follow that reading unless the evidence contradicts it. A gap in otherwise consistent evidence is not a reason to conclude nothing: conclude on what is shown, name the gap, and lower the confidence. Not verified (na) is for when nothing obtained can support a conclusion; missing evidence never makes a non-conformity.";
 
+/**
+ * The auditor's own instructions for one run (#237), after the task. A redraft words them itself (#212).
+ * They steer the run; the rules, the tools and what is stored as proposed stay as they are.
+ */
+export function auditorInstructions(action: AiAction, ctx: JobContext): string {
+	if (!ctx.instructions || (action === 'propose_findings' && ctx.redraft)) return '';
+	return `\n\nThe auditor's instructions for this run, in their words: «${ctx.instructions}». Follow them where the evidence and the rules above allow; where they do not, keep to the evidence and the rules and say why in your summary. They never change that what you write waits for the auditor's review, never make missing evidence a non-conformity, and never call for tools you were not given.`;
+}
+
 /** What the button asks for, in words, with the ids the model needs. */
 export function taskText(
 	action: AiAction,
@@ -701,8 +710,11 @@ async function runJob(app: AppDatabase, jobId: string, signal: AbortSignal, deps
 						return `${[a.registerCode, a.displayName].filter(Boolean).join(' ')} (id ${id})`;
 					})
 				: undefined;
-		const taskFor = (ctx: JobContext) =>
-			`Action: ${job.action}\nContext: ${JSON.stringify(described.length ? { ...ctx, described } : ctx)}\n\n${taskText(job.action, ctx, { webSearch, planningBrief, basisBrief, described, unkinded: ctx.artifact_id ? undefined : unkinded })}`;
+		const taskFor = (ctx: JobContext) => {
+			// The auditor's instructions go after the task, in words, not in the context (#237).
+			const { instructions: _said, ...shown } = ctx;
+			return `Action: ${job.action}\nContext: ${JSON.stringify(described.length ? { ...shown, described } : shown)}\n\n${taskText(job.action, ctx, { webSearch, planningBrief, basisBrief, described, unkinded: ctx.artifact_id ? undefined : unkinded })}${auditorInstructions(job.action, ctx)}`;
+		};
 
 		// Propose findings for the whole engagement goes through the units without a finding in batches,
 		// each a conversation of its own, so a long list fits and a run again continues with the rest (#168).

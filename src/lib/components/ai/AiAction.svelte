@@ -21,8 +21,10 @@
 		validate?: () => string | null;
 		/** When the same action has several buttons on a screen (Reword with AI on each finding, #151). */
 		testid?: string;
+		/** What the instructions box suggests (#237); every AI button offers one. */
+		placeholder?: string;
 	}
-	let { action, label, context = {}, hint, validate, testid }: Props = $props();
+	let { action, label, context = {}, hint, validate, testid, placeholder }: Props = $props();
 	// Ids for the help lines, unique even with several buttons for the same action on a screen.
 	const uid = $props.id();
 
@@ -43,9 +45,14 @@
 
 	const ai = $derived(page.data.ai as Ai | undefined);
 	const engagementId = $derived((page.data.engagement as { id: string } | undefined)?.id);
+	// The auditor's own instructions for one run (#237): optional, behind the chevron beside the button.
+	let instructing = $state(false);
+	let instructions = $state('');
+	const said = $derived(instructing ? instructions.trim() : '');
 	const fullContext = $derived({
 		...(engagementId ? { engagement_id: engagementId } : {}),
-		...Object.fromEntries(Object.entries(context).filter(([, v]) => v))
+		...Object.fromEntries(Object.entries(context).filter(([, v]) => v)),
+		...(said ? { instructions: said } : {})
 	});
 	const blocked = $derived(
 		!ai || !ai.allowed
@@ -117,6 +124,9 @@
 			}
 			job = body.job as Job;
 			poll(job.id);
+			// Asked once: the next run starts without them unless written again.
+			instructions = '';
+			instructing = false;
 		} finally {
 			starting = false;
 		}
@@ -140,19 +150,54 @@
 
 <div class="au-aiaction" data-testid={testid ?? `ai-${action}`} data-status={job?.status ?? 'idle'}>
 	<div class="au-row">
-		<button
-			class="au-btn au-btn--ai"
-			type="button"
-			disabled={!!blocked || running || starting}
-			aria-describedby={blocked ? `${uid}-why` : hint ? `${uid}-hint` : undefined}
-			onclick={start}
-		>
-			<Icon name="spark" />{running ? `${label}…` : label}
-		</button>
+		<span class="au-aiaction__split">
+			<button
+				class="au-btn au-btn--ai"
+				type="button"
+				disabled={!!blocked || running || starting}
+				aria-describedby={blocked ? `${uid}-why` : hint ? `${uid}-hint` : undefined}
+				onclick={start}
+			>
+				<Icon name="spark" />{running ? `${label}…` : said ? `${label}, with instructions` : label}
+			</button>
+			<button
+				class="au-btn au-btn--ai au-aiaction__more"
+				type="button"
+				disabled={!!blocked || running || starting}
+				aria-expanded={instructing}
+				aria-controls="{uid}-instr"
+				aria-label={instructing ? 'Hide instructions' : 'Add instructions'}
+				title={instructing ? 'Hide instructions' : 'Add instructions'}
+				onclick={() => {
+					instructing = !instructing;
+					if (instructing) setTimeout(() => document.getElementById(`${uid}-instr-text`)?.focus());
+				}}
+				><span class="au-aiaction__chevron" class:au-aiaction__chevron--open={instructing}
+					><Icon name="chevron" /></span
+				></button
+			>
+		</span>
 		{#if running}
 			<button class="au-btn au-btn--ghost au-btn--small" type="button" onclick={cancel}>Cancel</button>
 		{/if}
 	</div>
+	{#if instructing && !blocked}
+		<div class="au-field au-aiaction__instr" id="{uid}-instr">
+			<label for="{uid}-instr-text">Instructions for this run (optional)</label>
+			<textarea
+				id="{uid}-instr-text"
+				rows="3"
+				maxlength="2000"
+				bind:value={instructions}
+				placeholder={placeholder ??
+					'For example: keep it to one sentence; mention SYS-12; write it in Latvian.'}
+				aria-describedby="{uid}-instr-hint"></textarea>
+			<span class="au-muted" id="{uid}-instr-hint"
+				>Only for this run. AI follows them within the audit rules: what it writes still waits for your
+				review.</span
+			>
+		</div>
+	{/if}
 	{#if blocked}
 		<p class="au-muted" id="{uid}-why">
 			{blocked}{#if ai?.allowed && !ai.available}<a class="au-aiaction__setup" href="/settings/ai"

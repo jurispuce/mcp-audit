@@ -161,8 +161,6 @@
 				linkKey++;
 			}
 		};
-	let instructing = $state(false);
-	let instructions = $state('');
 	// The same fixes as the requirement's row on Conclusions, with the same icons and panels (#225).
 	let fixMode = $state<Mode | null>(null);
 	const fixes = $derived(fixesOf(row, name, base).filter((x) => x !== null));
@@ -179,8 +177,6 @@
 		closing = null;
 		evStatus = {};
 		linkChosen = false;
-		instructing = false;
-		instructions = '';
 		fixMode = null;
 	});
 </script>
@@ -351,45 +347,14 @@
 					{/if}
 					{#if f}
 						<div class="au-rq__redraft">
-							<div class="au-row au-wrap">
-								<AiAction
-									action="propose_findings"
-									label={instructing && instructions.trim()
-										? 'Redraft with these instructions'
-										: 'Redraft with AI'}
-									testid="rq-redraft"
-									context={{
-										units: row.unitId,
-										redraft: '1',
-										instructions: instructing ? instructions.trim() || undefined : undefined
-									}}
-									hint="AI reads all the evidence again and proposes beside the approved finding."
-								/>
-								<button
-									type="button"
-									class="au-btn au-btn--ghost au-btn--small"
-									aria-expanded={instructing}
-									aria-controls="rq-instructions"
-									onclick={() => (instructing = !instructing)}
-									>{instructing ? 'Hide instructions' : '+ Add instructions'}</button
-								>
-							</div>
-							{#if instructing}
-								<div class="au-field" id="rq-instructions">
-									<label for="rq-instr">Instructions for this redraft (optional)</label>
-									<textarea
-										id="rq-instr"
-										rows="3"
-										maxlength="2000"
-										bind:value={instructions}
-										placeholder="For example: treat the internal audit I observed on 4 Dec as evidence that audits happen."
-									></textarea>
-									<span class="au-muted"
-										>AI follows them where the evidence allows and says where it cannot. They are kept with
-										the AI run.</span
-									>
-								</div>
-							{/if}
+							<AiAction
+								action="propose_findings"
+								label="Redraft with AI"
+								testid="rq-redraft"
+								context={{ units: row.unitId, redraft: '1' }}
+								hint="AI reads all the evidence again and proposes beside the approved finding."
+								placeholder="For example: treat the internal audit I observed on 4 Dec as evidence that audits happen."
+							/>
 						</div>
 					{/if}
 				</section>

@@ -48,6 +48,9 @@ function contextOf(messages) {
 	const user = messages.find((m) => m.role === 'user')?.content ?? '';
 	const action = /Action:\s*([a-z_]+)/.exec(user)?.[1] ?? '';
 	const ctx = parseJson(/Context:\s*(\{.*\})/.exec(user)?.[1] ?? '{}') ?? {};
+	// The auditor's instructions for the run (#237), as the task words them.
+	const said = /in their words: «([^»]*)»/.exec(user)?.[1];
+	if (said) ctx.said = said;
 	return { action, ctx };
 }
 
@@ -446,7 +449,7 @@ const SCRIPTS = {
 						engagement_id: ctx.engagement_id,
 						unit_id: ctx.unit_id,
 						value: ctx.value_code,
-						rationale: `Reworded for ${ctx.value_label}: the evidence shows a weakness, not a breach.`,
+						rationale: `Reworded for ${ctx.value_label}: the evidence shows a weakness, not a breach.${ctx.said ? ` As asked: ${ctx.said}` : ''}`,
 						confidence: 'medium'
 					})
 				];
