@@ -286,7 +286,17 @@ export const requirementDefinition: EntityDefinition = registerEntity({
 		'roles',
 		'auditable'
 	],
-	detailColumns: ['ref_code', 'title', 'text', 'quote', 'roles', 'auditable', 'language', 'locator', 'status'],
+	detailColumns: [
+		'ref_code',
+		'title',
+		'text',
+		'quote',
+		'roles',
+		'auditable',
+		'language',
+		'locator',
+		'status'
+	],
 	fieldLabels: {
 		ref_code: 'Reference',
 		title: 'Title',

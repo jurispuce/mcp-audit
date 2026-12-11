@@ -82,7 +82,8 @@
 			</p>
 			<p>
 				The library marks {headings.length === 1 ? 'it' : 'them'} as structure, not audited
-				{headings.length === 1 ? 'itself' : 'themselves'}: {headings.map((h) => h.refCode).join(', ')}. Deselect
+				{headings.length === 1 ? 'itself' : 'themselves'}: {headings.map((h) => h.refCode).join(', ')}.
+				Deselect
 				{headings.length === 1 ? 'it' : 'them'}; any finding stays in the history.
 			</p>
 			<form method="POST" action={act('deselect')} use:enhance={keep}>
@@ -109,8 +110,7 @@
 							? { label: 'Heading only', tone: 'warn' }
 							: {
 									label: `${LEVEL[s.crit.level]} criticality`,
-									tone:
-										s.crit.level === 'high' ? 'danger' : s.crit.level === 'medium' ? 'warn' : 'neutral'
+									tone: s.crit.level === 'high' ? 'danger' : s.crit.level === 'medium' ? 'warn' : 'neutral'
 								}}
 						body={s.pinned.text}
 						version={s.version}

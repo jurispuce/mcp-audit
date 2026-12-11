@@ -203,7 +203,9 @@ describe('headings only, not audited (#243)', () => {
 		expect(markHeadings(app, human, src.id, [art21.id])).toBe(1);
 		const marked = getRequirement(app, art21.id);
 		expect(marked.auditable).toBe(false);
-		expect(getItemHistory(app, 'requirement', art21.id)[0]!.note).toBe('Marked as a heading only, not audited');
+		expect(getItemHistory(app, 'requirement', art21.id)[0]!.note).toBe(
+			'Marked as a heading only, not audited'
+		);
 		expect(headingCandidates(app, src.id)).toEqual([]);
 
 		// Never selected again: not by Select all, and not by hand.
@@ -214,7 +216,9 @@ describe('headings only, not audited (#243)', () => {
 		expect(listSelected(app, e.id).map((x) => x.refCode)).toContain('Art. 21');
 
 		// A re-import or upsert that does not name it keeps the mark; one that does changes it.
-		upsertRequirements(app, human, 'nis2', [{ ref: 'Art. 21', title: 'Cybersecurity risk-management measures' }]);
+		upsertRequirements(app, human, 'nis2', [
+			{ ref: 'Art. 21', title: 'Cybersecurity risk-management measures' }
+		]);
 		expect(getRequirement(app, art21.id).auditable).toBe(false);
 		const back = setAuditable(app, human, art21.id, getRequirement(app, art21.id).version, true);
 		expect(Number(back.row.auditable)).toBe(1);
