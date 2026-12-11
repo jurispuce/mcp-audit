@@ -86,6 +86,9 @@ test('select requirements, pin them and see assessment units follow scopes (#37,
 
 	// Multiple scopes: add one, handle (i) per scope, see the units grow; removing the scope asks first.
 	await tab(page, 'Scopes');
+	// What a scope is, with examples; the one scope holds all the units (#234).
+	await expect(page.getByTestId('scopes-explained')).toContainText('Products built by different teams');
+	await expect(page.locator('[data-testid^="scope-"]').last()).toContainText('2 assessment units');
 	await page.getByLabel(/Multiple scopes/).check();
 	await expect(page.getByRole('status')).toHaveText('Multiple scopes.');
 	await page.getByLabel('Scope name').fill('Warehouse');
