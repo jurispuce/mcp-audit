@@ -4,7 +4,8 @@ import type { IconName } from '../icons';
  * The fixes of a requirement to report (#201, #206), shared by its row on Conclusions and its own page
  * (#225): the same icons, cards and panels in both places.
  */
-export type Mode = 'decide' | 'exclude' | 'statement' | 'advice' | 'evidence' | 'propose' | 'add' | 'redraft';
+export type Mode =
+	'decide' | 'exclude' | 'statement' | 'advice' | 'evidence' | 'propose' | 'add' | 'redraft' | 'review';
 export type Kind = 'redraft' | 'limitation' | 'statement' | 'advice' | 'finding' | 'evidence' | 'excluded';
 export interface Side {
 	value: { label: string; tone: string; code: string } | null;
@@ -54,6 +55,21 @@ export interface Fix {
 	href?: string;
 	include?: boolean;
 }
+/** The gap AI proposed to fill on this row, waiting for review (#248), or null. */
+export type ProposalGap = 'advice' | 'statement' | 'limitations';
+export function proposalOf(r: Row): ProposalGap | null {
+	if (r.kinds.includes('limitation') && r.proposedLimitationIds.length) return 'limitations';
+	if (r.kinds.includes('statement') && r.proposedStatement) return 'statement';
+	if (r.kinds.includes('advice') && r.proposedStatement) return 'advice';
+	return null;
+}
+/** The fix that edits a gap by hand, for Edit, then save. */
+export const EDIT_MODE: Record<ProposalGap, Mode> = {
+	advice: 'advice',
+	statement: 'statement',
+	limitations: 'decide'
+};
+
 export function fixesOf(r: Row, name: string, base: string): (Fix | null)[] {
 	const fixes = fixesAfter(r, name, base);
 	if (r.excludedReason) return [null, ...fixes];
@@ -81,6 +97,24 @@ export function fixesOf(r: Row, name: string, base: string): (Fix | null)[] {
 	return [add, ...fixes];
 }
 function fixesAfter(r: Row, name: string, base: string): (Fix | null)[] {
+	// What AI proposed comes first: seen side by side and accepted, edited or rejected (#248).
+	const proposal = proposalOf(r);
+	const fixes = fixesFor(r, name, base);
+	if (!proposal || r.excludedReason) return fixes;
+	return [
+		{
+			icon: 'compare',
+			label: "Review AI's proposal",
+			hint: 'What the report says now beside what AI proposes; accept it, edit it before saving, or reject it.',
+			preview: `${r.findingCode ?? name}: proposed by AI, to review`,
+			mode: 'review',
+			ai: true
+		},
+		fixes[1] ?? null,
+		fixes[2] ?? null
+	];
+}
+function fixesFor(r: Row, name: string, base: string): (Fix | null)[] {
 	const n = name;
 	if (r.excludedReason)
 		return [

@@ -5,7 +5,8 @@
 	import FindingGapPanel from './FindingGapPanel.svelte';
 	import LimitationPicker from './LimitationPicker.svelte';
 	import RedraftReview from './RedraftReview.svelte';
-	import type { Mode, Row } from './requirement-fixes';
+	import GapProposalReview from './GapProposalReview.svelte';
+	import { EDIT_MODE, proposalOf, type Mode, type Row } from './requirement-fixes';
 
 	/**
 	 * What a fix opens (#201, #206, #225): under the requirement's row on Conclusions, or on its own page.
@@ -123,6 +124,23 @@
 		}}
 		{card}
 		{limitations}
+	/>
+{:else if mode === 'review' && r.findingId && proposalOf(r)}
+	{@const gap = proposalOf(r)!}
+	<GapProposalReview
+		{gap}
+		findingId={r.findingId}
+		findingCode={r.findingCode}
+		{name}
+		statement={r.statement}
+		recommendation={r.recommendation}
+		proposedStatement={r.proposedStatement}
+		proposedRecommendation={r.proposedRecommendation}
+		limitationIds={r.limitationIds}
+		proposedLimitationIds={r.proposedLimitationIds}
+		{limitations}
+		onedit={() => onmode(EDIT_MODE[gap])}
+		ondone={onclose}
 	/>
 {:else if mode === 'advice' && r.findingId}
 	<FindingGapPanel

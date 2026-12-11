@@ -8,7 +8,7 @@
 	import FixPanel from './FixPanel.svelte';
 	import FixStrip from './FixStrip.svelte';
 	import LimitationPicker from './LimitationPicker.svelte';
-	import { fixesOf as fixesOf_, type Kind, type Mode, type Row } from './requirement-fixes';
+	import { fixesOf as fixesOf_, proposalOf, type Kind, type Mode, type Row } from './requirement-fixes';
 
 	/**
 	 * Requirements to report (#201): every requirement in scope with what the report says about it, what
@@ -431,7 +431,16 @@
 						<span class="au-rtr__missing">
 							{#if r.excludedReason}<span class="au-muted">{r.excludedReason}</span>
 							{:else}{r.missing.join(' · ') || '—'}{/if}
-							{#if r.proposedStatement || r.proposedLimitationIds.length || r.proposedExclusionReason}
+							{#if proposalOf(r)}
+								<!-- Opens the side-by-side review (#248). -->
+								<button
+									type="button"
+									class="au-badge au-badge--ai au-badge--button"
+									aria-expanded={open?.unitId === r.unitId && open.mode === 'review'}
+									data-testid="review-proposal"
+									onclick={() => toggleOpen(r, 'review')}>Proposed by AI: review</button
+								>
+							{:else if r.proposedStatement || r.proposedLimitationIds.length || r.proposedExclusionReason}
 								<span class="au-badge au-badge--ai"
 									>{r.proposedExclusionReason ? 'Exclusion proposed by AI' : 'Proposed by AI'}</span
 								>{/if}
