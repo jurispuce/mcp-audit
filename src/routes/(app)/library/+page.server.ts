@@ -1,4 +1,11 @@
-import { getSourceByCode, listSources, requirementTree, searchRequirements } from '#lib/domain/library.ts';
+import {
+	getSourceByCode,
+	headingCandidates,
+	listSources,
+	markHeadings,
+	requirementTree,
+	searchRequirements
+} from '#lib/domain/library.ts';
 import { builtInSources, importBuiltInSource } from '#lib/domain/library-import.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { formFailure, uiActor } from '#lib/server/http.ts';
@@ -16,11 +23,24 @@ export const load: PageServerLoad = ({ url }) => {
 		q,
 		source,
 		tree: source ? requirementTree(app, source.id) : [],
+		// Requirements that only group others (#243), offered to mark as headings in one step.
+		headings: source ? headingCandidates(app, source.id) : [],
 		results: q ? searchRequirements(app, q, { sourceId: source?.id, limit: 100 }) : []
 	};
 };
 
 export const actions: Actions = {
+	/** Mark the ticked requirements as headings only, not audited (#243). */
+	markHeadings: async ({ request, locals }) => {
+		const data = await request.formData();
+		try {
+			const ids = data.getAll('requirement').map(String);
+			const n = markHeadings(appDatabase(), uiActor(locals), String(data.get('source')), ids);
+			return { success: `${n} marked as ${n === 1 ? 'a heading' : 'headings'} only, not audited.` };
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
 	bundled: async ({ request, locals }) => {
 		const data = await request.formData();
 		try {

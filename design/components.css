@@ -242,6 +242,8 @@ a.au-phase:hover .au-phase__name { text-decoration: underline; }
 .au-field--inline select { min-height: var(--touch-target); }
 .au-checklist { gap: 0; }
 .au-checklist .au-check-row { min-height: var(--touch-target); }
+.au-check-row--heading { margin: 0; justify-content: space-between; flex-wrap: wrap; padding-left: calc(22px + var(--space-2)); }
+.au-tree__tag { margin-left: var(--space-2); }
 
 /* Plan header and event cards. */
 .au-plan-head { gap: var(--space-2); }

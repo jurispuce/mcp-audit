@@ -120,6 +120,16 @@
 		await onchange();
 	}
 
+	// Audited or a heading only (#243).
+	async function setAuditable(auditable: boolean) {
+		const res = await api('PUT', `/api/library/requirements/${extra.requirement.id}/auditable`, {
+			auditable,
+			baseVersion: extra.requirement.version
+		});
+		error = res.ok ? null : res.message;
+		await onchange();
+	}
+
 	// Translations
 	let pairing = $state(false);
 	async function setTranslation(targetId: string | null) {
@@ -153,6 +163,32 @@
 			</dd>
 		{/if}
 	</dl>
+
+	{#if extra.requirement.origin === 'external'}
+		<section class="au-section" aria-labelledby="au-title" data-testid="auditable">
+			<h3 class="au-section__title" id="au-title">Audited</h3>
+			{#if extra.requirement.auditable}
+				<p class="au-muted">
+					Auditable: it can be selected for an audit and gets a finding.{extra.children
+						? ` It has ${extra.children} sub-requirements; if it only groups them, mark it as a heading.`
+						: ''}
+				</p>
+				<div>
+					<button type="button" class="au-btn" onclick={() => setAuditable(false)}
+						>Mark as a heading only</button
+					>
+				</div>
+			{:else}
+				<p class="au-muted">
+					A heading only: it structures the source and stays in the library, but it is not selected for an
+					audit or given a finding. The requirements under it are audited.
+				</p>
+				<div>
+					<button type="button" class="au-btn" onclick={() => setAuditable(true)}>Mark as auditable</button>
+				</div>
+			{/if}
+		</section>
+	{/if}
 
 	<section class="au-section" aria-labelledby="tr-title" data-testid="translations">
 		<h3 class="au-section__title" id="tr-title">Language versions</h3>

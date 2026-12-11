@@ -165,6 +165,7 @@ export function createMcpServer(
 						language: r.language,
 						status: r.status,
 						...(r.roles.length ? { roles: r.roles } : {}),
+						...(r.auditable ? {} : { heading_only: true }),
 						snippet: r.snippet
 					}))
 				};
@@ -201,6 +202,8 @@ export function createMcpServer(
 							? 'all roles of the source'
 							: null,
 					language: r.language,
+					// A heading only is not selected or audited itself (#243).
+					auditable: r.auditable,
 					source: { code: r.sourceCode, title: r.sourceTitle },
 					status: r.status,
 					version: r.version,
@@ -340,7 +343,13 @@ export function createMcpServer(
 								.string()
 								.nullable()
 								.optional()
-								.describe('"<source code>:<reference>" of the same requirement in another language.')
+								.describe('"<source code>:<reference>" of the same requirement in another language.'),
+							auditable: z
+								.boolean()
+								.optional()
+								.describe(
+									'false for a heading only: it groups sub-requirements and sets no obligation of its own, so it is not audited (#243). Omit to keep what the library has; new ones are auditable.'
+								)
 						})
 					)
 					.min(1)

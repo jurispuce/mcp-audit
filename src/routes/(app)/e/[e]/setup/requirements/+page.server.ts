@@ -33,9 +33,9 @@ import type { Actions, PageServerLoad } from './$types';
 function flatten(
 	nodes: TreeNode[],
 	depth = 0
-): { id: string; refCode: string; title: string; roles: string[]; depth: number }[] {
+): { id: string; refCode: string; title: string; roles: string[]; auditable: boolean; depth: number }[] {
 	return nodes.flatMap((n) => [
-		{ id: n.id, refCode: n.refCode, title: n.title, roles: n.roles, depth },
+		{ id: n.id, refCode: n.refCode, title: n.title, roles: n.roles, auditable: n.auditable, depth },
 		...flatten(n.children, depth + 1)
 	]);
 }
@@ -45,11 +45,11 @@ export const load: PageServerLoad = ({ params, url }) => {
 	const crit = criticalityOf(app, params.e);
 	const sources = listSources(app);
 	return {
-		selected: listSelected(app, params.e).map((s) => ({
-			...s,
-			crit: crit.get(s.requirementId)!,
-			appliesTo: getRequirement(app, s.requirementId).roles
-		})),
+		selected: listSelected(app, params.e).map((s) => {
+			const req = getRequirement(app, s.requirementId);
+			// Marked a heading only after it was selected (#243): flagged, to deselect.
+			return { ...s, crit: crit.get(s.requirementId)!, appliesTo: req.roles, heading: !req.auditable };
+		}),
 		sources: sources.map((s) => {
 			// The role chosen for this source (#110), from ?role.<code>=<key>; an unknown one is ignored.
 			const wanted = url.searchParams.get(`role.${s.code}`);
@@ -161,8 +161,9 @@ export const actions: Actions = {
 	deselect: async ({ request, locals, params }) => {
 		const data = await request.formData();
 		try {
-			deselectRequirements(appDatabase(), uiActor(locals), params.e, [String(data.get('requirement'))]);
-			return { success: 'Deselected.' };
+			const ids = data.getAll('requirement').map(String);
+			deselectRequirements(appDatabase(), uiActor(locals), params.e, ids);
+			return { success: ids.length > 1 ? `${ids.length} deselected.` : 'Deselected.' };
 		} catch (e) {
 			return formFailure(e);
 		}
