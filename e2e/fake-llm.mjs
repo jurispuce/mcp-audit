@@ -378,14 +378,21 @@ const SCRIPTS = {
 	// Draft the verdict and conclusion (#167).
 	write_report: [
 		({ ctx }) => [toolCall('render_findings_report', { engagement_id: ctx.engagement_id })],
-		({ ctx }) => [
-			toolCall('set_report_basis', {
-				engagement_id: ctx.engagement_id,
-				verdict: 'Access is well controlled, but leavers keep accounts too long.',
+		({ ctx }) => {
+			// One field when the Report tab asks for one (#249), else both.
+			const all = {
+				verdict: `Access is well controlled, but leavers keep accounts too long.${ctx.said ? ` (${ctx.said})` : ''}`,
 				conclusion:
 					'The organisation partly conforms. The auditee answers the action plan; follow-up in the next audit.'
-			})
-		]
+			};
+			const only = ctx.fields ? ctx.fields.split(',') : Object.keys(all);
+			return [
+				toolCall('set_report_basis', {
+					engagement_id: ctx.engagement_id,
+					...Object.fromEntries(only.map((k) => [k, all[k]]))
+				})
+			];
+		}
 	],
 	// Draft the report basis (#230): the fields asked for, or all six.
 	write_report_basis: [

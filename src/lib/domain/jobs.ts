@@ -265,6 +265,15 @@ function validContext(app: AppDatabase, action: AiAction, input: Record<string, 
 			ctx.artifact_id = getEngagementArtifact(app, ctx.engagement_id!, doc).id;
 			break;
 		}
+		case 'write_report': {
+			// One of page one's verdict or the conclusion, from the Report tab (#249); both if none.
+			const asked = (str(input.fields) ?? '')
+				.split(',')
+				.map((x) => x.trim())
+				.filter((x) => x === 'verdict' || x === 'conclusion');
+			if (asked.length) ctx.fields = [...new Set(asked)].join(',');
+			break;
+		}
 		case 'write_report_basis': {
 			const asked = (str(input.fields) ?? '')
 				.split(',')

@@ -308,8 +308,8 @@ export const STEPS: GuideStep[] = [
 			{
 				key: 'export',
 				title: 'Export the findings report',
-				text: 'On Conclusions, fix what each requirement still lacks: a limitation, a statement, evidence that came after fieldwork (AI redrafts the finding from it). Then export the findings report. It holds approved findings only.',
-				screen: '/findings/conclusions'
+				text: 'On Conclusions, fix what each requirement still lacks: a limitation, a statement, evidence that came after fieldwork (AI redrafts the finding from it). Then, on Report, write the verdict and the other parts the report states, check it part by part as it will print, and export it. It holds approved findings only.',
+				screen: '/findings/report'
 			}
 		],
 		ai: [
@@ -321,7 +321,8 @@ export const STEPS: GuideStep[] = [
 		screens: [
 			{ label: 'Findings, Conclusions, Matrix', path: '/findings/matrix' },
 			{ label: 'Findings, To approve', path: '/findings/to-approve' },
-			{ label: 'Findings, Conclusions', path: '/findings/conclusions' }
+			{ label: 'Findings, Conclusions', path: '/findings/conclusions' },
+			{ label: 'Findings, Report', path: '/findings/report' }
 		]
 	}
 ];

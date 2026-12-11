@@ -857,7 +857,7 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 .au-rs__colour input[type=color] { width: 44px; height: 44px; padding: 2px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); flex: none; }
 .au-rs__colour code { color: var(--ink-muted); font-size: 13px; }
 .au-rs__preview-wrap { display: flex; flex-direction: column; gap: var(--space-2); }
-.au-rs-preview { background: var(--paper); color: var(--ink); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: var(--space-4); font: 15px/1.5 var(--body-font); }
+.au-rs-preview { background: var(--paper); color: var(--paper-ink); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: var(--space-4); font: 15px/1.5 var(--body-font); }
 .au-rs-preview h3, .au-rs-preview h4 { font-family: var(--heading-font); color: var(--heading); margin: 0 0 var(--space-2); }
 .au-rs-preview h3 { font-size: 22px; } .au-rs-preview h4 { font-size: 16px; margin-top: var(--space-4); }
 .au-rs-preview p { margin: 0 0 var(--space-2); } .au-rs-preview a { color: var(--accent); }
@@ -868,3 +868,27 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 .au-rs-preview__logo { display: block; max-width: 180px; max-height: 48px; margin-bottom: var(--space-2); }
 .au-rs-preview__badge { display: inline-block; padding: 0 8px; border: 1px solid currentColor; border-radius: 10px; font-size: 13px; white-space: nowrap; }
 .au-rs-preview__badge--ok { color: var(--ok); } .au-rs-preview__badge--info { color: var(--info); } .au-rs-preview__badge--warn { color: var(--warn); } .au-rs-preview__badge--danger { color: var(--danger); }
+
+/* Findings, Report tab (#249): the report part by part, as it will print, beside what goes into it. */
+.au-rt-top { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; }
+.au-rt-top > .au-item { flex: 1 1 340px; margin: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.au-rt-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); align-items: center; color: var(--ink-muted); font-size: 14px; }
+.au-rt { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: flex-start; }
+.au-rt-nav { flex: 0 1 240px; min-width: 200px; display: flex; flex-direction: column; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-2); }
+@media (min-width: 900px) { .au-rt-nav { position: sticky; top: var(--space-4); } }
+.au-rt-nav a { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch-target); padding: 0 var(--space-3); border-radius: var(--radius-md); color: var(--ink); text-decoration: none; font-size: 14px; }
+.au-rt-nav a:hover { background: var(--surface-sunken); }
+.au-rt-nav__mark { width: 18px; flex: none; text-align: center; color: var(--ink-muted); }
+.au-rt-nav__mark--done { color: var(--ok); }
+.au-rt-nav__mark--todo { color: var(--warn); font-weight: 700; }
+.au-rt-parts { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
+.au-rt-part { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); scroll-margin-top: var(--space-4); }
+.au-rt-cols { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.au-rt-print { flex: 1 1 360px; min-width: 0; background: var(--paper); color: var(--paper-ink); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-4); overflow-x: auto; }
+.au-rt-into { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.au-rt-field { border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); background: var(--surface); }
+.au-rt-field__name { font: 600 14px/20px var(--font-sans); }
+.au-rt-field__value { margin: 0; white-space: pre-wrap; font-size: 14px; line-height: 20px; }
+.au-rt-built { margin: 0; padding-left: var(--space-6); display: flex; flex-direction: column; gap: var(--space-1); font-size: 14px; }
+mark.au-rt-mine { background: var(--accent-soft); color: inherit; border-radius: 3px; outline: 1px dashed var(--accent); outline-offset: 1px; }
+.au-rt-banner { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4); }

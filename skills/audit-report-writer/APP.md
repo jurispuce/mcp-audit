@@ -5,7 +5,7 @@ description: In-app instructions for Draft the verdict and conclusion, Draft the
 
 # Draft the verdict and conclusion (in the app)
 
-You run inside mcp-audit as one action started by an auditor. You cannot ask questions. What you write is proposed: the lead auditor accepts it on Home, For the report. End with a short summary for the auditor.
+You run inside mcp-audit as one action started by an auditor. You cannot ask questions. What you write is proposed: the lead auditor accepts it on Findings, Report, beside the text it would replace. End with a short summary for the auditor.
 
 ## Rules
 
@@ -25,7 +25,7 @@ You run inside mcp-audit as one action started by an auditor. You cannot ask que
 
 # Draft the report basis (in the app)
 
-The same skill runs **Draft the report basis** (#230), from Home, For the report, and from the checks on Findings, Conclusions. It drafts what the report states about the audit itself (ISO 19011 cl. 6.5), for the fields the task lists: the ones not yet written, or one the auditor asked for. Everything you write is a proposal the lead auditor accepts or rejects; it never replaces their text.
+The same skill runs **Draft the report basis** (#230), from each written part on Findings, Report (one field at a time, with the auditor's instructions when given). It drafts what the report states about the audit itself (ISO 19011 cl. 6.5), for the fields the task lists: the ones not yet written, or one the auditor asked for. Everything you write is a proposal the lead auditor accepts or rejects; it never replaces their text.
 
 The task gives templates filled from the engagement. Start from them and make them true for this audit: replace what is in [brackets] from the documents and events, or leave it in brackets and say so in your summary.
 

@@ -7,7 +7,6 @@
 	import StaleNotice from '#lib/components/StaleNotice.svelte';
 	import AuditPath from '#lib/components/guide/AuditPath.svelte';
 	import WelcomeCard from '#lib/components/guide/WelcomeCard.svelte';
-	import ReportBasis from '#lib/components/ReportBasis.svelte';
 	import FindingScaleEditor from '#lib/components/findings/FindingScaleEditor.svelte';
 
 	let { data, form } = $props();
@@ -212,11 +211,19 @@
 			</dl>
 		{/if}
 	</section>
-	<ReportBasis
-		basis={e.reportBasis}
-		version={e.version}
-		defaultIndependence={data.defaultIndependence}
-		templates={data.reportTemplates}
-	/>
+	<!-- What the report states is written on Findings, Report, where it prints (#249). -->
+	<section class="au-section" aria-labelledby="report-basis-title" data-testid="report-basis">
+		<div class="au-row au-between au-wrap">
+			<h2 class="au-section__title" id="report-basis-title">For the report</h2>
+			<a class="au-btn au-btn--small" href="/e/{e.id}/findings/report">Open the report</a>
+		</div>
+		<p class="au-muted">
+			{data.reportBasis.written} of {data.reportBasis.fields} parts you write are written{data.reportBasis
+				.proposed
+				? `; ${data.reportBasis.proposed} drafted by AI ${data.reportBasis.proposed === 1 ? 'waits' : 'wait'} for your review`
+				: ''}. The verdict, objective, method, distribution and the rest are written on Findings, Report,
+			where they print.
+		</p>
+	</section>
 	<FindingScaleEditor values={data.scale} canEdit={data.canEditScale} />
 </section>

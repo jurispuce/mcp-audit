@@ -308,6 +308,14 @@ End with a summary per file: what it is, what you proposed (kind, how many inter
 		case 'review_responses':
 			return `Review the auditee's answers to the non-conformities (list_cap_responses), each against its finding (get_assessment_unit with the unit of the finding's requirement where you need it). For each answer, add one comment with add_comment on entity_type cap_response and the answer's id, saying plainly: whether the correction removes the immediate problem; whether the root cause explains why it happened or only restates the finding; whether the corrective action addresses that cause and would stop it happening again; whether the owner and due date are given and the date is realistic; and for a disputed one, whether the dispute brings new evidence and whether the grade should stand, with your reason. Do not change any answer or finding: the auditor decides. End with a short summary of which answers are good enough and which need to go back to the auditee.`;
 		case 'write_report':
+			if (ctx.fields && ctx.fields.split(',').length === 1) {
+				const f = ctx.fields as 'verdict' | 'conclusion';
+				const what =
+					f === 'verdict'
+						? "page one's verdict: the overall verdict in one sentence a manager can act on, naming the most important result"
+						: "the conclusion: the conformity opinion against the criteria in two or three sentences, and what happens next (the auditee's action plan for the non-conformities, follow-up, the next audit)";
+				return `Write ${what}. Read the engagement (get_engagement_overview: the report basis, limitations, counts) and the report as it stands with render_findings_report (markdown only). Where the report basis already has a ${f}, rework that text rather than starting over: keep its facts and the auditor's choices, and improve it. Then call set_report_basis once with only ${f}. Write in the report language. State only what the approved findings and limitations show; no advice that would fit any organisation. It is a proposal for the lead auditor. End with a one-line summary of what you changed.`;
+			}
 			return `Draft page one's verdict and the conclusion of the findings report. Read the engagement (get_engagement_overview: the report basis, limitations, counts) and the report as it stands with render_findings_report (markdown only; it also gives the six checks before sending). Then call set_report_basis once with: verdict, the overall verdict in one sentence a manager can act on, naming the most important result; and conclusion, the conformity opinion against the criteria in two or three sentences, and what happens next (the auditee's action plan for the non-conformities, follow-up, the next audit). Write in the report language. State only what the approved findings and limitations show; no advice that would fit any organisation. They are proposals for the lead auditor. End with a summary listing each check that fails and what would fix it.`;
 		case 'write_report_basis':
 			return `Draft what the findings report states about the audit itself (ISO 19011 cl. 6.5), for the fields listed below. Read the engagement with get_engagement_overview (criteria, scope, period, exclusions and the report basis so far), and the events with list_events and get_event_status (who they were held with, what was examined). Rules per field:
@@ -438,8 +446,16 @@ function basisBriefFor(app: AppDatabase, job: Job): string | undefined {
 	) as (typeof BASIS_DRAFTS)[number][];
 	const draft = fields.length ? fields : [...BASIS_DRAFTS];
 	const t = reportBasisTemplates(app, e.id);
+	// A field already written is reworked from its text (#249), not started over.
+	const written = draft.filter((f) => e.reportBasis[f]);
 	return [
 		`Fields to draft: ${draft.join(', ')}.`,
+		...(written.length
+			? [
+					"Already written, to rework rather than replace (keep their facts and the auditor's choices; improve them):",
+					...written.map((f) => `- ${f} now: ${e.reportBasis[f]}`)
+				]
+			: []),
 		'Templates filled from the engagement, to improve on (text in [brackets] is unknown; replace it from the documents and events, or leave it for the auditor and say so):',
 		...draft.map((f) => `- ${f}: ${t[f]}`)
 	].join('\n');

@@ -81,7 +81,8 @@ test('missing evidence never makes a non-conformity; approve all drafts; conclus
 		.getByRole('link', { name: 'Conclusions' })
 		.click();
 	await expect(page.getByRole('list', { name: 'Conclusions' }).getByRole('article')).toHaveCount(2);
-	await page.getByText('Preview').click();
+	// The report itself is on the Report tab (#249), part by part as it will print.
+	await page.getByRole('navigation', { name: 'Findings tabs' }).getByRole('link', { name: 'Report' }).click();
 	const preview = page.getByTestId('report-preview');
 	await expect(preview.getByRole('heading', { level: 1 })).toHaveText('Audita ziņojums');
 	// The ten parts (#165): strengths on page one, the limitation made when Not verified was approved.
@@ -170,12 +171,19 @@ test('Requirements to report: each requirement is fixed on its row, filtered by 
 	);
 	await kind.getByRole('button', { name: /^No statement/ }).click();
 
-	// The objective and the exclusions are written in the scope check.
+	// The scope check, on the Report tab (#249), leads to part 2, where the objective is written.
+	const conclusions = page.url();
+	await page.goto(conclusions.replace('/findings/conclusions', '/findings/report'));
 	const scope = page.getByTestId('check-scope');
-	await scope.getByLabel('Objective').fill('Assess conformity with NIS2 Article 21.');
-	await scope.getByRole('button', { name: 'Save' }).click();
-	await expect(page.getByRole('status')).toHaveText('Saved.');
+	await expect(scope).toContainText('The objective is not written');
+	await scope.getByRole('link', { name: 'Fix it' }).click();
+	const objective = page.getByTestId('rt-field-objective');
+	await objective.getByRole('button', { name: 'Write objective' }).click();
+	await objective.getByLabel('Objective').fill('Assess conformity with NIS2 Article 21.');
+	await objective.getByRole('button', { name: 'Save objective' }).click();
+	await expect(page.getByRole('status')).toHaveText('Objective saved.');
 	await expect(scope).toContainText('The exclusions are not written');
+	await page.goto(conclusions);
 
 	// Not verified with the limitation approving made: ready, and excluded from scope on its own row.
 	await list
@@ -192,12 +200,17 @@ test('Requirements to report: each requirement is fixed on its row, filtered by 
 	await expect(page.getByRole('status')).toHaveText('Art. 21(2)(a) excluded from the audit scope.');
 	await expect(rowA.getByTestId('report-status')).toHaveText('Excluded');
 	await expect(rowA).toContainText('Handled by the group IT function');
+	await page.goto(conclusions.replace('/findings/conclusions', '/findings/report'));
 	await expect(scope).not.toContainText('The exclusions are not written');
-	await page.getByText('Preview').click();
 	await expect(page.getByTestId('report-preview')).toContainText('Izslēgts no šī audita');
 	await expect(page.getByTestId('report-preview')).toContainText(
 		'Handled by the group IT function, outside this audit.'
 	);
+	await page.goto(conclusions);
+	await list
+		.getByRole('group', { name: 'Show' })
+		.getByRole('button', { name: /^Ready/ })
+		.click();
 
 	// Reversible.
 	await rowA.getByRole('button', { name: 'Bring back into scope: Art. 21(2)(a)' }).click();
@@ -398,8 +411,11 @@ test('Requirements to report: one late document for several selected, with when 
 	await panel.getByRole('button', { name: 'Save only' }).click();
 	await expect(panel.getByRole('status')).toContainText('Evidence added: Post-audit review');
 	await expect(page.getByTestId('conclusion-figures')).toContainText('in Post-audit review');
-	// Part 3 of the report names it with the date it was received.
-	await expect(page.getByTestId('report-preview')).toContainText('2026-12-08');
+	// Part 3 of the report, on the Report tab (#249), names it with the date it was received.
+	const reportPage = await page.context().newPage();
+	await reportPage.goto(page.url().replace(/\/findings\/conclusions.*$/, '/findings/report'));
+	await expect(reportPage.getByTestId('report-preview')).toContainText('2026-12-08');
+	await reportPage.close();
 
 	// The same document, already received, is found for another requirement by typing part of its name,
 	// and keeps the date it was received.

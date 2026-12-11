@@ -516,7 +516,7 @@ export interface ReportBasis {
 	proposedClassification?: string | null;
 }
 
-/** What AI writes to the report basis is proposed (#167, #230): the lead auditor's words, accepted on Home. */
+/** What AI writes to the report basis is proposed (#167, #230): the lead auditor's words, accepted on Findings, Report (#249). */
 export const PROPOSABLE_FIELDS = [
 	'objective',
 	'exclusions',
