@@ -1089,7 +1089,21 @@ test('Conclusions: statements that give advice open filtered from the check; mov
 	await expect(ai).toHaveAttribute('data-status', 'succeeded', { timeout: 20_000 });
 	await expect(other.getByLabel(/^Statement of/)).toHaveValue(/the fact found \(DOC-01\)\.$/);
 	await expect(other.getByLabel(/^Recommendation of/)).toHaveValue('Review it every year.');
-	await other.getByRole('button', { name: /^Save both to / }).click();
+
+	// The proposal is reviewed side by side (#248): from the row's chip, and on the requirement page.
+	await other.getByTestId('review-proposal').click();
+	const review = other.getByTestId('gap-review');
+	await expect(review.getByRole('table')).toContainText('It should be automated.');
+	await expect(review.getByRole('table')).toContainText('Review it every year.');
+	await expect(review.getByRole('button', { name: 'Edit, then save' })).toBeVisible();
+	const href = await other.locator('a[href*="/findings/r/"]').first().getAttribute('href');
+	await page.goto(href!);
+	const onPage = page.getByTestId('rq-gap-review');
+	await expect(onPage).toContainText('AI moved the advice out of the statement');
+	await onPage.getByRole('button', { name: 'Accept the proposal' }).click();
+	await expect(page.getByRole('status')).toContainText('proposal accepted');
+	await expect(page.getByTestId('rq-gap-review')).toHaveCount(0);
+	await page.goto(`/e/${e.id}/findings/conclusions?need=advice`);
 	await expect(rows).toHaveCount(0);
 	await page.goto(`/e/${e.id}/findings/report`);
 	await expect(page.getByTestId('check-advice')).not.toHaveClass(/au-checks__fail/);

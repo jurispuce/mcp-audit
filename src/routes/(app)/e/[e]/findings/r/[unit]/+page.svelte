@@ -6,8 +6,9 @@
 	import FindingCard from '#lib/components/findings/FindingCard.svelte';
 	import RedraftReview from '#lib/components/findings/RedraftReview.svelte';
 	import FixPanel from '#lib/components/findings/FixPanel.svelte';
+	import GapProposalReview from '#lib/components/findings/GapProposalReview.svelte';
 	import FixStrip from '#lib/components/findings/FixStrip.svelte';
-	import { fixesOf, type Mode } from '#lib/components/findings/requirement-fixes.ts';
+	import { EDIT_MODE, fixesOf, proposalOf, type Mode } from '#lib/components/findings/requirement-fixes.ts';
 	import { readListMemory, type ListMemory } from '#lib/components/findings/requirement-list.ts';
 	import SearchPick from '#lib/components/SearchPick.svelte';
 	import FormMessage from '#lib/components/FormMessage.svelte';
@@ -318,6 +319,27 @@
 
 				<section class="au-section au-stack" aria-labelledby="rq-c">
 					<h2 class="au-section__title" id="rq-c">Conclusion and statement</h2>
+					{#if proposalOf(row) && row.findingId && fixMode !== 'review'}
+						{@const gap = proposalOf(row)!}
+						<!-- What AI proposed for this finding, where it is read (#248). -->
+						<div class="au-rq__ai">
+							<GapProposalReview
+								{gap}
+								findingId={row.findingId}
+								findingCode={row.findingCode}
+								{name}
+								statement={row.statement}
+								recommendation={row.recommendation}
+								proposedStatement={row.proposedStatement}
+								proposedRecommendation={row.proposedRecommendation}
+								limitationIds={row.limitationIds}
+								proposedLimitationIds={row.proposedLimitationIds}
+								limitations={data.limitations}
+								onedit={() => (fixMode = EDIT_MODE[gap])}
+								testid="rq-gap-review"
+							/>
+						</div>
+					{/if}
 					{#if row.revision && row.findingId}
 						<div class="au-rq__ai">
 							<RedraftReview
