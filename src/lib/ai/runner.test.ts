@@ -34,7 +34,15 @@ import type { Actor } from '#lib/domain/write.ts';
 import { fakeLlmFetch } from '../../../e2e/fake-llm.mjs';
 import { makePdf } from '../../../tests/fixtures/make-docs';
 import type { FetchLike } from './llm';
-import { ACTION_TOOLS, cancelJob, findingBatchesFor, skillInstructions, startJob, taskText } from './runner';
+import {
+	ACTION_TOOLS,
+	auditorInstructions,
+	cancelJob,
+	findingBatchesFor,
+	skillInstructions,
+	startJob,
+	taskText
+} from './runner';
 
 let app: AppDatabase;
 let dir: string;
@@ -753,6 +761,44 @@ describe('The requirement page (#212)', () => {
 		expect(taskText('propose_findings', { unit_ids: 'a', redraft: '1' })).not.toMatch(
 			/instructions for this redraft/
 		);
+	});
+
+	it('any AI run takes the auditor’s instructions: in its steps and after its task, never overriding the rules (#237)', async () => {
+		const unit = unitCards(app, e.id)[0]!;
+		const run = startJob(
+			app,
+			human,
+			{
+				action: 'complete_findings',
+				context: {
+					engagement_id: e.id,
+					gap: 'statement',
+					unit_id: unit.unitId,
+					instructions: ' One sentence. '
+				}
+			},
+			{ ...deps }
+		);
+		expect(run.job.context.instructions).toBe('One sentence.');
+		expect(run.job.steps.map((x) => x.text)).toContain('Your instructions: One sentence.');
+		await run.done;
+		const words = auditorInstructions('complete_findings', { instructions: 'One sentence.' });
+		expect(words).toMatch(/auditor's instructions for this run, in their words: «One sentence\.»/);
+		expect(words).toMatch(/waits for the auditor's review/);
+		expect(auditorInstructions('complete_findings', {})).toBe('');
+		// A redraft words them itself.
+		expect(auditorInstructions('propose_findings', { redraft: '1', instructions: 'x' })).toBe('');
+		expect(() =>
+			startJob(
+				app,
+				human,
+				{
+					action: 'complete_findings',
+					context: { engagement_id: e.id, gap: 'statement', instructions: 'x'.repeat(2001) }
+				},
+				{ ...deps }
+			)
+		).toThrow(/under 2,000 characters/);
 	});
 });
 

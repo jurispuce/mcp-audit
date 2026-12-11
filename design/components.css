@@ -337,6 +337,12 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 /* Library import: the two ways to extract, side by side when there is room */
 .au-import-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-3); }
 .au-item[data-selected] { border-color: var(--accent); }
+.au-aiaction__split { display: inline-flex; align-items: stretch; }
+.au-aiaction__split > .au-btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.au-aiaction__more { min-width: var(--touch-target); padding-inline: var(--space-2); margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.au-aiaction__chevron { display: inline-flex; transition: transform 0.15s; }
+.au-aiaction__chevron--open { transform: rotate(180deg); }
+.au-aiaction__instr { max-width: 640px; }
 .au-aiaction__setup { display: inline-flex; align-items: center; min-height: var(--touch-target); margin-left: var(--space-1); }
 
 /* Mapping: two requirements side by side (RequirementCompare); stacked on a phone */

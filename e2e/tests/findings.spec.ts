@@ -233,14 +233,14 @@ test('a requirement opens as its page from Conclusions; next goes down the list,
 	await expect(rq.getByRole('button', { name: 'Save only' })).toBeVisible();
 
 	// Next goes down the list as Conclusions showed it, and the next requirement opens fresh (#220).
-	const addInstructions = rq.getByRole('button', { name: '+ Add instructions' });
+	const addInstructions = rq.getByTestId('rq-redraft').getByRole('button', { name: 'Add instructions' });
 	if (await addInstructions.count()) {
 		await addInstructions.click();
-		await rq.getByLabel('Instructions for this redraft (optional)').fill('Weigh the interview.');
+		await rq.getByLabel('Instructions for this run (optional)').fill('Weigh the interview.');
 	}
 	await rq.getByTestId('rq-next').click();
 	await expect(rq.getByText(/^3 of \d+$/)).toBeVisible();
-	await expect(rq.getByLabel('Instructions for this redraft (optional)')).toHaveCount(0);
+	await expect(rq.getByLabel('Instructions for this run (optional)')).toHaveCount(0);
 	await expect(rq.getByRole('button', { name: 'Save only' })).toHaveCount(0);
 
 	// Back returns to the list as it was, the requirement just done marked.
