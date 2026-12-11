@@ -39,9 +39,13 @@ test('an assistant connects through OAuth; the window signs the person in with a
 	);
 	// The answer names this instance as its issuer.
 	expect(callback.searchParams.get('iss')).toBe(new URL(baseURL!).origin);
-	expect(await auth(provider, { serverUrl, authorizationCode: callback.searchParams.get('code')!, iss: callback.searchParams.get('iss') ?? undefined })).toBe(
-		'AUTHORIZED'
-	);
+	expect(
+		await auth(provider, {
+			serverUrl,
+			authorizationCode: callback.searchParams.get('code')!,
+			iss: callback.searchParams.get('iss') ?? undefined
+		})
+	).toBe('AUTHORIZED');
 
 	const client = new Client({ name: 'oauth-passkey-e2e', version: '1.0.0' });
 	await client.connect(new StreamableHTTPClientTransport(serverUrl, { authProvider: provider }));
@@ -79,9 +83,13 @@ test('the same window with a code by email, on a device without a passkey', asyn
 	const callback = await callbackOf(person.page, () =>
 		person.page.getByRole('button', { name: 'Allow access' }).click()
 	);
-	expect(await auth(provider, { serverUrl, authorizationCode: callback.searchParams.get('code')!, iss: callback.searchParams.get('iss') ?? undefined })).toBe(
-		'AUTHORIZED'
-	);
+	expect(
+		await auth(provider, {
+			serverUrl,
+			authorizationCode: callback.searchParams.get('code')!,
+			iss: callback.searchParams.get('iss') ?? undefined
+		})
+	).toBe('AUTHORIZED');
 	expect(provider.saved?.access_token).toMatch(/^mcpo_/);
 	await person.context.close();
 });

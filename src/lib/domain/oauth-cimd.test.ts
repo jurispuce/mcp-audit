@@ -35,7 +35,11 @@ let admin: Actor;
 beforeEach(async () => {
 	app = createTestDatabase();
 	fetched = 0;
-	const a = await createFirstAdmin(app, { name: 'Ada', email: 'ada@example.test', password: 'correct horse battery' });
+	const a = await createFirstAdmin(app, {
+		name: 'Ada',
+		email: 'ada@example.test',
+		password: 'correct horse battery'
+	});
 	admin = { userId: a.id, channel: 'ui' };
 });
 afterEach(() => app.close());
@@ -73,25 +77,27 @@ describe('client ID metadata documents (#255)', () => {
 	});
 
 	it('refuses a document that names another client, a private address, a confidential method, or an unlisted host', async () => {
-		await expect(ensureMetadataClient(app, ID, deps(doc({ client_id: 'https://evil.test/m.json' })))).rejects.toThrow(
-			/different client id/
+		await expect(
+			ensureMetadataClient(app, ID, deps(doc({ client_id: 'https://evil.test/m.json' })))
+		).rejects.toThrow(/different client id/);
+		await expect(ensureMetadataClient(app, ID, deps(doc(), ['10.0.0.5']))).rejects.toThrow(
+			/cannot be reached/
 		);
-		await expect(ensureMetadataClient(app, ID, deps(doc(), ['10.0.0.5']))).rejects.toThrow(/cannot be reached/);
 		await expect(
 			ensureMetadataClient(app, ID, deps(doc({ token_endpoint_auth_method: 'private_key_jwt' })))
 		).rejects.toThrow(/method/);
-		await expect(ensureMetadataClient(app, ID, deps(doc({ redirect_uris: ['javascript:alert(1)'] })))).rejects.toThrow(
-			/return address/
-		);
+		await expect(
+			ensureMetadataClient(app, ID, deps(doc({ redirect_uris: ['javascript:alert(1)'] })))
+		).rejects.toThrow(/return address/);
 		for (const ip of ['127.0.0.1', '192.168.1.2', '169.254.169.254', '::1', 'fd00::1', '::ffff:10.0.0.1'])
 			expect(isPrivateAddress(ip), ip).toBe(true);
 		expect(isPrivateAddress('93.184.216.34')).toBe(false);
 
 		// Only an admin sets the list; then only listed hosts sign in.
 		const { user } = await createUser(app, admin, { name: 'Bo', email: 'bo@example.test', role: 'auditor' });
-		expect(() => saveCimdPolicy(app, { userId: user.id, channel: 'ui' }, { mode: 'listed', hosts: '' })).toThrow(
-			ForbiddenError
-		);
+		expect(() =>
+			saveCimdPolicy(app, { userId: user.id, channel: 'ui' }, { mode: 'listed', hosts: '' })
+		).toThrow(ForbiddenError);
 		saveCimdPolicy(app, admin, { mode: 'listed', hosts: 'https://claude.ai/\nanthropic.com' });
 		await expect(ensureMetadataClient(app, ID, deps(doc()))).rejects.toThrow(/not on this instance's list/);
 		saveCimdPolicy(app, admin, { mode: 'listed', hosts: 'client.example.com' });

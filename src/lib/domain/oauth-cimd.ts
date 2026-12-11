@@ -29,13 +29,23 @@ export function readCimdPolicy(app: AppDatabase): CimdPolicy {
 	return { mode: v?.mode === 'listed' ? 'listed' : 'any', hosts: Array.isArray(v?.hosts) ? v.hosts : [] };
 }
 
-export function saveCimdPolicy(app: AppDatabase, actor: Actor, input: { mode: string; hosts: string }): CimdPolicy {
+export function saveCimdPolicy(
+	app: AppDatabase,
+	actor: Actor,
+	input: { mode: string; hosts: string }
+): CimdPolicy {
 	requireAdmin(app, actor);
 	const hosts = [
 		...new Set(
 			input.hosts
 				.split(/[\s,]+/)
-				.map((h) => h.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''))
+				.map((h) =>
+					h
+						.trim()
+						.toLowerCase()
+						.replace(/^https?:\/\//, '')
+						.replace(/\/.*$/, '')
+				)
 				.filter(Boolean)
 		)
 	];
@@ -61,8 +71,14 @@ export function isPrivateAddress(ip: string): boolean {
 	if (v === 4) {
 		const [a, b] = ip.split('.').map(Number) as [number, number];
 		return (
-			a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
-			(a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224
+			a === 0 ||
+			a === 10 ||
+			a === 127 ||
+			(a === 169 && b === 254) ||
+			(a === 172 && b >= 16 && b <= 31) ||
+			(a === 192 && b === 168) ||
+			(a === 100 && b >= 64 && b <= 127) ||
+			a >= 224
 		);
 	}
 	if (v === 6) {
@@ -117,7 +133,9 @@ export async function ensureMetadataClient(
 		if (text.length > MAX_BYTES) throw new Error('too large');
 		doc = JSON.parse(text) as Record<string, unknown>;
 	} catch {
-		throw new AuthorizePageError("The app's description could not be read. Try adding the connector again later.");
+		throw new AuthorizePageError(
+			"The app's description could not be read. Try adding the connector again later."
+		);
 	}
 	if (doc.client_id !== clientId)
 		throw new AuthorizePageError("The app's description names a different client id.");
@@ -136,6 +154,7 @@ export async function ensureMetadataClient(
 		typeof doc.client_name === 'string' && doc.client_name.trim()
 			? doc.client_name.trim().slice(0, 100)
 			: url.hostname;
-	const clientUri = typeof doc.client_uri === 'string' && /^https:\/\//.test(doc.client_uri) ? doc.client_uri : null;
+	const clientUri =
+		typeof doc.client_uri === 'string' && /^https:\/\//.test(doc.client_uri) ? doc.client_uri : null;
 	keepMetadataClient(app, { clientId, name, redirectUris, clientUri }, now);
 }

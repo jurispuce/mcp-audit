@@ -8,7 +8,8 @@ import type { Actions, PageServerLoad } from './$types';
 /** Which assistants may connect by their metadata document (#255). Admins only. */
 export const load: PageServerLoad = ({ locals, url }) => {
 	const app = appDatabase();
-	if (!isAdmin(app, uiActor(locals))) error(403, { message: 'Only an admin changes which connectors may sign in.' });
+	if (!isAdmin(app, uiActor(locals)))
+		error(403, { message: 'Only an admin changes which connectors may sign in.' });
 	return { policy: readCimdPolicy(app), mcpUrl: `${url.origin}/mcp` };
 };
 
