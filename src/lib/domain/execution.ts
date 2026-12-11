@@ -1080,7 +1080,9 @@ evidenceDefinition.linkCount = (app, row) => {
 /** Whether an item's first version was written by AI (#252). */
 export function writtenByAgent(app: AppDatabase, type: string, id: string): boolean {
 	const r = app.sqlite
-		.prepare('SELECT author_agent FROM revision WHERE entity_type = ? AND entity_id = ? ORDER BY version LIMIT 1')
+		.prepare(
+			'SELECT author_agent FROM revision WHERE entity_type = ? AND entity_id = ? ORDER BY version LIMIT 1'
+		)
 		.get(type, id) as { author_agent: string | null } | undefined;
 	return !!r?.author_agent;
 }

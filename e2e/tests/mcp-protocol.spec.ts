@@ -10,7 +10,12 @@ test.beforeEach(async ({ page }) => {
 	await loginAs(page, ADMIN);
 });
 
-const post = (page: import('@playwright/test').Page, token: string, body: unknown, headers: Record<string, string> = {}) =>
+const post = (
+	page: import('@playwright/test').Page,
+	token: string,
+	body: unknown,
+	headers: Record<string, string> = {}
+) =>
 	page.request.post('/mcp', {
 		headers: {
 			authorization: `Bearer ${token}`,

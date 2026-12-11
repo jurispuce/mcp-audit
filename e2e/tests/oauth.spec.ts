@@ -65,9 +65,13 @@ test('the MCP SDK OAuth client registers, is approved, calls tools as "<app> on 
 	expect(callback.searchParams.get('iss')).toBe(new URL(baseURL!).origin);
 
 	// 3. Exchange the code (PKCE) and call tools with the access token.
-	expect(await auth(provider, { serverUrl, authorizationCode: callback.searchParams.get('code')!, iss: callback.searchParams.get('iss') ?? undefined })).toBe(
-		'AUTHORIZED'
-	);
+	expect(
+		await auth(provider, {
+			serverUrl,
+			authorizationCode: callback.searchParams.get('code')!,
+			iss: callback.searchParams.get('iss') ?? undefined
+		})
+	).toBe('AUTHORIZED');
 	expect(provider.saved?.access_token).toMatch(/^mcpo_/);
 	const client = new Client({ name: 'oauth-e2e', version: '1.0.0' });
 	await client.connect(new StreamableHTTPClientTransport(serverUrl, { authProvider: provider }));
