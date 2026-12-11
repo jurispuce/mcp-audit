@@ -82,7 +82,9 @@ export function authorizationServerMetadata(origin: string) {
 		code_challenge_methods_supported: ['S256'],
 		token_endpoint_auth_methods_supported: [...AUTH_METHODS],
 		revocation_endpoint_auth_methods_supported: [...AUTH_METHODS],
-		authorization_response_iss_parameter_supported: true
+		authorization_response_iss_parameter_supported: true,
+		// A client may name itself by its metadata document's URL instead of registering (#255).
+		client_id_metadata_document_supported: true
 	};
 }
 
@@ -110,7 +112,7 @@ function isLoopback(u: URL) {
  * Redirect URIs a client may register: https, http on a loopback address (local clients such as
  * Claude Code), or a private-use scheme in reverse-domain form (RFC 8252 native apps). No fragments.
  */
-function checkRedirectUri(value: string): string {
+export function checkRedirectUri(value: string): string {
 	let u: URL;
 	try {
 		u = new URL(value);
@@ -201,6 +203,25 @@ interface ClientRow {
 function clientRow(app: AppDatabase, clientId: string): ClientRow | undefined {
 	return app.sqlite.prepare('SELECT * FROM oauth_client WHERE client_id = ?').get(clientId) as
 		ClientRow | undefined;
+}
+
+/**
+ * Keep a client read from its metadata document (#255): a public client, its fetch time as created_at, so a
+ * day later it is read again. Its grants and tokens stay as they are.
+ */
+export function keepMetadataClient(
+	app: AppDatabase,
+	c: { clientId: string; name: string; redirectUris: string[]; clientUri: string | null },
+	now: number
+): void {
+	app.sqlite
+		.prepare(
+			`INSERT INTO oauth_client (client_id, secret_hash, name, redirect_uris, auth_method, client_uri, created_at)
+			 VALUES (?, NULL, ?, ?, 'none', ?, ?)
+			 ON CONFLICT(client_id) DO UPDATE SET name = excluded.name, redirect_uris = excluded.redirect_uris,
+			   client_uri = excluded.client_uri, created_at = excluded.created_at`
+		)
+		.run(c.clientId, c.name, JSON.stringify(c.redirectUris), c.clientUri, now);
 }
 
 export function getClient(app: AppDatabase, clientId: string | null | undefined): OAuthClient | null {
