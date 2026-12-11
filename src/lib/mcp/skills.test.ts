@@ -84,3 +84,55 @@ describe('the two skill sets (#80)', () => {
 		}
 	});
 });
+
+describe('the skills over MCP (#254)', () => {
+	it('serves every connector skill with a manifest whose digests match the bytes, and follows an admin edit', async () => {
+		const { createHash } = await import('node:crypto');
+		const { saveSkill } = await import('#lib/domain/skills.ts');
+		const { skillCatalog, skillFiles } = await import('./skills-extension');
+		const app = createTestDatabase();
+		const admin = await createFirstAdmin(app, {
+			name: 'A',
+			email: 'a@example.test',
+			password: 'correct horse battery'
+		});
+		const catalog = await skillCatalog(app);
+		expect(catalog.entries.map((s) => s.frontmatter.name)).toEqual(skillNames());
+		const files = skillFiles(app);
+		const plan = catalog.entries.find((s) => s.uri === 'skill://audit-plan-builder/SKILL.md')!;
+		expect(plan.frontmatter.description).toBeTruthy();
+		const manifest = plan.resources as { uri: string; digest: string; size: number }[];
+		expect(manifest.map((r) => r.uri)).toEqual(
+			expect.arrayContaining([
+				'skill://audit-plan-builder/SKILL.md',
+				'skill://audit-plan-builder/references/audit-rules.md',
+				'skill://audit-plan-builder/assets/audit-plan-template.md'
+			])
+		);
+		for (const r of manifest) {
+			const bytes = files[r.uri.replace('skill://', '')]!;
+			expect(r.size).toBe(bytes.length);
+			expect(r.digest).toBe(`sha256:${createHash('sha256').update(bytes).digest('hex')}`);
+		}
+		// An admin edits the skill: the catalog serves the edit, with a new digest.
+		const before = manifest.find((r) => r.uri.endsWith('/SKILL.md'))!.digest;
+		const text = (await import('#lib/domain/skills.ts')).effectiveSkill(
+			app,
+			'connector',
+			'audit-plan-builder'
+		);
+		saveSkill(
+			app,
+			{ userId: admin.id, channel: 'ui' },
+			'connector',
+			'audit-plan-builder',
+			`${text}\nOne more line.\n`
+		);
+		const after = (await skillCatalog(app)).entries.find((s) => s.uri === plan.uri)!;
+		const digest = (after.resources as { uri: string; digest: string }[]).find((r) =>
+			r.uri.endsWith('/SKILL.md')
+		)!.digest;
+		expect(digest).not.toBe(before);
+		app.close();
+	});
+});

@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/server';
+import type { SkillCatalog } from '@modelcontextprotocol/server/ext/skills';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { AppDatabase } from '#lib/db/client.ts';
@@ -103,7 +104,9 @@ export function createMcpServer(
 	app: AppDatabase,
 	user: SessionUser,
 	/** In-app AI jobs pass their own actor (channel ai, the model as agent); MCP clients use the default. */
-	actor: Actor = mcpActor(user, AGENT_NAME)
+	actor: Actor = mcpActor(user, AGENT_NAME),
+	/** The skills to serve through the Skills extension (#254), from skillCatalog(); none for in-app AI jobs. */
+	skills?: SkillCatalog
 ): McpServer {
 	const server = new McpServer(
 		{ name: 'mcp-audit', version: APP_VERSION },
@@ -557,6 +560,7 @@ export function createMcpServer(
 			})
 	);
 
+	skills?.attach(server);
 	return server;
 }
 

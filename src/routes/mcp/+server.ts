@@ -8,6 +8,7 @@ import { TooManyAttemptsError } from '#lib/domain/errors.ts';
 import { endpoints, resolveAccessToken } from '#lib/domain/oauth.ts';
 import { addressKey, assertNotLocked, POLICIES, recordFailure } from '#lib/domain/throttle.ts';
 import { AGENT_NAME, createMcpServer } from '#lib/mcp/server.ts';
+import { skillCatalog } from '#lib/mcp/skills-extension.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { CORS } from '#lib/server/oauth-http.ts';
 import type { RequestHandler } from './$types';
@@ -70,10 +71,12 @@ const handle: RequestHandler = async ({ request, url, getClientAddress }) => {
 		} catch {
 			body = undefined;
 		}
+	// The audit skills through the Skills extension (#254), the same catalog for both eras.
+	const skills = await skillCatalog(app);
 	let response: Response;
 	if (await isLegacyRequest(request, body)) {
 		// 2025-era clients (initialize, then requests): the stateless transport, as before.
-		const server = createMcpServer(app, user, actor);
+		const server = createMcpServer(app, user, actor, skills);
 		const transport = new WebStandardStreamableHTTPServerTransport({
 			sessionIdGenerator: undefined,
 			enableJsonResponse: true
@@ -86,7 +89,7 @@ const handle: RequestHandler = async ({ request, url, getClientAddress }) => {
 		}
 	} else {
 		// 2026-07-28: no handshake, the version in each request, server/discover.
-		response = await createMcpHandler(() => createMcpServer(app, user, actor), {
+		response = await createMcpHandler(() => createMcpServer(app, user, actor, skills), {
 			legacy: 'reject',
 			responseMode: 'json'
 		}).fetch(request, { authInfo });
