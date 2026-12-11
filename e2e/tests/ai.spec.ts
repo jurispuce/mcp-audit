@@ -287,38 +287,59 @@ test('Conclusions: a requirement without a statement opens with its evidence and
 	await expect(rows).toHaveCount(0);
 });
 
-test('For the report: AI drafts the report basis as proposals to accept, and each field has a template (#230)', async ({
+test('Report tab: each written part drafted or reworked by AI as a proposal beside it, or written from a template (#230, #249)', async ({
 	page
 }) => {
 	const e = await sampleCopy(page.request);
+	// Home says how much is written, and opens the report.
 	await page.goto(`/e/${e.id}`);
-	const basis = page.getByTestId('report-basis');
-	const ai = basis.getByTestId('ai-report-basis');
-	await ai.getByRole('button', { name: 'Draft the report basis with AI' }).click();
+	await page.getByTestId('report-basis').getByRole('link', { name: 'Open the report' }).click();
+	await expect(page).toHaveURL(`/e/${e.id}/findings/report`);
+
+	// Classification on the cover: AI drafts it, the auditor accepts it where it prints.
+	const classification = page.getByTestId('rt-field-classification');
+	const ai = page.getByTestId('ai-rt-classification');
+	await ai.getByRole('button', { name: 'Draft with AI', exact: true }).click();
 	await expect(ai).toHaveAttribute('data-status', 'succeeded', { timeout: 20_000 });
-	const drafted = basis.getByTestId('report-proposal-classification');
-	await expect(drafted).toContainText('CONFIDENTIAL');
-	await expect(basis.getByTestId('report-proposal-method')).toBeVisible();
-	await drafted.getByRole('button', { name: 'Accept the classification' }).click();
-	await expect(drafted).toHaveCount(0);
-	await expect(basis.locator('dl')).toContainText('CONFIDENTIAL, under the classification scheme');
+	const proposal = page.getByTestId('rt-proposal-classification');
+	await expect(proposal).toContainText('CONFIDENTIAL');
+	await proposal.getByRole('button', { name: 'Accept the proposal' }).click();
+	await expect(proposal).toHaveCount(0);
+	await expect(classification).toContainText('CONFIDENTIAL, under the classification scheme');
+	await expect(page.getByTestId('part-cover').locator('mark.au-rt-mine').first()).toContainText(
+		'CONFIDENTIAL'
+	);
 
-	// A template, filled from the engagement, edited and saved by the auditor.
-	await basis.getByRole('button', { name: 'Edit report basis' }).click();
-	const distribution = basis.getByLabel('Distribution');
-	await basis
-		.locator('.au-field', { hasText: 'Who may receive the report.' })
-		.getByRole('button', { name: /^(Use a template|Replace with the template)$/ })
-		.click();
-	await expect(distribution).toHaveValue(/Audit team: the lead auditor\./);
-	await basis.getByRole('button', { name: 'Save report basis' }).click();
-	await expect(basis.getByRole('status')).toHaveText('Report basis saved.');
-	await expect(basis.locator('dl')).toContainText('Audit team: the lead auditor.');
-
-	// On Conclusions the distribution and classification are written: the check no longer asks for them.
-	await page.goto(`/e/${e.id}/findings/conclusions`);
+	// Distribution from a template, filled from the engagement, saved by the auditor.
+	const distribution = page.getByTestId('rt-field-distribution');
+	await distribution.getByRole('button', { name: 'Use a template' }).click();
+	await expect(distribution.getByLabel('Distribution')).toHaveValue(/Audit team: the lead auditor\./);
+	await distribution.getByRole('button', { name: 'Save distribution' }).click();
+	await expect(page.getByRole('status')).toHaveText('Distribution saved.');
+	await expect(distribution).toContainText('Audit team: the lead auditor.');
 	await expect(page.getByTestId('check-control')).not.toContainText('distribution is not written');
 	await expect(page.getByTestId('check-control')).not.toContainText('classification is not written');
+
+	// The verdict, with instructions: AI's proposal is edited, then saved; the proposal is settled.
+	const verdict = page.getByTestId('ai-rt-verdict');
+	await verdict.getByRole('button', { name: 'Add instructions' }).click();
+	await verdict.getByLabel('Instructions for this run (optional)').fill('for the board');
+	await verdict.getByRole('button', { name: 'Draft with AI, with instructions' }).click();
+	await expect(verdict).toHaveAttribute('data-status', 'succeeded', { timeout: 20_000 });
+	const drafted = page.getByTestId('rt-proposal-verdict');
+	await expect(drafted).toContainText('leavers keep accounts too long. (for the board)');
+	await drafted.getByRole('button', { name: 'Edit, then save' }).click();
+	const box = page.getByTestId('rt-field-verdict').getByLabel('Verdict');
+	await expect(box).toHaveValue(/leavers keep accounts too long/);
+	await box.fill('Access is well controlled; leavers keep accounts too long.');
+	await page.getByTestId('rt-field-verdict').getByRole('button', { name: 'Save verdict' }).click();
+	await expect(page.getByRole('status')).toHaveText('Verdict saved.');
+	await expect(page.getByTestId('rt-proposal-verdict')).toHaveCount(0);
+	await expect(page.getByTestId('part-p1')).toContainText(
+		'Access is well controlled; leavers keep accounts too long.'
+	);
+	// The conclusion was not asked for: nothing proposed for it.
+	await expect(page.getByTestId('rt-proposal-conclusion')).toHaveCount(0);
 });
 
 test('an admin asks the operator for more AI budget; auditors see no budget (#158)', async ({ page }) => {
@@ -1039,8 +1060,8 @@ test('Conclusions: statements that give advice open filtered from the check; mov
 	await bar.getByRole('button', { name: 'Approve selected' }).click();
 	await expect(page.getByText('Nothing waiting for approval.')).toBeVisible();
 
-	// The check links to the list, filtered to those two.
-	await page.goto(`/e/${e.id}/findings/conclusions`);
+	// The check, on the Report tab (#249), links to the list, filtered to those two.
+	await page.goto(`/e/${e.id}/findings/report`);
 	await expect(page.getByTestId('check-gaps-advice')).toContainText('2 statements give advice');
 	await page.getByTestId('check-fix-advice').click();
 	const list = page.getByTestId('requirements-to-report');
@@ -1084,5 +1105,6 @@ test('Conclusions: statements that give advice open filtered from the check; mov
 	await expect(page.getByTestId('rq-gap-review')).toHaveCount(0);
 	await page.goto(`/e/${e.id}/findings/conclusions?need=advice`);
 	await expect(rows).toHaveCount(0);
+	await page.goto(`/e/${e.id}/findings/report`);
 	await expect(page.getByTestId('check-advice')).not.toHaveClass(/au-checks__fail/);
 });

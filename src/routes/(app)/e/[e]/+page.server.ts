@@ -2,17 +2,16 @@ import { usableModels } from '#lib/domain/ai-settings.ts';
 import { engagementOverview } from '#lib/domain/overview.ts';
 import {
 	addScaleValue,
-	DEFAULT_INDEPENDENCE,
 	findingScaleOf,
+	getEngagement,
+	isProposable,
 	listMembers,
 	moveScaleValue,
+	proposedKey,
 	REPORT_BASIS_FIELDS,
-	setReportBasis,
 	updateEngagement,
 	updateScaleValue
 } from '#lib/domain/engagements.ts';
-import { reportBasisTemplates } from '#lib/domain/report-basis.ts';
-import { reportProposalAction } from '#lib/server/report-basis.ts';
 import { isAdmin } from '#lib/domain/users.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { formFailure, formValues, uiActor } from '#lib/server/http.ts';
@@ -24,9 +23,15 @@ export const load: PageServerLoad = ({ params, locals }) => {
 	return {
 		overview: engagementOverview(app, params.e),
 		models: usableModels(app),
-		defaultIndependence: DEFAULT_INDEPENDENCE,
-		// Templates for the report basis, filled from the engagement (#230).
-		reportTemplates: reportBasisTemplates(app, params.e),
+		// For the report (#249): how much of what the auditor writes is written; edited on Findings, Report.
+		reportBasis: (() => {
+			const b = getEngagement(app, params.e).reportBasis as unknown as Record<string, unknown>;
+			return {
+				fields: REPORT_BASIS_FIELDS.length,
+				written: REPORT_BASIS_FIELDS.filter((k) => b[k]).length,
+				proposed: REPORT_BASIS_FIELDS.filter((k) => isProposable(k) && b[proposedKey(k)]).length
+			};
+		})(),
 		// The finding scale (#164), all values; a lead auditor or an admin may change it.
 		scale: findingScaleOf(app, params.e, { all: true }),
 		// Who the reports name (#245), edited on Set-up, Audit team.
@@ -94,24 +99,6 @@ export const actions: Actions = {
 			return { success: 'Order saved.', action: 'scale' };
 		} catch (e) {
 			return formFailure(e, { action: 'scale' });
-		}
-	},
-	// Accept or reject what AI drafted for the verdict or the conclusion (#167).
-	reportProposal: reportProposalAction,
-	// What the report states about the audit itself (#162).
-	reportBasis: async ({ request, locals, params }) => {
-		const data = await request.formData();
-		try {
-			setReportBasis(
-				appDatabase(),
-				uiActor(locals),
-				params.e,
-				Object.fromEntries(REPORT_BASIS_FIELDS.map((k) => [k, String(data.get(k) ?? '').trim() || null])),
-				Number(data.get('base_version'))
-			);
-			return { success: 'Report basis saved.', action: 'reportBasis' };
-		} catch (e) {
-			return formFailure(e, { action: 'reportBasis' });
 		}
 	},
 	details: async ({ request, locals, params }) => {

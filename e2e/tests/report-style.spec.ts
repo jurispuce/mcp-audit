@@ -50,7 +50,7 @@ test('an admin sets the report style: logo, fonts and colours, previewed, checke
 
 	// The HTML report carries it.
 	const e = await sampleCopy(page.request);
-	await page.goto(`/e/${e.id}/findings/conclusions`);
+	await page.goto(`/e/${e.id}/findings/report`);
 	await page.getByRole('button', { name: 'Export report as HTML' }).click();
 	const file = page.waitForEvent('download');
 	await page.getByTestId('download-report').click();

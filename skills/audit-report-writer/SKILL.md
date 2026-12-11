@@ -32,7 +32,7 @@ Templates the auditor can start from (the app's Use a template fills them from t
 - Distribution: "{auditee}: {roles}. Audit team: the lead auditor. Further distribution within {auditee} is decided by {role}. Not to be passed outside {auditee} without its written consent."
 - Classification: "{level}, under {auditee}'s classification scheme ({rule codes}); handled as that level requires." or "Confidential."
 
-Record them with `set_report_basis`. Written through the connector they are proposals: the lead auditor accepts each on Home, For the report.
+Record them with `set_report_basis`. Written through the connector they are proposals: the lead auditor accepts each on Findings, Report.
 
 ### 3. Page one
 
@@ -44,7 +44,7 @@ The rest of page one comes from the data: the numbers (requirements per status, 
 
 Two or three sentences: the conformity opinion against the criteria, and what happens next (the auditee's corrective action plan for each non-conformity, the follow-up, the next audit). Leave out how the audit was planned and advice that would fit any organisation.
 
-Propose both with `set_report_basis` (`verdict`, `conclusion`). Written through the connector they are proposals: the lead auditor accepts them on Home, For the report.
+Propose both with `set_report_basis` (`verdict`, `conclusion`). Written through the connector they are proposals: the lead auditor accepts them on Findings, Report.
 
 ### 5. Before you send it
 

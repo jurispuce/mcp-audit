@@ -62,6 +62,8 @@ export const DESTINATIONS: Destination[] = [
 			{ label: 'Conclusions', path: '/findings/conclusions', also: ['/findings/matrix'] },
 			{ label: 'To approve', path: '/findings/to-approve' },
 			{ label: 'Limitations', path: '/findings/limitations' },
+			// The report part by part, as it will print (#249).
+			{ label: 'Report', path: '/findings/report' },
 			{ label: 'Action plan', path: '/findings/responses' }
 		]
 	}

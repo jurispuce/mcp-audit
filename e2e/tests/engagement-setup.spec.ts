@@ -383,9 +383,8 @@ test('the audit team is changed on Set-up, and the report names it as authors an
 	await expect(page.getByRole('button', { name: 'Remove Ari Auditor' })).toHaveCount(0);
 
 	// The report names the team, and says where it is changed.
-	await page.goto(`/e/${id}/findings/conclusions`);
+	await page.goto(`/e/${id}/findings/report`);
 	await expect(page.getByTestId('team-note').getByRole('link', { name: 'Set-up, Audit team' })).toBeVisible();
-	await page.getByText('Preview', { exact: true }).click();
 	const preview = page.getByTestId('report-preview');
 	await expect(preview).toContainText('Ada Admin, Ari Auditor');
 	await expect(preview.locator('tr', { hasText: 'Lead auditor' })).toContainText('Ari Auditor');

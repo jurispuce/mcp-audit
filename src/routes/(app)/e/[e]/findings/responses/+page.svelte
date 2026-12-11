@@ -22,7 +22,8 @@
 <p class="au-muted">
 	Each approved non-conformity, with the auditee's answer: accepted or disputed, the correction, the root
 	cause, the corrective action, the owner and the due date. The report's action plan shows them, and the next
-	version is issued on Conclusions. {answered} of {data.items.length} answered.
+	version is issued on <a href="/e/{data.engagement.id}/findings/report#versions">Report</a>. {answered} of {data
+		.items.length} answered.
 </p>
 
 {#if data.items.length && data.documents.length}
