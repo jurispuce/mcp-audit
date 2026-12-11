@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
@@ -151,5 +151,17 @@ describe('skills edited in the app (#80)', () => {
 		expect(text).not.toMatch(/^---/);
 		expect(text).toContain('# Rules every audit skill follows');
 		await client.close();
+	});
+});
+
+describe('library import rules for lists and scope (#262)', () => {
+	it('both curator skills keep a lead-in and its list together and turn scope into one applicability requirement', () => {
+		for (const file of ['SKILL.md', 'APP.md']) {
+			const text = readFileSync(path.resolve('skills', 'audit-library-curator', file), 'utf8');
+			expect(text, file).toMatch(/A lead-in and its list are one requirement/);
+			expect(text, file).toMatch(/Scope as one applicability requirement/);
+			expect(text, file).toMatch(/exclusions it relies on/);
+			expect(text, file).not.toMatch(/Skip recitals, (the subject matter, )?scope/);
+		}
 	});
 });
