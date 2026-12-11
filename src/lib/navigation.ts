@@ -24,7 +24,9 @@ export const DESTINATIONS: Destination[] = [
 			{ label: 'Requirements', path: '/setup/requirements' },
 			{ label: 'Scopes', path: '/setup/scopes' },
 			{ label: 'Auditee', path: '/setup/auditee' },
-			{ label: 'Risks', path: '/setup/risks' }
+			{ label: 'Risks', path: '/setup/risks' },
+			// Who audits and signs (#245): the reports name them as authors, team and sign-off.
+			{ label: 'Audit team', path: '/setup/team' }
 		]
 	},
 	{

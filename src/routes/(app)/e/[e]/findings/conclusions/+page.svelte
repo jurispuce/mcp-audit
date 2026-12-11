@@ -287,6 +287,10 @@
 			</div>
 		</form>
 	</section>
+	<p class="au-muted" data-testid="team-note">
+		The authors, team and sign-off come from the audit team.
+		<a class="au-btn au-btn--small au-btn--ghost" href="{base}/setup/team">Set-up, Audit team</a>
+	</p>
 	<details class="au-item">
 		<summary>Preview</summary>
 		<article class="au-doc" data-testid="report-preview">

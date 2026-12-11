@@ -29,6 +29,8 @@ export const load: PageServerLoad = ({ params, locals }) => {
 		reportTemplates: reportBasisTemplates(app, params.e),
 		// The finding scale (#164), all values; a lead auditor or an admin may change it.
 		scale: findingScaleOf(app, params.e, { all: true }),
+		// Who the reports name (#245), edited on Set-up, Audit team.
+		team: listMembers(app, params.e).map((m) => ({ name: m.name, role: m.role })),
 		canEditScale:
 			isAdmin(app, actor) ||
 			listMembers(app, params.e).some((m) => m.userId === actor.userId && m.role === 'lead_auditor')

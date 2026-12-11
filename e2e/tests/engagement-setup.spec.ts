@@ -42,7 +42,8 @@ test('create an engagement: Home shows the audit path and continues to the first
 		'Requirements, to do',
 		'Scopes, to do',
 		'Auditee, to do',
-		'Risks, to do'
+		'Risks, to do',
+		'Audit team'
 	]);
 });
 
@@ -360,4 +361,32 @@ test('Claude proposes roles and internal requirements through MCP; the auditor r
 	const sheet = page.getByTestId('item-sheet');
 	await sheet.getByRole('tab', { name: /History/ }).click();
 	await expect(sheet.getByTestId('history')).toContainText('Claude on behalf of');
+});
+
+test('the audit team is changed on Set-up, and the report names it as authors and sign-off (#245)', async ({
+	page
+}) => {
+	const { id } = await createEngagement(page);
+	await expect(page.getByTestId('home-team')).toContainText('Ada Admin (lead auditor)');
+	await page.getByTestId('home-team').getByRole('link', { name: 'Change the team' }).click();
+	await expect(page).toHaveURL(`/e/${id}/setup/team`);
+
+	// Add Ari, then hand over the lead: Ada becomes an auditor.
+	await page.getByLabel('User').selectOption({ label: 'Ari Auditor (auditor@example.test)' });
+	await page.getByRole('button', { name: 'Add to the team' }).click();
+	await expect(page.getByRole('status')).toHaveText('Ari Auditor is on the team.');
+	await page.getByTestId('role-Ari Auditor').selectOption('lead_auditor');
+	await expect(page.getByRole('status')).toContainText('Ari Auditor is now the lead auditor');
+	await expect(page.getByTestId('member-Ada Admin')).toContainText('Auditor');
+	await expect(page.getByTestId('member-Ari Auditor')).toContainText('Lead auditor');
+	// The lead stays until someone else leads.
+	await expect(page.getByRole('button', { name: 'Remove Ari Auditor' })).toHaveCount(0);
+
+	// The report names the team, and says where it is changed.
+	await page.goto(`/e/${id}/findings/conclusions`);
+	await expect(page.getByTestId('team-note').getByRole('link', { name: 'Set-up, Audit team' })).toBeVisible();
+	await page.getByText('Preview', { exact: true }).click();
+	const preview = page.getByTestId('report-preview');
+	await expect(preview).toContainText('Ada Admin, Ari Auditor');
+	await expect(preview.locator('tr', { hasText: 'Lead auditor' })).toContainText('Ari Auditor');
 });
