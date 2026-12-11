@@ -9,7 +9,7 @@ import { createTestDatabase } from '#lib/db/test-db.ts';
 import { createPersonalToken, resolvePersonalToken } from '#lib/domain/auth.ts';
 import { listArtifacts, uploadArtifacts } from '#lib/domain/artifacts.ts';
 import type { Engagement } from '#lib/domain/engagements.ts';
-import { listLinks } from '#lib/domain/execution.ts';
+import { addNote, listLinks } from '#lib/domain/execution.ts';
 import { listFindings } from '#lib/domain/findings.ts';
 import { listEvents, listEvidence } from '#lib/domain/planning.ts';
 import { seedTestData } from '#lib/domain/seed.ts';
@@ -19,6 +19,7 @@ let app: AppDatabase;
 let client: Client;
 let e: Engagement;
 let dir: string;
+let humanId: string;
 const previous = process.env.DATA_DIR;
 
 async function call(name: string, args: Record<string, unknown> = {}) {
@@ -36,6 +37,7 @@ beforeEach(async () => {
 	app = createTestDatabase();
 	const seeded = await seedTestData(app, { TEST_SEED_ENABLED: 'true', DATA_DIR: dir });
 	e = seeded.engagement;
+	humanId = seeded.users[0]!.id;
 	const { token } = createPersonalToken(app, { userId: seeded.users[0]!.id, channel: 'ui' }, 'Claude');
 	const server = createMcpServer(app, resolvePersonalToken(app, token)!.user);
 	const [c, s] = InMemoryTransport.createLinkedPair();
@@ -48,6 +50,85 @@ afterEach(async () => {
 	app.close();
 	rmSync(dir, { recursive: true, force: true });
 	process.env.DATA_DIR = previous;
+});
+
+describe('the tools that were missing (#252)', () => {
+	it('edits, closes, reopens and removes notes within the rules, and withdraws a proposed link only', async () => {
+		const ev = listEvents(app, e.id)[0]!;
+		const status = (await call('get_event_status', { engagement_id: e.id, event_id: ev.id })).data;
+		const leavers = status.evidence.find((x: { text: string }) => x.text.startsWith('Leaver'));
+		const written = (
+			await call('upsert_notes', {
+				engagement_id: e.id,
+				event_id: ev.id,
+				notes: [
+					{ type: 'promise', text: 'Head of IT sends the leaver list', mentions: [{ type: 'evidence_item', id: leavers.id, label: leavers.text }] },
+					{ type: 'issue', text: 'Leavers may keep access' }
+				]
+			})
+		).data.notes as { id: string }[];
+		const [promise, issue] = written;
+		const edited = await call('update_notes', {
+			engagement_id: e.id,
+			changes: [{ note_id: issue!.id, action: 'edit', text: 'Leavers may keep access for 30 days' }]
+		});
+		expect(edited.data.notes[0]).toMatchObject({ type: 'issue', text: 'Leavers may keep access for 30 days' });
+		// A false positive is the auditor's decision; a promise may be closed.
+		const fp = await call('update_notes', {
+			engagement_id: e.id,
+			changes: [{ note_id: issue!.id, action: 'close', resolution: 'false_positive' }]
+		});
+		expect(fp.isError).toBe(true);
+		const kept = await call('update_notes', {
+			engagement_id: e.id,
+			changes: [{ note_id: promise!.id, action: 'close', resolution: 'fulfilled' }]
+		});
+		expect(kept.data.notes[0]).toMatchObject({ resolution: 'fulfilled' });
+		await call('update_notes', { engagement_id: e.id, changes: [{ note_id: promise!.id, action: 'reopen' }] });
+		// AI removes its own note, never a person's.
+		const person = addNote(app, { userId: humanId, channel: 'ui' }, e.id, ev.id, { text: 'Seen on site' });
+		expect(
+			(await call('update_notes', { engagement_id: e.id, changes: [{ note_id: person.note.id, action: 'remove' }] }))
+				.isError
+		).toBe(true);
+		expect(
+			(await call('update_notes', { engagement_id: e.id, changes: [{ note_id: issue!.id, action: 'remove' }] })).data
+		).toEqual({ notes: [{ id: issue!.id, removed: true }] });
+
+		// A proposed link is withdrawn; a confirmed one is not.
+		const doc = listArtifacts(app, e.id)[0]!;
+		const link = await call('link_evidence', {
+			engagement_id: e.id,
+			links: [{ artifact_id: doc.id, evidence_item_id: leavers.id, sufficiency: 'partial' }]
+		});
+		const linkId = link.data.links[0].id;
+		expect((await call('withdraw_evidence_link', { engagement_id: e.id, link_ids: [linkId] })).data).toEqual({
+			removed: [linkId]
+		});
+		expect(listLinks(app, e.id).some((l) => l.id === linkId)).toBe(false);
+	});
+
+	it('reads the team, sets criticality, keeps the pin, and lists carry-over candidates', async () => {
+		const overview = (await call('get_engagement_overview', { engagement_id: e.id })).data;
+		expect(overview.team.length).toBeGreaterThan(0);
+		expect(overview.team[0]).toHaveProperty('role');
+		const req = overview.requirements?.[0]?.ref ?? overview.selected?.[0]?.ref;
+		const set = await call('set_requirement_criticality', {
+			engagement_id: e.id,
+			items: [{ requirement: req, criticality: 'high' }]
+		});
+		expect(set.data.requirements[0]).toMatchObject({ criticality: 'high', from: 'override' });
+		const cleared = await call('set_requirement_criticality', {
+			engagement_id: e.id,
+			items: [{ requirement: req, criticality: null }]
+		});
+		expect(cleared.data.requirements[0].from).not.toBe('override');
+		const pin = await call('upgrade_requirement_version', { engagement_id: e.id, requirements: [req] });
+		expect(pin.isError).toBe(false);
+		expect(pin.data.requirements[0].pinned_version).toBeGreaterThan(0);
+		const carry = await call('list_carry_over_candidates', { engagement_id: e.id });
+		expect(carry.data).toMatchObject({ carry_over_on: expect.any(Boolean), candidates: expect.any(Array) });
+	});
 });
 
 describe('execution tools (#60)', () => {

@@ -108,9 +108,10 @@ describe('event notes: edit and close (#127)', () => {
 		});
 		expect(edited.type).toBe('note');
 		expect(edited.mentions).toEqual([{ type: 'evidence_item', id: item.id, label: item.refCode }]);
-		expect(() => editNote(app, ai, e.id, n.id, edited.version, { text: 'x', type: 'note' })).toThrow(
-			ForbiddenError
-		);
+		// AI may edit a note too (#252): a new version, written as Claude on behalf of the user.
+		expect(editNote(app, ai, e.id, n.id, edited.version, { text: 'x', type: 'note' })).toMatchObject({
+			text: 'x'
+		});
 	});
 
 	it('a promise edited with who and when sets its planned evidence; withdrawing sets it back to planned', () => {

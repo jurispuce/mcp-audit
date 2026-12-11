@@ -14,8 +14,13 @@ import { NotFoundError, ValidationError } from '#lib/domain/errors.ts';
 import {
 	addEvidenceLink,
 	addNote,
+	closeNote,
+	editNote,
 	listLinks,
 	listNotes,
+	removeLink,
+	removeNote,
+	reopenNote,
 	MENTION_TYPES,
 	SUFFICIENCY,
 	type Mention
@@ -234,6 +239,88 @@ export function registerRunTools(
 						})
 					)()
 				};
+			})
+	);
+
+	// Change notes already written (#252): from a transcript read twice, a promise kept, a note of AI's own.
+	server.registerTool(
+		'update_notes',
+		{
+			title: 'Edit, close, reopen or remove notes',
+			description:
+				"Change notes already on an event, by note id (get_event_status lists them). action edit: new text and type (note, promise or issue); mentions follow the text; for a promise, promised_by and due update the planned evidence it mentions. action close: a promise as fulfilled or withdrawn (withdrawing sets the evidence it promised back to planned). Marking a suspected issue a false positive is the auditor's decision: say in your summary why you think it is one. action reopen: a closed note. action remove: only notes AI wrote; a person's note is edited, not removed. Each change is a new version, written as Claude on behalf of the user.",
+			inputSchema: {
+				engagement_id: engagementId,
+				changes: z
+					.array(
+						z.object({
+							note_id: z.string().min(1),
+							action: z.enum(['edit', 'close', 'reopen', 'remove']),
+							text: z.string().min(1).optional().describe('action edit: the whole new text.'),
+							type: z.enum(['note', 'promise', 'issue']).optional().describe('action edit.'),
+							promised_by: z.string().optional().describe('action edit, a promise: who promised.'),
+							due: z.string().optional().describe('action edit, a promise: YYYY-MM-DD.'),
+							resolution: z.enum(['fulfilled', 'withdrawn']).optional().describe('action close: a promise.')
+						})
+					)
+					.min(1)
+					.max(100)
+			}
+		},
+		({ engagement_id, changes }) =>
+			run(() => {
+				const e = engagement(engagement_id);
+				const byId = new Map(listNotes(app, e.id).map((n) => [n.id, n]));
+				return {
+					notes: app.sqlite.transaction(() =>
+						changes.map((c) => {
+							const n = byId.get(c.note_id);
+							if (!n) throw new NotFoundError(`No note ${c.note_id} in this engagement.`);
+							if (c.action === 'remove') {
+								removeNote(app, actor, e.id, n.id);
+								return { id: n.id, removed: true };
+							}
+							if (c.action === 'reopen') {
+								const r = reopenNote(app, actor, e.id, n.id);
+								return { id: r.id, resolution: r.resolution };
+							}
+							if (c.action === 'close') {
+								if (!c.resolution)
+									throw new ValidationError('Close a promise as fulfilled or withdrawn (resolution).');
+								const r = closeNote(app, actor, e.id, n.id, c.resolution);
+								return { id: r.id, resolution: r.resolution };
+							}
+							const r = editNote(app, actor, e.id, n.id, n.version, {
+								text: c.text ?? n.text,
+								type: c.type ?? n.type,
+								...(c.promised_by !== undefined ? { promisedBy: c.promised_by } : {}),
+								...(c.due !== undefined ? { due: c.due } : {})
+							});
+							return { id: r.id, type: r.type, text: r.text };
+						})
+					)()
+				};
+			})
+	);
+
+	server.registerTool(
+		'withdraw_evidence_link',
+		{
+			title: 'Withdraw a proposed evidence link',
+			description:
+				"Withdraw an evidence link (link_evidence) that is still proposed and turned out wrong: the document does not show the planned evidence. A link the auditor confirmed is removed by a person; then say in your summary why it is wrong.",
+			inputSchema: {
+				engagement_id: engagementId,
+				link_ids: z.array(z.string().min(1)).min(1).max(100)
+			}
+		},
+		({ engagement_id, link_ids }) =>
+			run(() => {
+				const e = engagement(engagement_id);
+				app.sqlite.transaction(() => {
+					for (const id of link_ids) removeLink(app, actor, e.id, id);
+				})();
+				return { removed: link_ids };
 			})
 	);
 

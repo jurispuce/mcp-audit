@@ -15,11 +15,18 @@ import {
 import { recheckComparison, registerNewTextVersion } from '#lib/domain/document-versions.ts';
 import { capacity } from '#lib/domain/plan-inputs.ts';
 import { recordSoa, soaCheck } from '#lib/domain/soa.ts';
-import { getEngagement, listEngagements, listScopes, type Engagement } from '#lib/domain/engagements.ts';
+import {
+	getEngagement,
+	listEngagements,
+	listMembers,
+	listScopes,
+	type Engagement
+} from '#lib/domain/engagements.ts';
 import { NotFoundError, ValidationError } from '#lib/domain/errors.ts';
 import { assertAiAllowed, assertCanReadRequirement } from '#lib/domain/guards.ts';
 import {
 	addInternal,
+	carryOverCandidates,
 	getInternal,
 	listInternal,
 	proposeRecheck,
@@ -50,10 +57,12 @@ import {
 	listSelected,
 	removeScope,
 	selectRequirements,
+	setCriticality,
 	setScopeHandling,
 	setScopeMode,
 	unitsInScope,
-	updateScope
+	updateScope,
+	upgradePin
 } from '#lib/domain/selection.ts';
 import type { Actor } from '#lib/domain/write.ts';
 import { loadConfig } from '#lib/server/config.ts';
@@ -152,6 +161,8 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 						report_basis: e.reportBasis,
 						version: e.version
 					},
+					// Who audits and signs (#245): the reports' authors, team and sign-off. Changed in the app only.
+					team: listMembers(app, e.id).map((m) => ({ name: m.name, role: m.role })),
 					// What could not be verified, and why (#162): every Not verified finding names one.
 					limitations: listLimitations(app, e.id).map((l) => ({
 						id: l.id,
@@ -325,6 +336,82 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 						assessment_units: countUnits(app, e.id)
 					};
 				})();
+			})
+	);
+
+	// Criticality and the library version of a selected requirement (#252), as on Set-up, Requirements.
+	server.registerTool(
+		'set_requirement_criticality',
+		{
+			title: 'Set the criticality of selected requirements',
+			description:
+				"Override the criticality (high, medium, low) of selected requirements, or clear it (null) to take it from the linked risks again. Criticality decides how much evidence a requirement needs and is shown with each one; give the reason in your summary. A versioned change the auditor can revert.",
+			inputSchema: {
+				engagement_id: engagementId,
+				items: z
+					.array(z.object({ requirement: reqRef, criticality: z.enum(['high', 'medium', 'low']).nullable() }))
+					.min(1)
+					.max(500)
+			}
+		},
+		({ engagement_id, items }) =>
+			run(() => {
+				const e = engagement(engagement_id);
+				app.sqlite.transaction(() => {
+					for (const i of items) setCriticality(app, actor, e.id, requirement(e, i.requirement), i.criticality);
+				})();
+				const crit = criticalityOf(app, e.id);
+				return {
+					requirements: items.map((i) => {
+						const id = requirement(e, i.requirement);
+						const c = crit.get(id);
+						return { requirement: i.requirement, criticality: c?.level, from: c?.from };
+					})
+				};
+			})
+	);
+
+	server.registerTool(
+		'upgrade_requirement_version',
+		{
+			title: 'Use the newer library version of selected requirements',
+			description:
+				"A selected requirement is pinned at the library version it had when selected. When the library has a newer confirmed version, move the pin to it (as Set-up, Requirements offers). Its findings stay; say in your summary what changed in the wording. Refused while the newer version is still a proposed library change.",
+			inputSchema: { engagement_id: engagementId, requirements: z.array(reqRef).min(1).max(500) }
+		},
+		({ engagement_id, requirements }) =>
+			run(() => {
+				const e = engagement(engagement_id);
+				app.sqlite.transaction(() => {
+					for (const r of requirements) upgradePin(app, actor, e.id, requirement(e, r));
+				})();
+				const pinned = new Map(listSelected(app, e.id).map((x) => [x.requirementId, x.pinned.version]));
+				return {
+					requirements: requirements.map((r) => ({ requirement: r, pinned_version: pinned.get(requirement(e, r)) }))
+				};
+			})
+	);
+
+	server.registerTool(
+		'list_carry_over_candidates',
+		{
+			title: "List internal requirements from the auditee's earlier engagements",
+			description:
+				"The confirmed internal requirements of this auditee from its other engagements: what carrying over would bring into this one. Switching carry-over on is the auditor's decision (Set-up, Documents); recommend it in your summary when these still apply. Never another auditee's.",
+			inputSchema: { engagement_id: engagementId }
+		},
+		({ engagement_id }) =>
+			run(() => {
+				const e = engagement(engagement_id);
+				return {
+					carry_over_on: e.carryOverInternal,
+					candidates: carryOverCandidates(app, e.id).map((r) => ({
+						id: r.id,
+						ref: r.refCode,
+						title: r.title,
+						source: r.sourceTitle
+					}))
+				};
 			})
 	);
 

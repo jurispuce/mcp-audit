@@ -107,6 +107,7 @@ describe('MCP endpoint (#30)', () => {
 				'set_guidance',
 				'set_planning_inputs',
 				'set_report_basis',
+				'set_requirement_criticality',
 				'set_scope_handling',
 				'upsert_cap_responses',
 				'upsert_events',
@@ -118,7 +119,11 @@ describe('MCP endpoint (#30)', () => {
 				'upsert_requirements',
 				'upsert_risks',
 				'upsert_scopes',
-				'upsert_sources'
+				'upsert_sources',
+				'update_notes',
+				'upgrade_requirement_version',
+				'list_carry_over_candidates',
+				'withdraw_evidence_link'
 			].sort()
 		);
 		for (const t of tools) expect(t.description, t.name).toBeTruthy();
