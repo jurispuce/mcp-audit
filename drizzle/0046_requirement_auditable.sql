@@ -1,0 +1,1 @@
+ALTER TABLE `requirement` ADD `auditable` integer DEFAULT true NOT NULL;

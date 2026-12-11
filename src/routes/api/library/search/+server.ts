@@ -38,6 +38,7 @@ export const GET: RequestHandler = ({ url }) =>
 							locator: null,
 							origin: 'internal',
 							status: 'active',
+							auditable: true,
 							position: 0,
 							version: r.version,
 							snippet: ''

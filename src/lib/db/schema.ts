@@ -199,6 +199,8 @@ export const requirement = sqliteTable(
 		roles: text('roles'),
 		/** Order among siblings, as in the source. */
 		position: integer('position').notNull().default(0),
+		/** False for a heading that structures the source but is not audited itself (#243). */
+		auditable: integer('auditable', { mode: 'boolean' }).notNull().default(true),
 		/**
 		 * Internal requirements, after a new version of their document (#76): `unchanged` when the quote
 		 * was found in the new text, `needs_review` when it was not. Cleared when the auditor keeps it.

@@ -21,8 +21,17 @@ import {
 import { registerTextArtifact, updateArtifact } from './artifacts';
 import { ForbiddenError, StaleWriteError, ValidationError } from './errors';
 import { getItem, getItemHistory } from './items';
-import { findRequirement, getSourceByCode, requirementDefinition } from './library';
-import { importBuiltInSource } from './library-import';
+import {
+	findRequirement,
+	getRequirement,
+	getSourceByCode,
+	headingCandidates,
+	markHeadings,
+	requirementDefinition,
+	requirementIdsFor,
+	setAuditable
+} from './library';
+import { importBuiltInSource, upsertRequirements } from './library-import';
 import { engagementOverview } from './overview';
 import { acceptAllPeople, acceptPerson, addPerson, listPeople, rejectPerson } from './people';
 import { addRisk, criticalityOf, listRisks, removeRisk } from './risks';
@@ -179,6 +188,42 @@ describe('engagement (#35)', () => {
 		expect(getItem(app, 'engagement', e.id).label).toBe('NIS 2 audit');
 		expect(getItem(app, 'scope', listScopes(app, e.id)[0]!.id).label).toBe('Baltic Freight SIA');
 		expect(getItem(app, 'auditee', e.auditeeId).label).toBe('Baltic Freight SIA');
+	});
+});
+
+describe('headings only, not audited (#243)', () => {
+	it('proposes pure headings, marks them in one step, never selects them, and flags one already selected', () => {
+		const src = getSourceByCode(app, 'nis2')!;
+		const art21 = findRequirement(app, src.id, 'Art. 21')!;
+		// Art. 21 heads the article and has no text; Art. 21(2) heads the points but states the obligation.
+		expect(headingCandidates(app, src.id).map((r) => r.refCode)).toEqual(['Art. 21']);
+		const e = newEngagement();
+		selectRequirements(app, human, e.id, [art21.id, nis2('b').id]);
+		expect(() => markHeadings(app, ai, src.id, [art21.id])).toThrow(ForbiddenError);
+		expect(markHeadings(app, human, src.id, [art21.id])).toBe(1);
+		const marked = getRequirement(app, art21.id);
+		expect(marked.auditable).toBe(false);
+		expect(getItemHistory(app, 'requirement', art21.id)[0]!.note).toBe(
+			'Marked as a heading only, not audited'
+		);
+		expect(headingCandidates(app, src.id)).toEqual([]);
+
+		// Never selected again: not by Select all, and not by hand.
+		expect(requirementIdsFor(app, src.id)).not.toContain(art21.id);
+		const other = newEngagement({ name: 'Second' });
+		expect(() => selectRequirements(app, human, other.id, [art21.id])).toThrow(/is a heading only/);
+		// Where it was already selected, it stays until deselected.
+		expect(listSelected(app, e.id).map((x) => x.refCode)).toContain('Art. 21');
+
+		// A re-import or upsert that does not name it keeps the mark; one that does changes it.
+		upsertRequirements(app, human, 'nis2', [
+			{ ref: 'Art. 21', title: 'Cybersecurity risk-management measures' }
+		]);
+		expect(getRequirement(app, art21.id).auditable).toBe(false);
+		const back = setAuditable(app, human, art21.id, getRequirement(app, art21.id).version, true);
+		expect(Number(back.row.auditable)).toBe(1);
+		upsertRequirements(app, human, 'nis2', [{ ref: 'Art. 21', auditable: false }]);
+		expect(getRequirement(app, art21.id).auditable).toBe(false);
 	});
 });
 

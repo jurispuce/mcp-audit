@@ -1,7 +1,7 @@
 import type { AppDatabase } from '#lib/db/client.ts';
 import { searchText } from '#lib/db/fts.ts';
 import { ForbiddenError, NotFoundError, ValidationError } from './errors';
-import { assertCanReadRequirement } from './guards';
+import { assertCanReadRequirement, requireHuman } from './guards';
 import { latestAuthorship } from './history';
 import { registerEntity } from './registry';
 import {
@@ -283,9 +283,20 @@ export const requirementDefinition: EntityDefinition = registerEntity({
 		'recheck_passage',
 		'recheck_proposal',
 		'recheck_reason',
-		'roles'
+		'roles',
+		'auditable'
 	],
-	detailColumns: ['ref_code', 'title', 'text', 'quote', 'roles', 'language', 'locator', 'status'],
+	detailColumns: [
+		'ref_code',
+		'title',
+		'text',
+		'quote',
+		'roles',
+		'auditable',
+		'language',
+		'locator',
+		'status'
+	],
 	fieldLabels: {
 		ref_code: 'Reference',
 		title: 'Title',
@@ -298,6 +309,7 @@ export const requirementDefinition: EntityDefinition = registerEntity({
 		status: 'Status',
 		quote: 'Source text',
 		roles: 'Applies to',
+		auditable: 'Audited',
 		position: 'Position',
 		recheck: 'Recheck',
 		recheck_passage: 'Closest passage in the new version',
@@ -309,6 +321,7 @@ export const requirementDefinition: EntityDefinition = registerEntity({
 		if (column === 'status') return value === 'proposed' ? 'Proposed' : 'Confirmed';
 		if (column === 'deleted') return Number(value) === 1 ? 'Yes' : 'No';
 		if (column === 'roles') return parseRequirementRoles(value).join(', ') || 'All';
+		if (column === 'auditable') return Number(value) === 0 ? 'No, a heading only' : 'Yes';
 		return value == null ? '' : String(value);
 	},
 	parse(input, existing) {
@@ -347,6 +360,7 @@ export const requirementDefinition: EntityDefinition = registerEntity({
 				throw new ValidationError('Status is proposed or confirmed.');
 			out.status = status;
 		}
+		if ('auditable' in input) out.auditable = isFalse(input.auditable) ? 0 : 1;
 		if ('position' in input) out.position = Number(input.position) || 0;
 		else if (!existing) out.position = 0;
 		if ('recheck' in input) {
@@ -611,6 +625,8 @@ export interface Requirement {
 	origin: string;
 	status: string;
 	position: number;
+	/** False for a heading only (#243): it structures the source and is not selected or audited. */
+	auditable: boolean;
 	version: number;
 }
 
@@ -636,6 +652,7 @@ function toRequirement(r: Row): Requirement {
 		origin: String(r.origin),
 		status: String(r.status),
 		position: Number(r.position),
+		auditable: Number(r.auditable ?? 1) !== 0,
 		version: Number(r.current_version)
 	};
 }
@@ -738,7 +755,8 @@ export function requirementIdsFor(app: AppDatabase, sourceId: string, role?: str
 	const out: string[] = [];
 	const walk = (nodes: TreeNode[]) => {
 		for (const n of nodes) {
-			if (appliesToRole(n.roles, role)) out.push(n.id);
+			// A heading only is never selected (#243).
+			if (n.auditable && appliesToRole(n.roles, role)) out.push(n.id);
 			walk(n.children);
 		}
 	};
@@ -1018,12 +1036,78 @@ export function setTranslationOf(
 	});
 }
 
+/** Whether a value says no: false, 0, "0", "false", "no". */
+function isFalse(v: unknown): boolean {
+	return v === false || v === 0 || ['0', 'false', 'no'].includes(String(v).trim().toLowerCase());
+}
+
+/** Mark a requirement as auditable, or as a heading only that is not audited (#243). People only. */
+export function setAuditable(
+	app: AppDatabase,
+	actor: Actor,
+	requirementId: string,
+	baseVersion: number,
+	auditable: boolean
+) {
+	requireHuman(actor, 'Marking what is audited');
+	return updateEntity(
+		app,
+		actor,
+		requirementDefinition,
+		requirementId,
+		baseVersion,
+		{ auditable },
+		auditable ? 'Marked as auditable' : 'Marked as a heading only, not audited'
+	);
+}
+
+/**
+ * The requirements of a source that look like headings only (#243): they have sub-requirements and no
+ * text of their own, and are still marked auditable.
+ */
+export function headingCandidates(app: AppDatabase, sourceId: string): Requirement[] {
+	const out: Requirement[] = [];
+	const walk = (nodes: TreeNode[]) => {
+		for (const n of nodes) {
+			if (n.auditable && n.children.length && !n.text?.trim() && n.status === 'confirmed') {
+				const { children: _c, ...r } = n;
+				out.push(r);
+			}
+			walk(n.children);
+		}
+	};
+	walk(requirementTree(app, sourceId));
+	return out;
+}
+
+/** Mark several requirements of a source as headings only in one step (#243). People only. */
+export function markHeadings(app: AppDatabase, actor: Actor, sourceId: string, ids: string[]): number {
+	requireHuman(actor, 'Marking what is audited');
+	return app.sqlite.transaction(() => {
+		let n = 0;
+		for (const id of new Set(ids)) {
+			const r = getRequirement(app, id);
+			if (r.sourceId !== sourceId) throw new NotFoundError('Requirement not found');
+			if (!r.auditable) continue;
+			setAuditable(app, actor, id, r.version, false);
+			n++;
+		}
+		return n;
+	})();
+}
+
 /** Requirement-specific content for the item sheet. */
 export function requirementExtra(app: AppDatabase, requirementId: string) {
 	const req = getRequirement(app, requirementId);
 	return {
 		requirement: req,
 		parent: req.parentId ? getRequirement(app, req.parentId) : null,
+		/** How many requirements it heads (#243). */
+		children: (
+			app.sqlite
+				.prepare('SELECT count(*) AS n FROM requirement WHERE parent_id = ? AND deleted = 0')
+				.get(requirementId) as { n: number }
+		).n,
 		guidance: getGuidance(app, requirementId),
 		criteria: criteriaOf(app, requirementId),
 		links: linksOf(app, requirementId),

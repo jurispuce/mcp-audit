@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { AUDITOR, expect, loginAs, seed, test, unique } from '../helpers';
+import { AUDITOR, createEngagement, expect, loginAs, seed, test, unique } from '../helpers';
 
 test.beforeEach(async ({ page }) => {
 	await seed(page.request); // includes the bundled NIS 2 Article 21 source
@@ -275,4 +275,40 @@ test('text typed before the page has loaded its scripts is kept', async ({ page 
 	await expect(page.getByLabel('Search requirements')).toHaveValue('encryption');
 	await page.getByRole('button', { name: 'Search' }).click();
 	await expect(page.getByTestId('search-results')).toContainText('Art. 21(2)(h)');
+});
+
+test('a heading that only groups others is marked as not audited, and is not selected for an audit (#243)', async ({
+	page
+}) => {
+	const code = unique('headings');
+	await importYaml(
+		page,
+		`id: ${code}\ntitle: Headings ${code}\ntype: standard\nlanguage: en\nlicence_note: Internal test\nrequirements:\n  - {id: "1", title: Physical controls}\n  - {id: "1.1", parent: "1", title: Physical entry, text: Entry is controlled.}\n  - {id: "2", title: Screening, text: Staff are screened.}\n`
+	);
+	await page.goto(`/library?source=${code}`);
+	// Proposed: the one with sub-requirements and no text of its own.
+	const offer = page.getByTestId('heading-candidates');
+	await offer.locator('summary').click();
+	await expect(offer.getByRole('checkbox')).toHaveCount(1);
+	await expect(offer).toContainText('Physical controls');
+	await offer.getByRole('button', { name: 'Mark ticked as headings' }).click();
+	await expect(page.getByRole('status')).toContainText('1 marked as a heading only, not audited.');
+	await expect(page.getByTestId('heading-candidates')).toHaveCount(0);
+	const row = page.getByTestId('source-tree').locator('.au-tree__row', { hasText: 'Physical controls' });
+	await expect(row).toContainText('Heading');
+
+	// The requirement says so, and can be made auditable again.
+	await row.click();
+	const auditable = page.getByTestId('auditable');
+	await expect(auditable).toContainText('A heading only');
+	await expect(auditable.getByRole('button', { name: 'Mark as auditable' })).toBeVisible();
+
+	// Set-up shows it for the structure, but selects only the auditable ones.
+	const { id } = await createEngagement(page);
+	await page.goto(`/e/${id}/setup/requirements`);
+	const source = page.getByTestId(`select-source-${code}`);
+	await expect(source.getByTestId('heading-1')).toContainText('Heading, not audited');
+	await expect(source.getByRole('checkbox')).toHaveCount(2);
+	await source.getByRole('button', { name: `Select all in ${code}` }).click();
+	await expect(page.getByRole('status')).toHaveText('2 selected.');
 });
