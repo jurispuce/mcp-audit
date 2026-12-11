@@ -36,6 +36,8 @@
 		>
 			<span class="au-ref">{n.refCode}</span><span>{n.title}</span>{#if n.status === 'proposed'}<span
 					class="au-badge au-badge--ai">Proposed</span
+				>{/if}{#if !n.auditable}<span class="au-badge au-tree__tag" title="A heading only, not audited"
+					>Heading</span
 				>{/if}
 		</a>
 		{#if n.children.length}
@@ -102,6 +104,42 @@
 					? ` · ${data.source.licenceNote}`
 					: ''}
 			</p>
+			{#if data.headings.length}
+				<!-- Requirements that only group others (#243): marked as headings in one step, or kept. -->
+				<details class="au-item" data-testid="heading-candidates">
+					<summary
+						>{data.headings.length}
+						{data.headings.length === 1 ? 'requirement only groups' : 'requirements only group'} others: mark
+						{data.headings.length === 1 ? 'it' : 'them'} as headings, not audited?</summary
+					>
+					<p class="au-muted">
+						Each has sub-requirements and no text of its own. A heading stays in the library and in the tree,
+						but is not selected for an audit; the requirements under it are. Untick any that is auditable
+						itself.
+					</p>
+					<form
+						method="POST"
+						action="?source={encodeURIComponent(data.source.code)}&/markHeadings"
+						class="au-stack"
+						use:enhance
+					>
+						<input type="hidden" name="source" value={data.source.id} />
+						<ul class="au-list au-checklist">
+							{#each data.headings as h (h.id)}
+								<li>
+									<label class="au-check-row"
+										><input type="checkbox" name="requirement" value={h.id} checked />
+										<span><span class="au-ref">{h.refCode}</span> {h.title}</span></label
+									>
+								</li>
+							{/each}
+						</ul>
+						<div>
+							<button class="au-btn au-btn--primary" type="submit">Mark ticked as headings</button>
+						</div>
+					</form>
+				</details>
+			{/if}
 			{#if data.tree.length === 0}
 				<div class="au-empty">This source has no requirements.</div>
 			{:else}

@@ -357,6 +357,10 @@ function assertSelectable(app: AppDatabase, auditeeId: string, req: Requirement)
 		throw new ValidationError(
 			'Internal requirements are criteria for external ones; they are not selected on their own.'
 		);
+	if (!req.auditable)
+		throw new ValidationError(
+			`${req.refCode} is a heading only: it structures the source and is not audited itself. Select the requirements under it.`
+		);
 }
 
 export function deselectRequirements(

@@ -4,6 +4,8 @@ import type { CriterionView, GuidanceView, LinkView, Requirement } from '#lib/do
 export interface RequirementExtra {
 	requirement: Requirement;
 	parent: Requirement | null;
+	/** How many requirements it heads (#243). */
+	children: number;
 	guidance: GuidanceView | null;
 	criteria: CriterionView[];
 	links: LinkView[];

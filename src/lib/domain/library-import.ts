@@ -58,6 +58,8 @@ interface FileRequirement {
 	locator?: unknown;
 	language?: unknown;
 	translation_of?: unknown;
+	/** False for a heading only (#243); absent keeps what the library has, new ones are auditable. */
+	auditable?: unknown;
 	links?: unknown;
 	guidance?: unknown;
 	criteria?: unknown;
@@ -206,7 +208,9 @@ function applyRequirements(
 			quote: r.source_text == null ? null : String(r.source_text).trim(),
 			roles: r.roles ?? null,
 			// No status: a person's import is confirmed by default, an AI's is proposed (#69).
-			origin: 'external'
+			origin: 'external',
+			// Only when given (#243): a re-import keeps the headings someone marked.
+			...(r.auditable != null ? { auditable: r.auditable } : {})
 		};
 		// A partial upsert changes only the fields it names.
 		if (partial && existing) {
@@ -396,6 +400,8 @@ export interface UpsertRequirementInput {
 	source_text?: string | null;
 	/** Keys of the source's roles it applies to; empty or null for all. */
 	roles?: string[] | null;
+	/** False for a heading only, not audited itself (#243). */
+	auditable?: boolean;
 }
 
 /**
@@ -432,7 +438,8 @@ export function upsertRequirements(
 			'parent',
 			'locator',
 			'language',
-			'translation_of'
+			'translation_of',
+			'auditable'
 		] as const) {
 			if (key in i) (item as Record<string, unknown>)[key] = i[key];
 		}

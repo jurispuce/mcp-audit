@@ -8,6 +8,8 @@
 
 	let { data, form } = $props();
 	const selectedIds = $derived(new Set(data.selected.map((s) => s.requirementId)));
+	// Selected, then marked a heading only in the library (#243).
+	const headings = $derived(data.selected.filter((s) => s.heading));
 	const multiple = $derived(data.engagement.scopeMode === 'multiple');
 	const LEVEL: Record<string, string> = { high: 'High', medium: 'Medium', low: 'Low' };
 	const keep =
@@ -70,6 +72,28 @@
 			>{data.selected.length} selected · {data.units} assessment {data.units === 1 ? 'unit' : 'units'}</span
 		>
 	</div>
+	{#if headings.length}
+		<!-- Marked a heading only in the library after it was selected (#243). -->
+		<div class="au-alert au-alert--warn" data-testid="selected-headings">
+			<p class="au-alert__title">
+				{headings.length === 1
+					? `${headings[0]!.refCode} is a heading only`
+					: `${headings.length} selected requirements are headings only`}
+			</p>
+			<p>
+				The library marks {headings.length === 1 ? 'it' : 'them'} as structure, not audited
+				{headings.length === 1 ? 'itself' : 'themselves'}: {headings.map((h) => h.refCode).join(', ')}.
+				Deselect
+				{headings.length === 1 ? 'it' : 'them'}; any finding stays in the history.
+			</p>
+			<form method="POST" action={act('deselect')} use:enhance={keep}>
+				{#each headings as h (h.id)}<input type="hidden" name="requirement" value={h.requirementId} />{/each}
+				<button class="au-btn au-btn--small" type="submit"
+					>{headings.length === 1 ? 'Deselect it' : `Deselect the ${headings.length}`}</button
+				>
+			</form>
+		</div>
+	{/if}
 	{#if data.selected.length === 0}
 		<div class="au-empty"><p>Nothing selected yet. Choose requirements from the library below.</p></div>
 	{:else}
@@ -82,10 +106,12 @@
 							: ''} · pinned v{s.pinned.version}"
 						title={s.pinned.title}
 						href="?item=engagement_requirement:{s.id}"
-						badge={{
-							label: `${LEVEL[s.crit.level]} criticality`,
-							tone: s.crit.level === 'high' ? 'danger' : s.crit.level === 'medium' ? 'warn' : 'neutral'
-						}}
+						badge={s.heading
+							? { label: 'Heading only', tone: 'warn' }
+							: {
+									label: `${LEVEL[s.crit.level]} criticality`,
+									tone: s.crit.level === 'high' ? 'danger' : s.crit.level === 'medium' ? 'warn' : 'neutral'
+								}}
 						body={s.pinned.text}
 						version={s.version}
 						testid="selected-{s.refCode}"
@@ -204,16 +230,24 @@
 						{@const hidden =
 							!!filter && !`${r.refCode} ${r.title}`.toLowerCase().includes(filter.toLowerCase())}
 						<li style:padding-left="{r.depth * 1.25}rem" {hidden}>
-							<label class="au-check-row">
-								<input
-									type="checkbox"
-									name="requirement"
-									value={r.id}
-									checked={selectedIds.has(r.id)}
-									disabled={selectedIds.has(r.id)}
-								/>
-								<span><span class="au-ref">{r.refCode}</span> {r.title}</span>
-							</label>
+							{#if r.auditable || selectedIds.has(r.id)}
+								<label class="au-check-row">
+									<input
+										type="checkbox"
+										name="requirement"
+										value={r.id}
+										checked={selectedIds.has(r.id)}
+										disabled={selectedIds.has(r.id)}
+									/>
+									<span><span class="au-ref">{r.refCode}</span> {r.title}</span>
+								</label>
+							{:else}
+								<!-- A heading only (#243): shown for the structure, not selectable. -->
+								<p class="au-check-row au-check-row--heading" data-testid="heading-{r.refCode}">
+									<span><span class="au-ref">{r.refCode}</span> <strong>{r.title}</strong></span>
+									<span class="au-muted">Heading, not audited</span>
+								</p>
+							{/if}
 						</li>
 					{/each}
 				</ul>

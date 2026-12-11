@@ -4,7 +4,9 @@ import {
 	AlignmentType,
 	BorderStyle,
 	Document,
+	Header,
 	HeadingLevel,
+	ImageRun,
 	Packer,
 	Paragraph,
 	ShadingType,
@@ -16,6 +18,7 @@ import {
 } from 'docx';
 import { Marked, type Token, type Tokens } from 'marked';
 import PDFDocument from 'pdfkit';
+import { DEFAULT_STYLE, DOCX_FONT, rasterLogo, type ReportStyle } from './style';
 
 /**
  * One Markdown source, three outputs: HTML for the preview, DOCX and PDF for the auditee. Supports
@@ -103,13 +106,30 @@ function splitLines(rs: Run[]): Run[][] {
 
 export async function markdownToDocx(
 	source: string,
-	options: { title: string; language?: string }
+	options: { title: string; language?: string; style?: ReportStyle }
 ): Promise<Buffer> {
+	const st = options.style ?? DEFAULT_STYLE;
+	const hex = (c: string) => c.replace('#', '').toUpperCase();
 	const tokens = marked.lexer(source);
 	const children: (Paragraph | Table)[] = [];
-	const textRuns = (rs: Run[], extra: { size?: number } = {}) =>
-		rs.map((r) => new TextRun({ text: r.text, bold: r.bold, italics: r.italic, ...extra }));
-	const border = { style: BorderStyle.SINGLE, size: 4, color: 'BBBBBB' };
+	const textRuns = (rs: Run[], extra: { size?: number; color?: string; font?: string } = {}) =>
+		rs.map(
+			(r) => new TextRun({ text: r.text, bold: r.bold, italics: r.italic, color: hex(st.text), ...extra })
+		);
+	const border = { style: BorderStyle.SINGLE, size: 4, color: hex(st.tableBorder) };
+	// The logo (#239): on the cover, and small in the header of every page.
+	const logo = rasterLogo(st);
+	const size = logo ? imageSize(logo.data) : null;
+	const logoRun = (h: number) =>
+		logo && size
+			? new ImageRun({
+					type: logo.type,
+					data: logo.data,
+					transformation: { width: Math.round((size.w / size.h) * h), height: h }
+				})
+			: null;
+	const cover = logoRun(48);
+	if (cover) children.push(new Paragraph({ children: [cover], spacing: { after: 200 } }));
 
 	for (const t of tokens) {
 		if (t.type === 'heading') {
@@ -120,7 +140,12 @@ export async function markdownToDocx(
 				HeadingLevel.HEADING_2,
 				HeadingLevel.HEADING_3
 			][Math.min(h.depth, 4) - 1];
-			children.push(new Paragraph({ heading: level, children: textRuns(runs(h.tokens)) }));
+			children.push(
+				new Paragraph({
+					heading: level,
+					children: textRuns(runs(h.tokens), { color: hex(st.heading), font: DOCX_FONT[st.headingFont] })
+				})
+			);
 		} else if (t.type === 'paragraph') {
 			// Lines of "**Label:** value" stay separate lines, as in the template.
 			for (const l of splitLines(runs((t as Tokens.Paragraph).tokens)))
@@ -135,14 +160,21 @@ export async function markdownToDocx(
 				);
 		} else if (t.type === 'table') {
 			const tb = t as Tokens.Table;
-			const cell = (rs: Run[], header: boolean) =>
+			const cell = (rs: Run[], header: boolean, striped = false) =>
 				new TableCell({
 					children: [
 						new Paragraph({
-							children: textRuns(header ? rs.map((r) => ({ ...r, bold: true })) : rs, { size: 18 })
+							children: textRuns(header ? rs.map((r) => ({ ...r, bold: true })) : rs, {
+								size: 18,
+								...(header ? { color: hex(st.tableHeaderText) } : {})
+							})
 						})
 					],
-					shading: header ? { type: ShadingType.CLEAR, color: 'auto', fill: 'EEF1F4' } : undefined,
+					shading: header
+						? { type: ShadingType.CLEAR, color: 'auto', fill: hex(st.tableHeaderBg) }
+						: striped
+							? { type: ShadingType.CLEAR, color: 'auto', fill: hex(st.stripe) }
+							: undefined,
 					borders: { top: border, bottom: border, left: border, right: border }
 				});
 			children.push(
@@ -150,7 +182,12 @@ export async function markdownToDocx(
 					width: { size: 100, type: WidthType.PERCENTAGE },
 					rows: [
 						new TableRow({ tableHeader: true, children: tb.header.map((h) => cell(runs(h.tokens), true)) }),
-						...tb.rows.map((row) => new TableRow({ children: row.map((c) => cell(runs(c.tokens), false)) }))
+						...tb.rows.map(
+							(row, n) =>
+								new TableRow({
+									children: row.map((c) => cell(runs(c.tokens), false, st.striped && n % 2 === 1))
+								})
+						)
 					]
 				}),
 				new Paragraph({ children: [] })
@@ -162,8 +199,22 @@ export async function markdownToDocx(
 	const doc = new Document({
 		title: options.title,
 		creator: 'mcp-audit',
-		styles: { default: { document: { run: { font: 'Arial', size: 21 } } } },
-		sections: [{ children }]
+		styles: { default: { document: { run: { font: DOCX_FONT[st.bodyFont], size: 21 } } } },
+		sections: [
+			{
+				...(logo
+					? {
+							headers: {
+								default: new Header({
+									children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [logoRun(24)!] })]
+								})
+							},
+							properties: { titlePage: true }
+						}
+					: {}),
+				children
+			}
+		]
 	});
 	return Packer.toBuffer(doc);
 }
@@ -172,19 +223,43 @@ export async function markdownToDocx(
 
 const require = createRequire(import.meta.url);
 function fontPath(file: string): string {
-	return path.join(
-		path.dirname(require.resolve('@ibm/plex-sans/package.json')),
-		'fonts',
-		'complete',
-		'woff',
-		file
-	);
+	const pkg = file.startsWith('IBMPlexSerif') ? '@ibm/plex-serif' : '@ibm/plex-sans';
+	return path.join(path.dirname(require.resolve(`${pkg}/package.json`)), 'fonts', 'complete', 'woff', file);
+}
+/** The embedded font files of a choice (#239): IBM Plex, which covers Latvian and the other EU scripts. */
+const PDF_FONT = {
+	sans: {
+		regular: 'IBMPlexSans-Regular.woff',
+		bold: 'IBMPlexSans-SemiBold.woff',
+		italic: 'IBMPlexSans-Italic.woff'
+	},
+	serif: {
+		regular: 'IBMPlexSerif-Regular.woff',
+		bold: 'IBMPlexSerif-SemiBold.woff',
+		italic: 'IBMPlexSerif-Italic.woff'
+	}
+} as const;
+
+/** Width and height of a PNG or JPEG, from its header. */
+export function imageSize(b: Buffer): { w: number; h: number } | null {
+	if (b[0] === 0x89 && b.length > 24) return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+	let i = 2;
+	while (b[0] === 0xff && i + 9 < b.length) {
+		if (b[i] !== 0xff) return null;
+		const marker = b[i + 1]!;
+		const len = b.readUInt16BE(i + 2);
+		if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker))
+			return { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7) };
+		i += 2 + len;
+	}
+	return null;
 }
 
 export function markdownToPdf(
 	source: string,
-	options: { title: string; language?: string }
+	options: { title: string; language?: string; style?: ReportStyle }
 ): Promise<Buffer> {
+	const st = options.style ?? DEFAULT_STYLE;
 	const tokens = marked.lexer(source);
 	const doc = new PDFDocument({
 		size: 'A4',
@@ -193,9 +268,17 @@ export function markdownToPdf(
 		lang: options.language,
 		bufferPages: true
 	});
-	doc.registerFont('regular', fontPath('IBMPlexSans-Regular.woff'));
-	doc.registerFont('bold', fontPath('IBMPlexSans-SemiBold.woff'));
-	doc.registerFont('italic', fontPath('IBMPlexSans-Italic.woff'));
+	const body = PDF_FONT[st.bodyFont];
+	doc.registerFont('regular', fontPath(body.regular));
+	doc.registerFont('bold', fontPath(body.bold));
+	doc.registerFont('italic', fontPath(body.italic));
+	doc.registerFont('heading', fontPath(PDF_FONT[st.headingFont].bold));
+	// The logo on the cover (#239); small in the header of the other pages, below.
+	const logo = rasterLogo(st);
+	if (logo) {
+		doc.image(logo.data, 50, 40, { fit: [180, 44] });
+		doc.y = 96;
+	}
 	const chunks: Buffer[] = [];
 	doc.on('data', (c: Buffer) => chunks.push(c));
 	const done = new Promise<Buffer>((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
@@ -208,6 +291,7 @@ export function markdownToPdf(
 			doc
 				.font(fontOf(r))
 				.fontSize(size)
+				.fillColor(st.text)
 				.text(r.text, { ...opts, continued: i < list.length - 1 });
 		});
 	};
@@ -223,9 +307,9 @@ export function markdownToPdf(
 			const size = [20, 15, 12.5, 11][Math.min(h.depth, 4) - 1]!;
 			doc.moveDown(h.depth === 1 ? 0 : 0.6);
 			doc
-				.font('bold')
+				.font('heading')
 				.fontSize(size)
-				.fillColor('#111417')
+				.fillColor(st.heading)
 				.text(plain(runs(h.tokens)), { width });
 			doc.moveDown(0.3);
 		} else if (t.type === 'paragraph') {
@@ -236,7 +320,7 @@ export function markdownToPdf(
 		} else if (t.type === 'list') {
 			for (const item of (t as Tokens.List).items) {
 				const y = doc.y;
-				doc.font('regular').fontSize(10.5).text('•', 58, y, { lineBreak: false });
+				doc.font('regular').fontSize(10.5).fillColor(st.text).text('•', 58, y, { lineBreak: false });
 				// The item's text starts after the bullet, not on it (#232).
 				doc.x = 70;
 				doc.y = y;
@@ -250,7 +334,7 @@ export function markdownToPdf(
 			doc.x = 50;
 			doc.moveDown(0.5);
 		} else if (t.type === 'table') {
-			drawTable(doc, t as Tokens.Table, width);
+			drawTable(doc, t as Tokens.Table, width, st);
 			doc.moveDown(0.8);
 		}
 		doc.x = 50;
@@ -272,6 +356,7 @@ export function markdownToPdf(
 				lineBreak: false
 			});
 		doc.page.margins.bottom = bottom;
+		if (logo && i > 0) doc.image(logo.data, doc.page.width - 50 - 90, 16, { fit: [90, 24], align: 'right' });
 	}
 	doc.end();
 	return done;
@@ -282,7 +367,7 @@ export function markdownToPdf(
  * the space left is split across pages instead of running off the bottom. A two-column table whose second
  * heading is empty (a finding's details, the auditee's response) is label and value: labels in bold.
  */
-function drawTable(doc: PDFKit.PDFDocument, tb: Tokens.Table, width: number) {
+function drawTable(doc: PDFKit.PDFDocument, tb: Tokens.Table, width: number, st: ReportStyle) {
 	const header = tb.header.map((h) => plain(runs(h.tokens)));
 	const rows = tb.rows.map((r) => r.map((c) => plain(runs(c.tokens))));
 	const labelled = header.length === 2 && !header[1]!.trim();
@@ -330,15 +415,15 @@ function drawTable(doc: PDFKit.PDFDocument, tb: Tokens.Table, width: number) {
 		if (lo === 0) lo = 1;
 		return [words.slice(0, lo).join('').trimEnd(), words.slice(lo).join('').trimStart()];
 	};
-	const paint = (cells: string[], font: string, h: number, fill?: string) => {
+	const paint = (cells: string[], font: string, h: number, fill?: string, ink = st.text) => {
 		let x = 50;
 		const y = doc.y;
 		cells.forEach((c, i) => {
 			const w = widths[i]!;
 			if (fill) doc.rect(x, y, w, h).fill(fill);
-			doc.rect(x, y, w, h).lineWidth(0.5).strokeColor('#bbbbbb').stroke();
+			doc.rect(x, y, w, h).lineWidth(0.5).strokeColor(st.tableBorder).stroke();
 			doc
-				.fillColor('#111417')
+				.fillColor(ink)
 				.font(fontFor(font, i))
 				.fontSize(size)
 				.text(c, x + pad, y + pad, { width: w - pad * 2, lineBreak: true });
@@ -349,14 +434,15 @@ function drawTable(doc: PDFKit.PDFDocument, tb: Tokens.Table, width: number) {
 	};
 	const newPage = () => {
 		doc.addPage();
-		paint(header, 'bold', rowHeight(header, 'bold'), '#eef1f4');
+		paint(header, 'bold', rowHeight(header, 'bold'), st.tableHeaderBg, st.tableHeaderText);
 	};
+	let stripe: string | undefined;
 	const drawRow = (cells: string[]) => {
 		let rest = cells;
 		while (rest.some((c) => c)) {
 			const h = rowHeight(rest, 'regular');
 			if (doc.y + h <= bottom()) {
-				paint(rest, 'regular', h);
+				paint(rest, 'regular', h, stripe);
 				return;
 			}
 			const room = bottom() - doc.y - pad * 2;
@@ -369,13 +455,17 @@ function drawTable(doc: PDFKit.PDFDocument, tb: Tokens.Table, width: number) {
 			paint(
 				parts.map((p) => p[0]),
 				'regular',
-				Math.max(...parts.map((p, i) => heightOf(p[0], i, 'regular'))) + pad * 2
+				Math.max(...parts.map((p, i) => heightOf(p[0], i, 'regular'))) + pad * 2,
+				stripe
 			);
 			rest = parts.map((p) => p[1]);
 			newPage();
 		}
 	};
 	if (doc.y + rowHeight(header, 'bold') + 30 > bottom()) doc.addPage();
-	paint(header, 'bold', rowHeight(header, 'bold'), '#eef1f4');
-	for (const r of rows) drawRow(r);
+	paint(header, 'bold', rowHeight(header, 'bold'), st.tableHeaderBg, st.tableHeaderText);
+	rows.forEach((r, n) => {
+		stripe = st.striped && n % 2 === 1 ? st.stripe : undefined;
+		drawRow(r);
+	});
 }

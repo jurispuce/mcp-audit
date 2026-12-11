@@ -242,6 +242,8 @@ a.au-phase:hover .au-phase__name { text-decoration: underline; }
 .au-field--inline select { min-height: var(--touch-target); }
 .au-checklist { gap: 0; }
 .au-checklist .au-check-row { min-height: var(--touch-target); }
+.au-check-row--heading { margin: 0; justify-content: space-between; flex-wrap: wrap; padding-left: calc(22px + var(--space-2)); }
+.au-tree__tag { margin-left: var(--space-2); }
 
 /* Plan header and event cards. */
 .au-plan-head { gap: var(--space-2); }
@@ -845,3 +847,24 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 .au-rb__form { display: flex; flex-direction: column; gap: var(--space-4); }
 .au-rb__form textarea { width: 100%; min-height: 4.5em; resize: vertical; }
 .au-rb__tools { gap: var(--space-2); align-items: flex-start; }
+
+/* Report style (#239): the settings form beside a live preview drawn with the report's own variables. */
+.au-rs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+@media (min-width: 1100px) { .au-rs { grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); align-items: start; } .au-rs__preview-wrap { position: sticky; top: var(--space-4); } }
+.au-rs__logo { display: block; max-width: 200px; max-height: 60px; margin-bottom: var(--space-2); }
+.au-rs__colours { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-2) var(--space-4); }
+.au-rs__colour { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch-target); font: 400 15px/20px var(--font-sans); }
+.au-rs__colour input[type=color] { width: 44px; height: 44px; padding: 2px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); flex: none; }
+.au-rs__colour code { color: var(--ink-muted); font-size: 13px; }
+.au-rs__preview-wrap { display: flex; flex-direction: column; gap: var(--space-2); }
+.au-rs-preview { background: var(--paper); color: var(--ink); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: var(--space-4); font: 15px/1.5 var(--body-font); }
+.au-rs-preview h3, .au-rs-preview h4 { font-family: var(--heading-font); color: var(--heading); margin: 0 0 var(--space-2); }
+.au-rs-preview h3 { font-size: 22px; } .au-rs-preview h4 { font-size: 16px; margin-top: var(--space-4); }
+.au-rs-preview p { margin: 0 0 var(--space-2); } .au-rs-preview a { color: var(--accent); }
+.au-rs-preview table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.au-rs-preview th, .au-rs-preview td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; }
+.au-rs-preview th { background: var(--th-bg); color: var(--th-ink); }
+.au-rs-preview tbody tr:nth-child(even) { background: var(--stripe); }
+.au-rs-preview__logo { display: block; max-width: 180px; max-height: 48px; margin-bottom: var(--space-2); }
+.au-rs-preview__badge { display: inline-block; padding: 0 8px; border: 1px solid currentColor; border-radius: 10px; font-size: 13px; white-space: nowrap; }
+.au-rs-preview__badge--ok { color: var(--ok); } .au-rs-preview__badge--info { color: var(--info); } .au-rs-preview__badge--warn { color: var(--warn); } .au-rs-preview__badge--danger { color: var(--danger); }
