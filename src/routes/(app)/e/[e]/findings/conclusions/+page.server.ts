@@ -23,6 +23,8 @@ import { appDatabase } from '#lib/server/db.ts';
 import { addEvidenceOptions, conclusionActions } from '#lib/server/conclusions.ts';
 import { findingActions, findingsData } from '#lib/server/findings.ts';
 import { formFailure, uiActor } from '#lib/server/http.ts';
+import { reportBasisTemplates } from '#lib/domain/report-basis.ts';
+import { reportProposalAction } from '#lib/server/report-basis.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ params, url }) => {
@@ -59,7 +61,9 @@ export const load: PageServerLoad = ({ params, url }) => {
 		afterFieldwork,
 		cards: d.cards.filter((c) => c.finding?.status === 'approved'),
 		// Written right in the scope check (#194).
-		basis: { objective: basis.objective, exclusions: basis.exclusions },
+		basis,
+		// Templates for the report basis, filled from the engagement (#230).
+		reportTemplates: reportBasisTemplates(app, params.e),
 		// Requirements to report (#201): each requirement, what the report says, what is missing.
 		rows: requirementsToReport(app, params.e),
 		allCards: d.cards,
@@ -89,11 +93,12 @@ export const load: PageServerLoad = ({ params, url }) => {
 
 export const actions: Actions = {
 	...findingActions,
+	reportProposal: reportProposalAction,
 	// The objective and the exclusions, from the scope check (#194); only the fields sent change.
 	setBasis: async ({ request, locals, params }) => {
 		const data = await request.formData();
 		const input = Object.fromEntries(
-			(['objective', 'exclusions'] as const)
+			(['objective', 'exclusions', 'independence', 'method', 'distribution', 'classification'] as const)
 				.filter((k) => data.has(k))
 				.map((k) => [k, String(data.get(k) ?? '').trim() || null])
 		);

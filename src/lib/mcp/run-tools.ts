@@ -642,7 +642,7 @@ export function registerRunTools(
 		{
 			title: 'Set the report basis',
 			description:
-				'What the findings report states about the audit itself (ISO 19011 cl. 6.5): objective (why the audit is done and which decision it supports), exclusions (what was out of scope and why), independence (that nobody audited their own work), method (methods and how evidence was sampled), distribution (who may receive the report), classification (for example Confidential), verdict (page one: the overall verdict in one sentence) and conclusion (the conformity opinion and what happens next). Only the fields given change; an empty text clears one. Ask the auditor for what you cannot read from the documents.',
+				"What the findings report states about the audit itself (ISO 19011 cl. 6.5): objective (why the audit is done and which decision it supports), exclusions (what was out of scope and why), independence (that nobody audited their own work), method (methods and how evidence was sampled), distribution (who may receive the report), classification (for example Confidential), verdict (page one: the overall verdict in one sentence) and conclusion (the conformity opinion and what happens next). Only the fields given change; an empty text clears one. What you write is proposed: the lead auditor accepts or rejects each field on Home, For the report, and it never replaces their own text until they accept. For the classification, use the auditee's own scheme when its internal requirements define one (list_internal_requirements), citing the rule codes; else Confidential. Ask the auditor for what you cannot read from the documents.",
 			inputSchema: {
 				engagement_id: engagementId,
 				objective: z.string().max(4000).optional(),

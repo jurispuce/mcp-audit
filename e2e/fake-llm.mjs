@@ -384,6 +384,27 @@ const SCRIPTS = {
 			})
 		]
 	],
+	// Draft the report basis (#230): the fields asked for, or all six.
+	write_report_basis: [
+		({ ctx }) => [toolCall('get_engagement_overview', { engagement_id: ctx.engagement_id })],
+		({ ctx }) => {
+			const text = {
+				objective: 'To determine whether the controls conform to NIS2, as input to the management review.',
+				exclusions: 'None: every selected requirement was in the audit.',
+				independence: 'The auditors did not design or operate the activities audited.',
+				method: 'Review of the documents provided and one meeting with the CISO.',
+				distribution: 'The auditee: CEO and CISO. Audit team: the lead auditor.',
+				classification: 'CONFIDENTIAL, under the classification scheme (INT-1).'
+			};
+			const fields = ctx.fields ? ctx.fields.split(',') : Object.keys(text);
+			return [
+				toolCall('set_report_basis', {
+					engagement_id: ctx.engagement_id,
+					...Object.fromEntries(fields.map((f) => [f, text[f]]))
+				})
+			];
+		}
+	],
 	// Propose findings for the engagement, in batches (#168): one proposal, for the batch's first unit.
 	propose_findings_batch: [
 		({ ctx }) => [

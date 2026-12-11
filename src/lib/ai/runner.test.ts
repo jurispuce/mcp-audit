@@ -948,6 +948,33 @@ describe('report skills in the app (#167)', () => {
 		expect(rejected.proposedConclusion).toBeFalsy();
 	});
 
+	it('drafts the report basis as proposals beside what the auditor wrote, the fields asked for only (#230)', async () => {
+		const { setReportBasis, reviewReportProposal } = await import('#lib/domain/engagements.ts');
+		setReportBasis(app, human, e.id, { distribution: 'Board only.' });
+		const one = await run('write_report_basis', { fields: 'classification,bogus' });
+		expect(one.status).toBe('succeeded');
+		let b = getEngagement(app, e.id).reportBasis;
+		expect(b.classification).toBeNull();
+		expect(b.proposedClassification).toContain('CONFIDENTIAL');
+		expect(b.proposedObjective).toBeFalsy();
+
+		const all = await run('write_report_basis');
+		expect(all.status).toBe('succeeded');
+		b = getEngagement(app, e.id).reportBasis;
+		// What the auditor wrote stays; AI's text waits beside it.
+		expect(b.distribution).toBe('Board only.');
+		expect(b.proposedDistribution).toContain('CEO and CISO');
+		expect(b.proposedMethod).toContain('meeting with the CISO');
+		const after = reviewReportProposal(app, human, e.id, 'objective', 'accept').reportBasis;
+		expect(after.objective).toContain('NIS2');
+		expect(after.proposedObjective).toBeFalsy();
+		// The task names the fields and gives the templates filled from the engagement.
+		const { taskText } = await import('./runner');
+		expect(taskText('write_report_basis', {}, { basisBrief: 'Fields to draft: objective.' })).toContain(
+			'Fields to draft: objective.'
+		);
+	});
+
 	it('reviews the answers with a comment on each, changing nothing', async () => {
 		const c = unitCards(app, e.id).find((x) => x.refCode === 'Art. 21(2)(i)')!;
 		const item = c.evidence[0]!;

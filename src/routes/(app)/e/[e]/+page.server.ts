@@ -7,11 +7,12 @@ import {
 	listMembers,
 	moveScaleValue,
 	REPORT_BASIS_FIELDS,
-	reviewReportProposal,
 	setReportBasis,
 	updateEngagement,
 	updateScaleValue
 } from '#lib/domain/engagements.ts';
+import { reportBasisTemplates } from '#lib/domain/report-basis.ts';
+import { reportProposalAction } from '#lib/server/report-basis.ts';
 import { isAdmin } from '#lib/domain/users.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { formFailure, formValues, uiActor } from '#lib/server/http.ts';
@@ -24,6 +25,8 @@ export const load: PageServerLoad = ({ params, locals }) => {
 		overview: engagementOverview(app, params.e),
 		models: usableModels(app),
 		defaultIndependence: DEFAULT_INDEPENDENCE,
+		// Templates for the report basis, filled from the engagement (#230).
+		reportTemplates: reportBasisTemplates(app, params.e),
 		// The finding scale (#164), all values; a lead auditor or an admin may change it.
 		scale: findingScaleOf(app, params.e, { all: true }),
 		canEditScale:
@@ -92,20 +95,7 @@ export const actions: Actions = {
 		}
 	},
 	// Accept or reject what AI drafted for the verdict or the conclusion (#167).
-	reportProposal: async ({ request, locals, params }) => {
-		const data = await request.formData();
-		try {
-			const which = data.get('which') === 'conclusion' ? 'conclusion' : 'verdict';
-			const verdict = data.get('verdict') === 'accept' ? 'accept' : 'reject';
-			reviewReportProposal(appDatabase(), uiActor(locals), params.e, which, verdict);
-			return {
-				success: `The drafted ${which} was ${verdict === 'accept' ? 'accepted' : 'rejected'}.`,
-				action: 'reportBasis'
-			};
-		} catch (e) {
-			return formFailure(e, { action: 'reportBasis' });
-		}
-	},
+	reportProposal: reportProposalAction,
 	// What the report states about the audit itself (#162).
 	reportBasis: async ({ request, locals, params }) => {
 		const data = await request.formData();

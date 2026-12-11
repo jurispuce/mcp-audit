@@ -506,7 +506,32 @@ export interface ReportBasis {
 	/** What AI drafted for the verdict and the conclusion (#167), until the lead auditor accepts it. */
 	proposedVerdict?: string | null;
 	proposedConclusion?: string | null;
+	/** And for every other field (#230). */
+	proposedObjective?: string | null;
+	proposedExclusions?: string | null;
+	proposedIndependence?: string | null;
+	proposedMethod?: string | null;
+	proposedDistribution?: string | null;
+	proposedClassification?: string | null;
 }
+
+/** What AI writes to the report basis is proposed (#167, #230): the lead auditor's words, accepted on Home. */
+export const PROPOSABLE_FIELDS = [
+	'objective',
+	'exclusions',
+	'independence',
+	'method',
+	'distribution',
+	'classification',
+	'verdict',
+	'conclusion'
+] as const;
+export type ProposableField = (typeof PROPOSABLE_FIELDS)[number];
+type ProposedKey = `proposed${Capitalize<ProposableField>}`;
+export const proposedKey = (f: ProposableField): ProposedKey =>
+	`proposed${f[0]!.toUpperCase()}${f.slice(1)}` as ProposedKey;
+export const isProposable = (f: string): f is ProposableField =>
+	(PROPOSABLE_FIELDS as readonly string[]).includes(f);
 
 export const REPORT_BASIS_FIELDS = [
 	'objective',
@@ -552,7 +577,7 @@ export function validateReportBasis(value: unknown): ReportBasis {
 		throw new ValidationError('The report basis is a set of named texts.');
 	const v = value as Record<string, unknown>;
 	const out = emptyReportBasis();
-	for (const k of ['proposedVerdict', 'proposedConclusion'] as const) {
+	for (const k of PROPOSABLE_FIELDS.map(proposedKey)) {
 		const t = v[k] == null ? '' : String(v[k]).trim();
 		if (t) out[k] = t.slice(0, 4000);
 	}
@@ -837,25 +862,26 @@ export function setReportBasis(
 	const next = { ...e.reportBasis };
 	for (const k of REPORT_BASIS_FIELDS) {
 		if (!(k in input)) continue;
-		// The verdict and the conclusion are the lead auditor's words (#167): AI's are proposals.
-		if (!isHuman(actor) && k === 'verdict') next.proposedVerdict = input[k] ?? null;
-		else if (!isHuman(actor) && k === 'conclusion') next.proposedConclusion = input[k] ?? null;
+		// The verdict, conclusion, objective, distribution and classification are the lead auditor's words
+		// (#167, #230): AI's are proposals, and never replace what a person wrote.
+		if (!isHuman(actor) && isProposable(k)) next[proposedKey(k)] = input[k] ?? null;
 		else next[k] = input[k] ?? null;
 	}
 	return updateEngagement(app, actor, e.id, baseVersion ?? e.version, { report_basis: next });
 }
 
-/** Accept or reject what AI drafted for the verdict or the conclusion (#167). People only. */
+/** Accept or reject what AI drafted for one of the proposable fields (#167, #230). People only. */
 export function reviewReportProposal(
 	app: AppDatabase,
 	actor: Actor,
 	engagementId: string,
-	which: 'verdict' | 'conclusion',
+	which: ProposableField,
 	verdict: 'accept' | 'reject'
 ): Engagement {
 	requireHuman(actor, 'Reviewing the drafted report text');
+	if (!isProposable(which)) throw new ValidationError('Nothing drafted to review.');
 	const e = getEngagement(app, engagementId);
-	const key = which === 'verdict' ? 'proposedVerdict' : 'proposedConclusion';
+	const key = proposedKey(which);
 	const text = e.reportBasis[key];
 	if (!text) throw new ValidationError('Nothing drafted to review.');
 	const next = { ...e.reportBasis, [key]: null, ...(verdict === 'accept' ? { [which]: text } : {}) };

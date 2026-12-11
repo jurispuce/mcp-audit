@@ -206,6 +206,11 @@
 			</dl>
 		{/if}
 	</section>
-	<ReportBasis basis={e.reportBasis} version={e.version} defaultIndependence={data.defaultIndependence} />
+	<ReportBasis
+		basis={e.reportBasis}
+		version={e.version}
+		defaultIndependence={data.defaultIndependence}
+		templates={data.reportTemplates}
+	/>
 	<FindingScaleEditor values={data.scale} canEdit={data.canEditScale} />
 </section>

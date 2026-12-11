@@ -24,9 +24,11 @@ import {
 	getJob,
 	isCancelRequested,
 	requestCancel,
+	BASIS_DRAFTS,
 	type Job,
 	type JobContext
 } from '#lib/domain/jobs.ts';
+import { reportBasisTemplates } from '#lib/domain/report-basis.ts';
 import { getUser } from '#lib/domain/users.ts';
 import type { Actor } from '#lib/domain/write.ts';
 import { createMcpServer } from '#lib/mcp/server.ts';
@@ -162,6 +164,15 @@ export const ACTION_TOOLS: Record<AiAction, string[]> = {
 		'render_findings_report',
 		'set_report_basis'
 	],
+	write_report_basis: [
+		'get_engagement_overview',
+		'list_events',
+		'get_event_status',
+		'list_internal_requirements',
+		'list_artifacts',
+		'get_artifact_text',
+		'set_report_basis'
+	],
 	assess_evidence: [
 		'get_event_status',
 		'list_artifacts',
@@ -215,7 +226,14 @@ const ASSURANCE =
 export function taskText(
 	action: AiAction,
 	ctx: JobContext,
-	opts: { webSearch?: boolean; planningBrief?: string; described?: string[]; unkinded?: string[] } = {}
+	opts: {
+		webSearch?: boolean;
+		planningBrief?: string;
+		described?: string[];
+		unkinded?: string[];
+		/** write_report_basis (#230): the fields to draft and the templates filled from the engagement. */
+		basisBrief?: string;
+	} = {}
 ): string {
 	switch (action) {
 		case 'describe_images':
@@ -282,6 +300,15 @@ End with a summary per file: what it is, what you proposed (kind, how many inter
 			return `Review the auditee's answers to the non-conformities (list_cap_responses), each against its finding (get_assessment_unit with the unit of the finding's requirement where you need it). For each answer, add one comment with add_comment on entity_type cap_response and the answer's id, saying plainly: whether the correction removes the immediate problem; whether the root cause explains why it happened or only restates the finding; whether the corrective action addresses that cause and would stop it happening again; whether the owner and due date are given and the date is realistic; and for a disputed one, whether the dispute brings new evidence and whether the grade should stand, with your reason. Do not change any answer or finding: the auditor decides. End with a short summary of which answers are good enough and which need to go back to the auditee.`;
 		case 'write_report':
 			return `Draft page one's verdict and the conclusion of the findings report. Read the engagement (get_engagement_overview: the report basis, limitations, counts) and the report as it stands with render_findings_report (markdown only; it also gives the six checks before sending). Then call set_report_basis once with: verdict, the overall verdict in one sentence a manager can act on, naming the most important result; and conclusion, the conformity opinion against the criteria in two or three sentences, and what happens next (the auditee's action plan for the non-conformities, follow-up, the next audit). Write in the report language. State only what the approved findings and limitations show; no advice that would fit any organisation. They are proposals for the lead auditor. End with a summary listing each check that fails and what would fix it.`;
+		case 'write_report_basis':
+			return `Draft what the findings report states about the audit itself (ISO 19011 cl. 6.5), for the fields listed below. Read the engagement with get_engagement_overview (criteria, scope, period, exclusions and the report basis so far), and the events with list_events and get_event_status (who they were held with, what was examined). Rules per field:
+- objective: what was audited against which criteria, for which period, and which decision or review the results feed. Take the purpose from the documents and events (an internal audit under the management system's own programme, a supplier audit, a readiness check before certification); do not invent one.
+- exclusions: the requirements, sites, services or suppliers left out and why, from the excluded requirements and the scope; "None" when nothing was left out. Evidence that was only not provided is a limitation, not an exclusion.
+- independence: that the auditors did not design or operate what they audited and nobody audited their own work, and the team's competence as far as the engagement shows it; never claim more than it shows.
+- method: how the audit was done (document review, interviews, observation, tests), with the events held and their dates, and how evidence was sampled; where the notes do not say how samples were chosen, say so in brackets for the auditor.
+- distribution: who may receive the report, by role, from the people the events were held with and the auditee's management roles, and who decides further distribution.
+- classification: the auditee's own classification scheme when its documents define one. Find it with list_internal_requirements (rules naming levels such as PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED, or how documents are labelled), choose the level an audit report belongs at (it names weaknesses and missing evidence, so usually the confidential level) and cite the rule codes; without a scheme, write Confidential.
+Then call set_report_basis once with only those fields; they are proposals for the lead auditor. Write in the report language. End with a short summary of what you drafted and what the auditor should check.${opts.basisBrief ? `\n\n${opts.basisBrief}` : ''}`;
 		case 'assess_evidence':
 			return `The auditor added evidence for planned evidence item ${ctx.evidence_item_id} of event ${ctx.event_id}: documents ${(ctx.artifact_ids ?? '').split(',').join(', ')} (images among them were just described, so each has text). Judge it. Read the item with get_event_status (its text, requirements, the internal requirements it tests and its links), its requirements with get_requirement, and each added document with get_artifact_text. Then, for each document, propose a link to the item with link_evidence: sufficiency supports, partial or contradicts, by what it actually shows against what the item asks for, and as the locator the place that shows it; propose no link for a document that shows nothing the item asks for, and say why. If, with these links, the item's status should change (received when it is fully shown, partial when only partly, or back from will not be provided), propose that status with propose_evidence_rewrite (action status) and say why. Finally read the findings on the item's requirements (list_assessment_units, then get_assessment_unit) and say in your summary, for each, whether this evidence would change it and how; do not change findings. End with a short summary for the auditor.`;
 		case 'suggest_closure':
@@ -384,6 +411,26 @@ function planBriefFor(app: AppDatabase, job: { action: AiAction; context: JobCon
 	if (job.action !== 'draft_plan' || !job.context.engagement_id) return undefined;
 	const e = getEngagement(app, job.context.engagement_id);
 	return e.planInputs ? planningBrief(e.planInputs, listSelected(app, e.id).length) : undefined;
+}
+
+/**
+ * What Draft the objective, distribution and classification works on (#230): the fields asked for, or
+ * the ones not yet written, and the templates filled from the engagement as a starting point.
+ */
+function basisBriefFor(app: AppDatabase, job: Job): string | undefined {
+	if (!job.engagementId) return undefined;
+	const e = getEngagement(app, job.engagementId);
+	const asked = job.context.fields ? job.context.fields.split(',') : [];
+	const fields = (
+		asked.length ? asked : BASIS_DRAFTS.filter((f) => !e.reportBasis[f])
+	) as (typeof BASIS_DRAFTS)[number][];
+	const draft = fields.length ? fields : [...BASIS_DRAFTS];
+	const t = reportBasisTemplates(app, e.id);
+	return [
+		`Fields to draft: ${draft.join(', ')}.`,
+		'Templates filled from the engagement, to improve on (text in [brackets] is unknown; replace it from the documents and events, or leave it for the auditor and say so):',
+		...draft.map((f) => `- ${f}: ${t[f]}`)
+	].join('\n');
 }
 
 /** The in-app skill for an action (as edited in Settings, Skills, else the default), without front matter. */
@@ -552,6 +599,7 @@ async function runJob(app: AppDatabase, jobId: string, signal: AbortSignal, deps
 
 		const webSearch = webSearchFor(app, job.action);
 		const planningBrief = planBriefFor(app, job);
+		const basisBrief = job.action === 'write_report_basis' ? basisBriefFor(app, job) : undefined;
 		if (webSearch) addJobStep(app, jobId, { kind: 'info', text: 'Web search is on for this action.' });
 		/** One conversation with the model until it stops calling tools: its summary, or why it stopped. */
 		const converse = async (task: string): Promise<{ summary: string } | 'cancelled' | 'turns'> => {
@@ -654,7 +702,7 @@ async function runJob(app: AppDatabase, jobId: string, signal: AbortSignal, deps
 					})
 				: undefined;
 		const taskFor = (ctx: JobContext) =>
-			`Action: ${job.action}\nContext: ${JSON.stringify(described.length ? { ...ctx, described } : ctx)}\n\n${taskText(job.action, ctx, { webSearch, planningBrief, described, unkinded: ctx.artifact_id ? undefined : unkinded })}`;
+			`Action: ${job.action}\nContext: ${JSON.stringify(described.length ? { ...ctx, described } : ctx)}\n\n${taskText(job.action, ctx, { webSearch, planningBrief, basisBrief, described, unkinded: ctx.artifact_id ? undefined : unkinded })}`;
 
 		// Propose findings for the whole engagement goes through the units without a finding in batches,
 		// each a conversation of its own, so a long list fits and a run again continues with the rest (#168).
