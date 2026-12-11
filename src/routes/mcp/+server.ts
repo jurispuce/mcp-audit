@@ -1,4 +1,8 @@
-import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import {
+	createMcpHandler,
+	isLegacyRequest,
+	WebStandardStreamableHTTPServerTransport
+} from '@modelcontextprotocol/server';
 import { mcpActor, resolvePersonalToken } from '#lib/domain/auth.ts';
 import { TooManyAttemptsError } from '#lib/domain/errors.ts';
 import { endpoints, resolveAccessToken } from '#lib/domain/oauth.ts';
@@ -9,7 +13,8 @@ import { CORS } from '#lib/server/oauth-http.ts';
 import type { RequestHandler } from './$types';
 
 /**
- * MCP over Streamable HTTP, served by a fresh, stateless server per request. Two kinds of bearer
+ * MCP over Streamable HTTP, protocol 2026-07-28 and the 2025-era revisions (#253), served by a fresh,
+ * stateless server per request. Two kinds of bearer
  * token work: a personal access token (`mcpa_…`, made in Settings, Access tokens, for Claude Code
  * and the Desktop bridge) or an OAuth access token (`mcpo_…`, for custom connectors, #75). Writes are
  * made by the person as user and the client as agent: "Claude on behalf of <person>".
@@ -50,28 +55,47 @@ const handle: RequestHandler = async ({ request, url, getClientAddress }) => {
 
 	const user = (personal ?? oauth)!.user;
 	const actor = oauth ? mcpActor(user, oauth.clientName) : mcpActor(user, AGENT_NAME);
-	const server = createMcpServer(app, user, actor);
-	const transport = new WebStandardStreamableHTTPServerTransport({
-		sessionIdGenerator: undefined,
-		enableJsonResponse: true
-	});
-	await server.connect(transport);
-	try {
-		const response = await transport.handleRequest(request, {
-			authInfo: {
-				token: 'redacted',
-				clientId: personal ? personal.tokenId : oauth!.grantId,
-				scopes: [],
-				extra: { userId: user.id }
-			}
+	const authInfo = {
+		token: 'redacted',
+		clientId: personal ? personal.tokenId : oauth!.grantId,
+		scopes: [],
+		extra: { userId: user.id }
+	};
+	// Both protocol eras (#253), one fresh server per request either way, and always one JSON answer:
+	// behind Cloudflare a response must start at once, so nothing is streamed (#92).
+	let body: unknown;
+	if (request.method === 'POST')
+		try {
+			body = await request.clone().json();
+		} catch {
+			body = undefined;
+		}
+	let response: Response;
+	if (await isLegacyRequest(request, body)) {
+		// 2025-era clients (initialize, then requests): the stateless transport, as before.
+		const server = createMcpServer(app, user, actor);
+		const transport = new WebStandardStreamableHTTPServerTransport({
+			sessionIdGenerator: undefined,
+			enableJsonResponse: true
 		});
-		// Browser-based MCP clients need to read the response and the session headers.
-		response.headers.set('access-control-allow-origin', '*');
-		response.headers.set('access-control-expose-headers', 'mcp-session-id, www-authenticate');
-		return response;
-	} finally {
-		await server.close();
+		await server.connect(transport);
+		try {
+			response = await transport.handleRequest(request, { authInfo, parsedBody: body });
+		} finally {
+			await server.close();
+		}
+	} else {
+		// 2026-07-28: no handshake, the version in each request, server/discover.
+		response = await createMcpHandler(() => createMcpServer(app, user, actor), {
+			legacy: 'reject',
+			responseMode: 'json'
+		}).fetch(request, { authInfo });
 	}
+	// Browser-based MCP clients need to read the response and its headers.
+	const out = new Response(response.body, response);
+	out.headers.set('access-control-allow-origin', '*');
+	out.headers.set('access-control-expose-headers', 'mcp-session-id, www-authenticate');
+	return out;
 };
 
 export const GET = handle;

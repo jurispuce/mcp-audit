@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 import type { AppDatabase } from '#lib/db/client.ts';
 import { effectiveSkill, frontMatter, skillNames, withoutFrontMatter } from '#lib/domain/skills.ts';
 import { SKILLS_DIR } from '#lib/reports/template.ts';

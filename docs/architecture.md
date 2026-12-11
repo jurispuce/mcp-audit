@@ -66,7 +66,7 @@ All three entry points call the same domain layer. It holds validation, permissi
 | Data access | Drizzle ORM with migrations | Typed schema; keeps a path to PostgreSQL. |
 | Files | Folder on disk, content-addressed by SHA-256 | Immutable evidence, easy backup. |
 | Text extraction | Server-side for PDF, DOCX and plain text at upload | Gives AI and search the text without reopening files. |
-| MCP | Official MCP TypeScript SDK, Streamable HTTP at `/mcp`, same process | Same domain layer, same authorship. Per-user token identifies who the AI acts for. |
+| MCP | Official MCP TypeScript SDK v2 (`@modelcontextprotocol/server`), Streamable HTTP at `/mcp`, same process; protocol 2026-07-28 (no handshake, `server/discover`, private cache hints) and the 2025-era revisions (initialize, stateless), always answered as one JSON body (#253) | Same domain layer, same authorship. Per-user token identifies who the AI acts for. |
 | In-app AI | Server-side agent loop calling LiteLLM with the same internal tools | One implementation of each AI step. |
 | Auth | Local accounts, session cookie; personal tokens for MCP | No external identity provider needed. |
 | Packaging | Docker image and Compose file with one data volume and an optional LiteLLM service | Same image on laptop, server or VPS. |

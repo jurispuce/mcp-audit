@@ -1,4 +1,4 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer, CallToolResult } from '@modelcontextprotocol/server';
 import { answerable, listResponses, recordResponse, resolveFinding } from '#lib/domain/responses.ts';
 import {
 	addLimitation,
@@ -6,7 +6,6 @@ import {
 	resolveLimitation,
 	updateLimitation
 } from '#lib/domain/limitations.ts';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import type { AppDatabase } from '#lib/db/client.ts';
 import { findingScaleOf, getEngagement, setReportBasis, type Engagement } from '#lib/domain/engagements.ts';
@@ -84,7 +83,7 @@ export function registerRunTools(
 			title: 'Look at an image',
 			description:
 				'An image the auditee gave (screenshot or photo: PNG, JPEG, WebP or GIF), to look at. Images have no text until described: record what it shows with describe_image.',
-			inputSchema: { engagement_id: engagementId, artifact_id: z.string().min(1) },
+			inputSchema: z.object({ engagement_id: engagementId, artifact_id: z.string().min(1) }),
 			annotations: { readOnlyHint: true }
 		},
 		({ engagement_id, artifact_id }): CallToolResult => {
@@ -119,11 +118,11 @@ export function registerRunTools(
 		{
 			title: 'Describe an image',
 			description: `Record what an image shows, as its searchable text, so it can be read and linked as evidence. ${DESCRIBE_PROMPT.split('\n').slice(1).join(' ')} The description is marked as written by AI for the auditor to check.`,
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				artifact_id: z.string().min(1),
 				description: z.string().min(1).max(20000)
-			}
+			})
 		},
 		({ engagement_id, artifact_id, description }) =>
 			run(() => {
@@ -139,7 +138,7 @@ export function registerRunTools(
 			title: 'Event status',
 			description:
 				'One event: its planned evidence with status, promises and links (proposed or confirmed), its notes, and the artifacts captured at it.',
-			inputSchema: { engagement_id: engagementId, event_id: z.string().min(1) },
+			inputSchema: z.object({ engagement_id: engagementId, event_id: z.string().min(1) }),
 			annotations: { readOnlyHint: true }
 		},
 		({ engagement_id, event_id }) =>
@@ -200,7 +199,7 @@ export function registerRunTools(
 			title: 'Write notes',
 			description:
 				'Add auditor notes to an event, for example from a transcript: type note, promise or issue, with mentions ({type, id, label}; types requirement, internal_requirement, artifact, person, evidence_item). Give the id where you have it; otherwise a requirement by its reference ("nis2:Art. 21(2)(b)" or "A.8.23", with or without its title), an internal requirement by its INT code, a document by its title, a role by its name and planned evidence by its EV code (such as EV-12) or its text are found within the engagement; an EV code written in the text mentions that item too. A promise mentioning planned evidence sets it to promised by the mentioned person. An artifact mention with an empty id records a document named but not received. Say in the text when you inferred a promise or issue.',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				event_id: z.string().min(1),
 				notes: z
@@ -220,7 +219,7 @@ export function registerRunTools(
 					)
 					.min(1)
 					.max(200)
-			}
+			})
 		},
 		({ engagement_id, event_id, notes }) =>
 			run(() => {
@@ -249,7 +248,7 @@ export function registerRunTools(
 			title: 'Edit, close, reopen or remove notes',
 			description:
 				"Change notes already on an event, by note id (get_event_status lists them). action edit: new text and type (note, promise or issue); mentions follow the text; for a promise, promised_by and due update the planned evidence it mentions. action close: a promise as fulfilled or withdrawn (withdrawing sets the evidence it promised back to planned). Marking a suspected issue a false positive is the auditor's decision: say in your summary why you think it is one. action reopen: a closed note. action remove: only notes AI wrote; a person's note is edited, not removed. Each change is a new version, written as Claude on behalf of the user.",
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				changes: z
 					.array(
@@ -265,7 +264,7 @@ export function registerRunTools(
 					)
 					.min(1)
 					.max(100)
-			}
+			})
 		},
 		({ engagement_id, changes }) =>
 			run(() => {
@@ -308,11 +307,11 @@ export function registerRunTools(
 		{
 			title: 'Withdraw a proposed evidence link',
 			description:
-				"Withdraw an evidence link (link_evidence) that is still proposed and turned out wrong: the document does not show the planned evidence. A link the auditor confirmed is removed by a person; then say in your summary why it is wrong.",
-			inputSchema: {
+				'Withdraw an evidence link (link_evidence) that is still proposed and turned out wrong: the document does not show the planned evidence. A link the auditor confirmed is removed by a person; then say in your summary why it is wrong.',
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				link_ids: z.array(z.string().min(1)).min(1).max(100)
-			}
+			})
 		},
 		({ engagement_id, link_ids }) =>
 			run(() => {
@@ -331,7 +330,7 @@ export function registerRunTools(
 			title: 'Propose rewording planned evidence',
 			description:
 				'Propose how to reword one planned evidence item that is unclear, or that it is not needed. action rewrite: give at least one of a new text (one concrete thing the auditee can show, worded so they know what to bring), kind, requirements and internal_requirements (INT codes). action status: the notes of the event (or what was shown and noted) show the item was received, partly received (partial) or is missing, with no document to link; cite the time and text of the note in the explanation. Testimony alone is at most partial for evidence of kind record, observation or technical; when a document or screenshot shows it, propose the link with link_evidence instead. action not_needed: the item is not evidence to obtain (a question, task or reminder for the auditor); give a short note to keep on the event instead. Always give an explanation: what exactly to ask for, from whom, and what good evidence looks like. Stored as a proposal on the item; the auditor accepts or rejects it, and a newer proposal replaces the one waiting.',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				evidence_item_id: z.string().min(1),
 				action: z.enum(['rewrite', 'not_needed', 'status']),
@@ -349,7 +348,7 @@ export function registerRunTools(
 					.describe('Requirement ids or references, such as "A.5.31", of the selected requirements.'),
 				internal_requirements: z.array(z.string().min(1)).max(30).optional(),
 				note: z.string().max(2000).optional().describe('For not_needed: the note to add to the event.')
-			}
+			})
 		},
 		({ engagement_id, evidence_item_id, ...input }) =>
 			run(() => {
@@ -365,7 +364,7 @@ export function registerRunTools(
 			title: 'Propose evidence links',
 			description:
 				'Propose that an artifact shows planned evidence (evidence_item_id: its id or EV code): where in it (locator: page, row, timestamp), a short excerpt, and sufficiency (supports, partial, contradicts). Links are proposed; the auditor confirms them, which marks the evidence received.',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				links: z
 					.array(
@@ -379,7 +378,7 @@ export function registerRunTools(
 					)
 					.min(1)
 					.max(200)
-			}
+			})
 		},
 		({ engagement_id, links }) =>
 			run(() => {
@@ -412,11 +411,11 @@ export function registerRunTools(
 			title: 'Render the post-event report',
 			description:
 				"The report for the event's attendees, from the debrief template in the report language: received, outstanding, agreed follow-ups. Never holds suspected issues, sufficiency or criticality. format markdown returns text; docx or pdf saves it with the engagement's documents.",
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				event_id: z.string().min(1),
 				format: z.enum(['markdown', 'docx', 'pdf']).optional()
-			}
+			})
 		},
 		({ engagement_id, event_id, format }) =>
 			runAsync(async () => {
@@ -434,12 +433,12 @@ export function registerRunTools(
 			title: 'List assessment units',
 			description:
 				'Requirement-by-scope units with their evidence counts, suspected issue count and current finding (value and status), in pages. without_finding: true lists only the units with no finding yet, so a long engagement can be worked through and continued. total says how many match; next_offset, when set, fetches the next page.',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				without_finding: z.boolean().optional(),
 				offset: z.number().int().min(0).optional(),
 				limit: z.number().int().min(1).max(100).optional()
-			},
+			}),
 			annotations: { readOnlyHint: true }
 		},
 		({ engagement_id, without_finding, offset, limit }) =>
@@ -484,7 +483,7 @@ export function registerRunTools(
 			title: 'Get an assessment unit',
 			description:
 				"Everything to reach a finding for one unit: the pinned requirement text, criticality, planned evidence with status and links (locator, excerpt, sufficiency), the auditee's internal rules, suspected issues, and the current finding. `related` names the heading it sits under, the sub-requirements it heads and other units whose findings rely on the same evidence, each with its finding in short: conclude on this requirement's own wording and refer to those findings by F code instead of retelling them. A finding's limitations come by L code and text, and `engagement_limitations` lists all of the engagement's, to reuse one that fits.",
-			inputSchema: { engagement_id: engagementId, unit_id: z.string().min(1) },
+			inputSchema: z.object({ engagement_id: engagementId, unit_id: z.string().min(1) }),
 			annotations: { readOnlyHint: true }
 		},
 		({ engagement_id, unit_id }) =>
@@ -589,7 +588,7 @@ export function registerRunTools(
 			title: 'Propose a finding',
 			description:
 				"Propose the finding for one assessment unit: a value code from the engagement's finding scale, the rationale, the evidence relied on and confidence. Missing or incomplete evidence gives no reasonable assurance (na), never a non-conformity. A suspected issue blocks proposing conformity. Proposals wait for the auditor; approval happens only in the app. On an approved finding the proposal is a redraft that waits beside it, for the auditor to accept or reject; the approved finding stays as it is until then.",
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				unit_id: z.string().min(1),
 				value: z
@@ -627,7 +626,7 @@ export function registerRunTools(
 						'For na (Not verified): the limitations, by id or L code, that say what could not be verified and why. Propose one with upsert_limitations first if none fits.'
 					),
 				confidence: z.enum(['high', 'medium', 'low']).optional()
-			}
+			})
 		},
 		({
 			engagement_id,
@@ -675,7 +674,7 @@ export function registerRunTools(
 			title: 'Propose what a finding lacks',
 			description:
 				"Complete a finding that lacks something for the report (#194), without changing its grade, rationale or approval: the statement of a finding that has none, or the limitations of a Not verified (na) finding that names none, or a statement that gives advice (#236): then pass the statement without the advice and the recommendation the advice moves to. It works on approved findings too. The proposal waits on the finding until the auditor accepts it. Write the statement from the finding's own rationale and evidence: the fact found, in one or two sentences a reader can verify, citing evidence IDs. For limitations, name existing ones by L code where they fit (get_engagement_overview lists them); propose a new one with upsert_limitations first only if none fits.",
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				finding: z.string().min(1).describe('The finding, by F code (F-07) or id.'),
 				statement: z.string().min(1).max(5000).optional(),
@@ -687,7 +686,7 @@ export function registerRunTools(
 						'With the statement of one that gives advice: the recommendation, with the advice moved to it.'
 					),
 				limitations: z.array(z.string()).min(1).optional().describe('Limitations by L code or id.')
-			}
+			})
 		},
 		({ engagement_id, finding, statement, recommendation, limitations }) =>
 			run(() => {
@@ -717,11 +716,11 @@ export function registerRunTools(
 			title: 'Propose excluding a requirement from the audit scope',
 			description:
 				'Propose that one requirement (assessment unit) is excluded from the audit scope (#201), with the reason the report prints under Exclusions, for example that it is handled outside the organisation audited. An excluded requirement is outside the conformity opinion and prints as Excluded. The auditor accepts or rejects it in the app; only a person excludes. Do not use it for evidence that was simply not provided: that is a Not verified finding with a limitation (propose_finding_completion).',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				unit_id: z.string().min(1).describe('The assessment unit, from list_assessment_units.'),
 				reason: z.string().min(1).max(2000).describe('Why it is out of scope, in the report language.')
-			}
+			})
 		},
 		({ engagement_id, unit_id, reason }) =>
 			run(() => {
@@ -742,7 +741,7 @@ export function registerRunTools(
 			title: 'Set the report basis',
 			description:
 				"What the findings report states about the audit itself (ISO 19011 cl. 6.5): objective (why the audit is done and which decision it supports), exclusions (what was out of scope and why), independence (that nobody audited their own work), method (methods and how evidence was sampled), distribution (who may receive the report), classification (for example Confidential), verdict (page one: the overall verdict in one sentence) and conclusion (the conformity opinion and what happens next). Only the fields given change; an empty text clears one. What you write is proposed: the lead auditor accepts or rejects each field on Home, For the report, and it never replaces their own text until they accept. For the classification, use the auditee's own scheme when its internal requirements define one (list_internal_requirements), citing the rule codes; else Confidential. Ask the auditor for what you cannot read from the documents.",
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				objective: z.string().max(4000).optional(),
 				exclusions: z.string().max(4000).optional(),
@@ -752,7 +751,7 @@ export function registerRunTools(
 				classification: z.string().max(4000).optional(),
 				verdict: z.string().max(4000).optional(),
 				conclusion: z.string().max(4000).optional()
-			}
+			})
 		},
 		({ engagement_id, ...fields }) =>
 			run(() => {
@@ -772,7 +771,7 @@ export function registerRunTools(
 			title: 'Propose limitations',
 			description:
 				'Limitations of the audit: what could not be verified, and why (a document confirmed but not handed over, no tests run on site, a third party outside scope, evidence missing at the end of fieldwork). Each gets an L code. Give ref (L-n) to change one; without it a new one is made. Written by AI they are proposed until the auditor accepts them. Every finding with value na names at least one (propose_finding limitations).',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				limitations: z
 					.array(
@@ -784,7 +783,7 @@ export function registerRunTools(
 					)
 					.min(1)
 					.max(50)
-			}
+			})
 		},
 		({ engagement_id, limitations }) =>
 			run(() => {
@@ -813,7 +812,7 @@ export function registerRunTools(
 			title: 'List the corrective action plan',
 			description:
 				'The approved non-conformities the auditee answers in the corrective action plan (#166), by F code, with the requirement, the statement, and the answer recorded so far: accepted or disputed, correction, root cause, corrective action, owner, due date, and for a disputed one whether the grade was upheld or changed.',
-			inputSchema: { engagement_id: engagementId },
+			inputSchema: z.object({ engagement_id: engagementId }),
 			annotations: { readOnlyHint: true }
 		},
 		({ engagement_id }) =>
@@ -856,7 +855,7 @@ export function registerRunTools(
 			title: "Record the auditee's answers",
 			description:
 				"The auditee's answers to non-conformities, as their corrective action plan says them (#166), by F code: accepted or disputed (with the reason), correction, root cause, corrective action, owner and due date (YYYY-MM-DD). Write them as the auditee did, without improving them. Written by AI they are proposed until the auditor accepts them. Whether a disputed grade stands is the auditor's decision, in the app.",
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				answers: z
 					.array(
@@ -875,7 +874,7 @@ export function registerRunTools(
 					)
 					.min(1)
 					.max(100)
-			}
+			})
 		},
 		({ engagement_id, answers }) =>
 			run(() => {
@@ -902,11 +901,11 @@ export function registerRunTools(
 			title: 'Render the findings report',
 			description:
 				"The audit report in ten parts (cover and document control, executive summary, objective and scope, method and team with the grading scale, limitations, results per requirement, findings register, corrective action plan, conclusion, annexes) from the assurance-review template, in the report language. Only approved findings, unless include_drafts, which marks the report DRAFT. format markdown returns text and the six checks before sending (with what fails); docx, pdf or html saves it with the engagement's documents; html is one self-contained file with an overview and every finding, requirement, evidence and limitation linked (#238).",
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				include_drafts: z.boolean().optional(),
 				format: z.enum(['markdown', 'docx', 'pdf', 'html']).optional()
-			}
+			})
 		},
 		({ engagement_id, include_drafts, format }) =>
 			runAsync(async () => {

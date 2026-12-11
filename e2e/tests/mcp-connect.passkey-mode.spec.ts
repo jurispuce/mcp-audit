@@ -1,6 +1,4 @@
-import { auth } from '@modelcontextprotocol/sdk/client/auth.js';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { auth, Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { ADMIN, expect, joined, loginAs, postForm, seed, test, unique, waitForMail } from '../helpers';
 import { TestProvider, callbackOf } from '../oauth-client';
 
@@ -41,7 +39,7 @@ test('an assistant connects through OAuth; the window signs the person in with a
 	);
 	// The answer names this instance as its issuer.
 	expect(callback.searchParams.get('iss')).toBe(new URL(baseURL!).origin);
-	expect(await auth(provider, { serverUrl, authorizationCode: callback.searchParams.get('code')! })).toBe(
+	expect(await auth(provider, { serverUrl, authorizationCode: callback.searchParams.get('code')!, iss: callback.searchParams.get('iss') ?? undefined })).toBe(
 		'AUTHORIZED'
 	);
 
@@ -81,7 +79,7 @@ test('the same window with a code by email, on a device without a passkey', asyn
 	const callback = await callbackOf(person.page, () =>
 		person.page.getByRole('button', { name: 'Allow access' }).click()
 	);
-	expect(await auth(provider, { serverUrl, authorizationCode: callback.searchParams.get('code')! })).toBe(
+	expect(await auth(provider, { serverUrl, authorizationCode: callback.searchParams.get('code')!, iss: callback.searchParams.get('iss') ?? undefined })).toBe(
 		'AUTHORIZED'
 	);
 	expect(provider.saved?.access_token).toMatch(/^mcpo_/);

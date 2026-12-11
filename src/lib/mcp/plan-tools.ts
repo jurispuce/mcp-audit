@@ -1,5 +1,4 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import type { McpServer, CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { AppDatabase } from '#lib/db/client.ts';
 import { buildAuditPlan, exportAuditPlan } from '#lib/domain/audit-plan.ts';
@@ -82,7 +81,7 @@ export function registerPlanTools(
 			title: 'List events',
 			description:
 				"The engagement's events in date order, each with participants, requirements, its planned evidence and whether it is still a draft.",
-			inputSchema: { engagement_id: engagementId },
+			inputSchema: z.object({ engagement_id: engagementId }),
 			annotations: { readOnlyHint: true }
 		},
 		({ engagement_id }) =>
@@ -129,7 +128,7 @@ export function registerPlanTools(
 			title: 'Set planning inputs',
 			description:
 				'Record what the auditor told you before drafting: the fieldwork days, working hours, lunch, about how many audit meetings (optional) and exceptions (dates, people or places to avoid). Ask the auditor first; never invent these. Returns how many meetings of an hour fit and the schedule rules every plan follows (opening and closing meetings, a daily summary, 10 minutes after each meeting for notes).',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				from: z.string().describe('First fieldwork day, YYYY-MM-DD.'),
 				to: z.string().describe('Last fieldwork day, YYYY-MM-DD. Weekends in between are not counted.'),
@@ -146,7 +145,7 @@ export function registerPlanTools(
 					.optional()
 					.describe('About how many audit meetings the auditor wants; leave out to estimate.'),
 				exceptions: z.string().max(2000).nullable().optional()
-			}
+			})
 		},
 		({ engagement_id, from, to, day_start, day_end, lunch_start, lunch_minutes, meetings, exceptions }) =>
 			run(() => {
@@ -177,10 +176,10 @@ export function registerPlanTools(
 			title: 'Link documents already received',
 			description:
 				'Propose links from documents already received to planned evidence of kind rule: to the sections of the internal requirements taken from a document, or to the whole document when the evidence asks for that document. Deterministic; run it after drafting evidence and after new documents arrive, so events focus on what is still missing. Links are proposed for the auditor.',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				event_id: z.string().optional().describe('Only this event; leave out for the whole plan.')
-			}
+			})
 		},
 		({ engagement_id, event_id }) =>
 			run(() => {
@@ -203,7 +202,7 @@ export function registerPlanTools(
 			title: 'Draft events',
 			description:
 				'Add or update events, matched by id, else by title. Participants are role names (or person ids) recorded for the auditee; anyone else goes in participants_note. Requirements must be selected in the engagement. Everything you write is a draft for the auditor to accept.',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				events: z
 					.array(
@@ -222,7 +221,7 @@ export function registerPlanTools(
 					)
 					.min(1)
 					.max(100)
-			}
+			})
 		},
 		({ engagement_id, events }) =>
 			run(() => {
@@ -266,7 +265,7 @@ export function registerPlanTools(
 			title: 'Plan evidence',
 			description:
 				'Add or update planned evidence on events, matched by id or EV code (such as EV-12), else by event and text. Phrase each item as something concrete to receive. Criticality left out takes the highest linked risk level of its requirements. Scope is a scope name or id; leave it out for all scopes. internal_requirements: the internal requirements (INT codes such as INT-201, or ids) the item tests; INT codes named in the text are linked too. Link them rather than only naming them.',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				items: z
 					.array(
@@ -286,7 +285,7 @@ export function registerPlanTools(
 					)
 					.min(1)
 					.max(300)
-			}
+			})
 		},
 		({ engagement_id, items }) =>
 			run(() => {
@@ -348,7 +347,7 @@ export function registerPlanTools(
 			title: 'Get coverage',
 			description:
 				'Per selected requirement, the events that include it (drafts marked), with its criticality. Uncovered requirements come first and must be fixed before the plan is sent.',
-			inputSchema: { engagement_id: engagementId },
+			inputSchema: z.object({ engagement_id: engagementId }),
 			annotations: { readOnlyHint: true }
 		},
 		({ engagement_id }) =>
@@ -376,7 +375,10 @@ export function registerPlanTools(
 			title: 'Render the audit plan',
 			description:
 				"The audit plan for the auditee from the plan-builder template, in the report language. format markdown returns the text to show the auditor; docx or pdf also saves the file with the engagement's documents. Drafts nobody accepted are left out, as are criticality and risks.",
-			inputSchema: { engagement_id: engagementId, format: z.enum(['markdown', 'docx', 'pdf']).optional() }
+			inputSchema: z.object({
+				engagement_id: engagementId,
+				format: z.enum(['markdown', 'docx', 'pdf']).optional()
+			})
 		},
 		({ engagement_id, format }) =>
 			runAsync(async () => {

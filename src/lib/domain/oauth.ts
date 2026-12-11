@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { OAuthClientMetadataSchema } from '@modelcontextprotocol/sdk/shared/auth.js';
+import { OAuthClientMetadataSchema } from '@modelcontextprotocol/core';
 import type { AppDatabase } from '#lib/db/client.ts';
 import type { SessionUser } from './auth';
 import { ForbiddenError, NotFoundError } from './errors';

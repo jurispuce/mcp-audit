@@ -1,5 +1,4 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import type { McpServer, CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { AppDatabase } from '#lib/db/client.ts';
 import { getLibraryDocumentText, listLibraryDocuments } from '#lib/domain/library-documents.ts';
@@ -40,11 +39,11 @@ export function registerLibraryImportTools(server: McpServer, app: AppDatabase, 
 			title: 'Read a library document',
 			description:
 				'A library document\'s text in pages with a locator ("p. 3" for PDFs). Continue with offset = next_offset until it is null.',
-			inputSchema: {
+			inputSchema: z.object({
 				document_id: z.string().min(1),
 				offset: z.number().int().min(0).optional(),
 				max_chars: z.number().int().min(500).max(20000).optional()
-			},
+			}),
 			annotations: { readOnlyHint: true }
 		},
 		({ document_id, offset, max_chars }) =>
