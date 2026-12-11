@@ -87,6 +87,7 @@
 				>Export report as DOCX</button
 			>
 			<button class="au-btn" type="submit" name="format" value="pdf">Export report as PDF</button>
+			<button class="au-btn" type="submit" name="format" value="html">Export report as HTML</button>
 			{#if r.nonconformities}<button class="au-btn" type="submit" formaction="?/exportCap"
 					>Export the action plan to fill in</button
 				>{/if}
@@ -269,6 +270,7 @@
 					>Issue version {data.next} as DOCX</button
 				>
 				<button class="au-btn" type="submit" name="format" value="pdf">Issue as PDF</button>
+				<button class="au-btn" type="submit" name="format" value="html">Issue as HTML</button>
 			</div>
 		</form>
 	</section>

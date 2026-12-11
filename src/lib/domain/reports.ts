@@ -2,6 +2,7 @@ import type { AppDatabase } from '#lib/db/client.ts';
 import { eventWords, findingsWords } from '#lib/reports/i18n.ts';
 import { markdownToDocx, markdownToPdf } from '#lib/reports/render.ts';
 import { fillTemplate, readTemplate } from '#lib/reports/template.ts';
+import { findingsReportHtml } from '#lib/reports/html.ts';
 import { listArtifacts, registerGeneratedArtifact, type Artifact } from './artifacts';
 import { findingScaleOf, getEngagement, listMembers, listScopes } from './engagements';
 import { ValidationError } from './errors';
@@ -22,6 +23,8 @@ import type { Actor } from './write';
  */
 
 export type ReportFormat = 'docx' | 'pdf';
+/** The findings report also exports as one self-contained HTML file (#238). */
+export type FindingsFormat = ReportFormat | 'html';
 const MIME: Record<ReportFormat, string> = {
 	docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 	pdf: 'application/pdf'
@@ -194,6 +197,28 @@ export interface FindingsReport extends ReportDocument {
 	matrix: { file: string; rows: string[][] } | null;
 	/** The non-conformities as the corrective action plan describes them (#165). */
 	cap: { finding: string; grade: string; requirement: string; statement: string; evidence: string }[];
+	/** What the HTML report's overview shows and filters (#238), in the report language. */
+	overview: ReportOverview;
+}
+
+/** One requirement on the HTML report's overview (#238). */
+export interface OverviewRow {
+	/** R-01, the row of part 5. */
+	id: string;
+	requirement: string;
+	source: string;
+	/** The printed result: a grade, Not verified, Excluded or Not concluded. */
+	result: string;
+	tone: 'neutral' | 'ok' | 'info' | 'warn' | 'danger';
+	/** F-07, when the result has a finding in part 6. */
+	finding: string;
+	priority: string;
+}
+export interface ReportOverview {
+	verdict: string;
+	/** Results in the order page one counts them. */
+	results: { result: string; tone: OverviewRow['tone']; n: number }[];
+	rows: OverviewRow[];
 }
 
 export function buildFindingsReport(
@@ -637,7 +662,36 @@ export function buildFindingsReport(
 			})
 		}
 	});
+	// The overview of the HTML report (#238): every requirement with its result, criteria and priority.
+	const toneOf = (c: (typeof cards)[number]): OverviewRow['tone'] =>
+		isExcluded(c) || !isIncluded(c)
+			? 'neutral'
+			: c.finding!.value!.code === 'na'
+				? 'warn'
+				: ((c.finding!.value!.tone as OverviewRow['tone']) ?? 'neutral');
+	const resultOf = (c: (typeof cards)[number]) =>
+		isExcluded(c) ? words.excluded : isIncluded(c) ? gradeOf(c) : words.notConcluded;
+	const overviewRows: OverviewRow[] = cards.map((c) => ({
+		id: rowId.get(c.unitId)!,
+		requirement: `${c.refCode} ${c.title}${multi ? `, ${scopeOf(c)}` : ''}`,
+		source: c.sourceCode,
+		result: resultOf(c),
+		tone: toneOf(c),
+		finding: isIncluded(c) && register.includes(c) ? (c.finding!.refCode ?? '') : '',
+		priority:
+			isIncluded(c) && register.includes(c) && c.finding!.priority ? words.priority[c.finding!.priority] : ''
+	}));
+	const toneByResult = new Map<string, OverviewRow['tone']>();
+	for (const r of overviewRows) if (!toneByResult.has(r.result)) toneByResult.set(r.result, r.tone);
+	const overview: ReportOverview = {
+		verdict: basis.verdict || words.verdictMissing,
+		results: [...counts]
+			.filter(([, n]) => n > 0)
+			.map(([result, n]) => ({ result, n, tone: toneByResult.get(result) ?? 'neutral' })),
+		rows: overviewRows
+	};
 	return {
+		overview,
 		markdown: tidyTables(markdown),
 		language: e.reportLanguage,
 		translated,
@@ -708,7 +762,7 @@ export async function exportFindingsReport(
 	actor: Actor,
 	filesDir: string,
 	engagementId: string,
-	format: ReportFormat,
+	format: FindingsFormat,
 	options: FindingsReportOptions = {},
 	today = new Date()
 ) {
@@ -727,6 +781,18 @@ export async function exportFindingsReport(
 			language: r.language
 		});
 	}
+	if (format === 'html') {
+		const title = r.markdown.split('\n')[0]!.replace(/^#\s*/, '').replace(/\\/g, '');
+		const html = findingsHtml(r);
+		return registerGeneratedArtifact(app, actor, filesDir, engagementId, {
+			title: `${title} (${date})`,
+			filename: `${r.draft ? 'findings-report-draft' : 'findings-report'}-${date}.html`,
+			mimeType: 'text/html',
+			bytes: new TextEncoder().encode(html),
+			text: r.markdown,
+			language: r.language
+		});
+	}
 	return store(
 		app,
 		actor,
@@ -737,6 +803,25 @@ export async function exportFindingsReport(
 		r.draft ? 'findings-report-draft' : 'findings-report',
 		today
 	);
+}
+
+/** The findings report as one HTML file (#238), in the report language. */
+export function findingsHtml(r: FindingsReport): string {
+	const { words } = findingsWords(r.language);
+	return findingsReportHtml({
+		markdown: r.markdown,
+		language: r.language,
+		overview: r.overview,
+		words: {
+			...words.html,
+			columns: {
+				finding: words.columns.finding,
+				requirement: words.columns.requirement,
+				source: words.columns.source
+			},
+			priorities: [words.priority.high, words.priority.medium, words.priority.low]
+		}
+	});
 }
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

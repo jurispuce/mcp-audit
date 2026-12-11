@@ -245,6 +245,25 @@ export interface FindingsWords {
 	abbreviations: Record<string, string>;
 	requestStatus: Record<string, string>;
 	signOffRoles: Record<string, string>;
+	/** The HTML report's own words (#238): its overview, charts and links. */
+	html: {
+		overview: string;
+		contents: string;
+		verdict: string;
+		byResult: string;
+		bySource: string;
+		byPriority: string;
+		requirements: string;
+		result: string;
+		noPriority: string;
+		showAll: string;
+		showing: (n: number, of: number) => string;
+		filtered: (what: string) => string;
+		citedBy: string;
+		top: string;
+		priorityLabel: string;
+		figures: { requirements: string; concluded: string; findings: string; nonconformities: string };
+	};
 	/** Column headings of the tables in parts 1 to 3 (#232). */
 	columns: {
 		finding: string;
@@ -264,6 +283,29 @@ export interface FindingsWords {
 }
 
 const FINDINGS_EN: FindingsWords = {
+	html: {
+		overview: 'Overview',
+		contents: 'Contents',
+		verdict: 'Verdict',
+		byResult: 'Requirements by result',
+		bySource: 'Results by criteria',
+		byPriority: 'Findings by priority',
+		requirements: 'Requirements',
+		result: 'Result',
+		noPriority: 'No priority',
+		showAll: 'Show all',
+		showing: (n, of) => `Showing ${n} of ${of}`,
+		filtered: (what) => `Filtered: ${what}`,
+		citedBy: 'Cited by',
+		top: 'Back to the top',
+		priorityLabel: 'Priority',
+		figures: {
+			requirements: 'Requirements',
+			concluded: 'Concluded',
+			findings: 'Findings',
+			nonconformities: 'Non-conformities'
+		}
+	},
 	columns: {
 		finding: 'Finding',
 		grade: 'Grade',
@@ -343,6 +385,29 @@ const FINDINGS_EN: FindingsWords = {
 	signOffRoles: { lead_auditor: 'Lead auditor', auditor: 'Auditor', reviewer: 'Reviewer' }
 };
 const FINDINGS_LV: FindingsWords = {
+	html: {
+		overview: 'Pārskats',
+		contents: 'Saturs',
+		verdict: 'Vērtējums',
+		byResult: 'Prasības pēc rezultāta',
+		bySource: 'Rezultāti pēc kritērijiem',
+		byPriority: 'Konstatējumi pēc prioritātes',
+		requirements: 'Prasības',
+		result: 'Rezultāts',
+		noPriority: 'Prioritāte nav norādīta',
+		showAll: 'Rādīt visu',
+		showing: (n, of) => `Rāda ${n} no ${of}`,
+		filtered: (what) => `Atlasīts: ${what}`,
+		citedBy: 'Atsauces no',
+		top: 'Uz sākumu',
+		priorityLabel: 'Prioritāte',
+		figures: {
+			requirements: 'Prasības',
+			concluded: 'Izvērtētas',
+			findings: 'Konstatējumi',
+			nonconformities: 'Neatbilstības'
+		}
+	},
 	columns: {
 		finding: 'Konstatējums',
 		grade: 'Vērtējums',
