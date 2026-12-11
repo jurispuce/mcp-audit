@@ -36,6 +36,41 @@
 
 <section class="au-section" aria-labelledby="mode-title">
 	<h2 class="au-section__title" id="mode-title">Scope handling</h2>
+	<!-- What a scope is, with examples (#234). -->
+	<details class="au-item" open={!multiple && data.scopes.length < 2} data-testid="scopes-explained">
+		<summary>What a scope is</summary>
+		<p>
+			A scope is a part of the auditee that you conclude on separately, because its controls are run
+			differently. With multiple scopes a requirement can get one finding per scope, so the report can say a
+			control works in one part and not in another.
+		</p>
+		<p>For example:</p>
+		<ul>
+			<li>
+				<strong>Products built by different teams.</strong> A company runs a cloud platform with its own DevOps
+				team on AWS, and sells an on-premise product built and supported by another team. Access reviews, change
+				management and backups are set up differently for each, so “Is access to production reviewed?” can be met
+				for one and not the other.
+			</li>
+			<li>
+				<strong>Services.</strong> A provider offers hosting and a helpdesk service, each run by its own team with
+				its own procedures and tools.
+			</li>
+			<li>
+				<strong>Sites.</strong> A warehouse with its own physical security and local IT, next to a head office.
+			</li>
+		</ul>
+		<p>
+			Choose a <strong>single scope</strong> when one set of policies applies and the same team runs the controls
+			everywhere. Sites, products and offices the documents name are then covered inside that one scope, and the
+			evidence you gather from each of them counts towards the same finding.
+		</p>
+		<p class="au-muted">
+			Each extra scope adds an assessment unit for every requirement you handle per scope, and each unit needs
+			its own evidence and finding. Use multiple scopes only where the controls really differ; on Set-up,
+			Requirements you choose per requirement whether it gets one finding or one per scope.
+		</p>
+	</details>
 	<form method="POST" action="?/mode" class="au-stack" use:enhance={keep}>
 		<input type="hidden" name="base_version" value={data.engagement.version} />
 		<fieldset class="au-stack">
@@ -118,7 +153,9 @@
 		{#each data.scopes as s (s.id)}
 			<li>
 				<ItemCard
-					ref="{s.units} assessment {s.units === 1 ? 'unit' : 'units'}"
+					ref="{multiple ? s.units : data.units} assessment {(multiple ? s.units : data.units) === 1
+						? 'unit'
+						: 'units'}"
 					title={s.name}
 					href="?item=scope:{s.id}"
 					body={s.description}
