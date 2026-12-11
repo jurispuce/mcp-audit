@@ -1,4 +1,4 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { listLimitations } from '#lib/domain/limitations.ts';
 import { z } from 'zod';
 import type { AppDatabase } from '#lib/db/client.ts';
@@ -67,7 +67,7 @@ import {
 import type { Actor } from '#lib/domain/write.ts';
 import { loadConfig } from '#lib/server/config.ts';
 
-type Run = (fn: () => unknown) => import('@modelcontextprotocol/sdk/types.js').CallToolResult;
+type Run = (fn: () => unknown) => import('@modelcontextprotocol/server').CallToolResult;
 
 const engagementId = z.string().min(1).describe('Engagement id from list_engagements.');
 const reqRef = z
@@ -133,7 +133,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'Engagement overview',
 			description:
 				'One engagement: the audit path (five steps, each with its substeps in order, done/next and one fact each), what the documents hold for later steps (registers, SoA, external rules referred to, sites), counts, scopes, selected requirements with criticality, roles, risks and documents. Use it to see what is missing next.',
-			inputSchema: { engagement_id: engagementId },
+			inputSchema: z.object({ engagement_id: engagementId }),
 			annotations: { readOnlyHint: true }
 		},
 		({ engagement_id }) =>
@@ -235,7 +235,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'Select requirements',
 			description:
 				'Select requirements for the engagement (pinned at the current library version) and/or deselect others. Selecting a parent does not select its children: list each one, or use select_source. Assessment units are regenerated.',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				select: z.array(reqRef).max(500).optional(),
 				select_source: z
@@ -251,7 +251,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 					.optional()
 					.describe('Select every requirement of a published source, or every one for a role of it.'),
 				deselect: z.array(reqRef).max(500).optional()
-			}
+			})
 		},
 		({ engagement_id, select, select_source, deselect }) =>
 			run(() => {
@@ -284,7 +284,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'Create or update scopes',
 			description:
 				'Set single or multiple scope mode, and add, rename or drop scopes (matched by id or name). Dropping a scope that has assessment units needs confirm_units_lost: true. There is always at least one scope.',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				mode: z.enum(['single', 'multiple']).optional(),
 				scopes: z
@@ -299,7 +299,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 					)
 					.max(50)
 					.optional()
-			}
+			})
 		},
 		({ engagement_id, mode, scopes }) =>
 			run(() => {
@@ -346,13 +346,13 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'Set the criticality of selected requirements',
 			description:
 				'Override the criticality (high, medium, low) of selected requirements, or clear it (null) to take it from the linked risks again. Criticality decides how much evidence a requirement needs and is shown with each one; give the reason in your summary. A versioned change the auditor can revert.',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				items: z
 					.array(z.object({ requirement: reqRef, criticality: z.enum(['high', 'medium', 'low']).nullable() }))
 					.min(1)
 					.max(500)
-			}
+			})
 		},
 		({ engagement_id, items }) =>
 			run(() => {
@@ -378,7 +378,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'Use the newer library version of selected requirements',
 			description:
 				'A selected requirement is pinned at the library version it had when selected. When the library has a newer confirmed version, move the pin to it (as Set-up, Requirements offers). Its findings stay; say in your summary what changed in the wording. Refused while the newer version is still a proposed library change.',
-			inputSchema: { engagement_id: engagementId, requirements: z.array(reqRef).min(1).max(500) }
+			inputSchema: z.object({ engagement_id: engagementId, requirements: z.array(reqRef).min(1).max(500) })
 		},
 		({ engagement_id, requirements }) =>
 			run(() => {
@@ -402,7 +402,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: "List internal requirements from the auditee's earlier engagements",
 			description:
 				"The confirmed internal requirements of this auditee from its other engagements: what carrying over would bring into this one. Switching carry-over on is the auditor's decision (Set-up, Documents); recommend it in your summary when these still apply. Never another auditee's.",
-			inputSchema: { engagement_id: engagementId }
+			inputSchema: z.object({ engagement_id: engagementId })
 		},
 		({ engagement_id }) =>
 			run(() => {
@@ -425,13 +425,13 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'Set scope handling',
 			description:
 				'Per selected requirement: common (one finding for all scopes) or per_scope (a finding per scope). Only matters with multiple scopes. Assessment units are regenerated; existing units are kept.',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				items: z
 					.array(z.object({ requirement: reqRef, handling: z.enum(['common', 'per_scope']) }))
 					.min(1)
 					.max(500)
-			}
+			})
 		},
 		({ engagement_id, items }) =>
 			run(() => {
@@ -452,7 +452,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'Propose roles',
 			description:
 				"Add or update the auditee's roles (people to engage with). Role is required; name, email and unit are optional. Matched by id, else by role. Everything written is proposed for the auditor to accept. Give the source document and section a role was found in.",
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				people: z
 					.array(
@@ -469,7 +469,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 					)
 					.min(1)
 					.max(100)
-			}
+			})
 		},
 		({ engagement_id, people }) =>
 			run(() => {
@@ -504,7 +504,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'Create or update risks',
 			description:
 				"Add or update risks, matched by id, else by title. Each risk has a level (high, medium, low), an origin (auditee_register for risks from the auditee's register, research for a current risk you found by research that the register lacks, with its sources in the description; auditor for your own view) and the selected requirements it affects; optional scopes by name or id. Risks you write are proposed until the auditor accepts them; an accepted risk's level becomes the default criticality of the requirements it affects (the highest one wins).",
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				risks: z
 					.array(
@@ -520,7 +520,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 					)
 					.min(1)
 					.max(100)
-			}
+			})
 		},
 		({ engagement_id, risks }) =>
 			run(() => {
@@ -564,7 +564,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'List documents',
 			description:
 				"The engagement's documents and other artifacts with ids, kind (null when not set), proposed_kind (recognised, waiting for the auditor), what recognition noted, state (received or mentioned) and whether their text could be read. A document with replaced_by set is an earlier version; read the newer one. looks_like_new_version_of names an earlier document a file probably replaces (same name once versions and dates are left out, different content): the auditor confirms it in the app. Documents with an event_id were captured at a meeting.",
-			inputSchema: { engagement_id: engagementId },
+			inputSchema: z.object({ engagement_id: engagementId }),
 			annotations: { readOnlyHint: true }
 		},
 		({ engagement_id }) =>
@@ -603,7 +603,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 		{
 			title: 'Recognise documents',
 			description: `Propose each document's kind and note what it holds for later steps. kind is one of: ${ARTIFACT_KINDS.join(', ')}. Use risk_register, incident_register, nonconformity_register and statement_of_applicability for those registers; evidence for screenshots, exports and similar proof; record for other records. The kind is stored as proposed until the auditor confirms it; a kind equal to the one already set confirms nothing and changes nothing. references: the external laws, regulations and standards the document says the auditee follows, as written (title), with the library source code when search_requirements finds it (source). sites: the sites, locations or organisational units the document names that could be audit scopes. reason: one line on why this kind.`,
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				documents: z
 					.array(
@@ -620,7 +620,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 					)
 					.min(1)
 					.max(200)
-			}
+			})
 		},
 		({ engagement_id, documents }) =>
 			run(() => {
@@ -639,12 +639,12 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'Read document text',
 			description:
 				'Read a document\'s extracted text in pages. Each page has a locator ("p. 3" for PDFs, otherwise a character range) to cite. Continue with offset = next_offset until it is null.',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				artifact_id: z.string().min(1),
 				offset: z.number().int().min(0).optional(),
 				max_chars: z.number().int().min(500).max(20000).optional()
-			},
+			}),
 			annotations: { readOnlyHint: true }
 		},
 		({ engagement_id, artifact_id, offset, max_chars }) =>
@@ -671,7 +671,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'Register an artifact',
 			description:
 				'Store text as an artifact of the engagement: an interview transcript, meeting notes, or a document fetched from another system. With mentioned: true and no text, record a document that was named but not received yet; with receives and text, give a mentioned document its text when it arrives. With replaces, the text is a new version of that document: the old one stays, marked as replaced.',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				title: z.string().min(1),
 				text: z.string().max(2_000_000).optional(),
@@ -692,7 +692,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 					.describe(
 						'Id of the document this text is a new version of: from list_artifacts, or, for a document of an earlier engagement whose internal requirements are carried over, the document id list_internal_requirements gives.'
 					)
-			}
+			})
 		},
 		({
 			engagement_id,
@@ -756,10 +756,10 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'Compare internal requirements with the new version',
 			description:
 				"The internal requirements that need review after a new version of their document: each one's old quote with the text around it in the previous version, and the closest passage of the new version with the text around it. Use it to decide, for each, whether the rule changed (propose an update with a quote from the new text) or is gone (propose removing it), with propose_recheck.",
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				artifact_id: z.string().optional().describe('Only the requirements of this new version.')
-			},
+			}),
 			annotations: { readOnlyHint: true }
 		},
 		({ engagement_id, artifact_id }) =>
@@ -790,7 +790,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'Propose the outcome of a recheck',
 			description:
 				'For internal requirements that need review after a new version: propose an update (new title or text, and a quote copied exactly from the new version; the section follows the quote) or removal, each with a reason citing the new version. Stored as a proposal the auditor accepts or rejects. A quote not found in the new version is refused.',
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				items: z
 					.array(
@@ -806,7 +806,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 					)
 					.min(1)
 					.max(100)
-			}
+			})
 		},
 		({ engagement_id, items }) =>
 			run(() => {
@@ -849,7 +849,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'Record the Statement of Applicability',
 			description:
 				"Record the lines of the auditee's Statement of Applicability (ISO/IEC 27001 or 27701), one per Annex control: whether it applies, the justification and the implementation status as written, and where in the document. Read the document with get_artifact_text first. The app then compares the SoA with the audit scope (get_soa_check); the auditor decides what to do with each conflict.",
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				artifact_id: z.string().min(1).describe('The SoA document (kind statement_of_applicability).'),
 				entries: z
@@ -868,7 +868,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 					)
 					.min(1)
 					.max(200)
-			}
+			})
 		},
 		({ engagement_id, artifact_id, entries }) =>
 			run(() => {
@@ -897,7 +897,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'Check the scope against the SoA',
 			description:
 				"Compare the audit scope with the recorded Statement of Applicability: selected requirements the SoA excludes or does not list (conflicts, with the auditor's decision if any), and controls the SoA marks applicable that the audit leaves out. Only for ISO/IEC 27001 and 27701 requirements.",
-			inputSchema: { engagement_id: engagementId },
+			inputSchema: z.object({ engagement_id: engagementId }),
 			annotations: { readOnlyHint: true }
 		},
 		({ engagement_id }) =>
@@ -927,7 +927,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'List internal requirements',
 			description:
 				"The auditee's internal requirements in this engagement (and carried over ones), with what they implement and their status.",
-			inputSchema: { engagement_id: engagementId },
+			inputSchema: z.object({ engagement_id: engagementId }),
 			annotations: { readOnlyHint: true }
 		},
 		({ engagement_id }) =>
@@ -955,7 +955,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			title: 'Propose internal requirements',
 			description:
 				"Propose requirements the auditee set for itself in one of its documents, each with a short quote in the original language, the section, and the external requirements it implements (coverage full or partial). Give ref (INT-n) to update one. Everything written is proposed for the auditor to accept. Never use another auditee's documents.",
-			inputSchema: {
+			inputSchema: z.object({
 				engagement_id: engagementId,
 				artifact_id: z.string().optional().describe('The document they come from.'),
 				requirements: z
@@ -974,7 +974,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 					)
 					.min(1)
 					.max(200)
-			}
+			})
 		},
 		({ engagement_id, artifact_id, requirements }) =>
 			run(() => {

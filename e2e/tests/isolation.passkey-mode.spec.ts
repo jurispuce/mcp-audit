@@ -1,4 +1,4 @@
-import { auth } from '@modelcontextprotocol/sdk/client/auth.js';
+import { auth } from '@modelcontextprotocol/client';
 import { OTHER_INSTANCE, expect, joined, seed, test, unique } from '../helpers';
 import { createToken } from '../mcp-helpers';
 import { TestProvider, callbackOf } from '../oauth-client';
@@ -70,9 +70,13 @@ test('what a person holds at one tenant opens nothing at another', async ({
 	const callback = await callbackOf(person.page, () =>
 		person.page.getByRole('button', { name: 'Allow access' }).click()
 	);
-	expect(await auth(provider, { serverUrl, authorizationCode: callback.searchParams.get('code')! })).toBe(
-		'AUTHORIZED'
-	);
+	expect(
+		await auth(provider, {
+			serverUrl,
+			authorizationCode: callback.searchParams.get('code')!,
+			iss: callback.searchParams.get('iss') ?? undefined
+		})
+	).toBe('AUTHORIZED');
 	const tokens = provider.saved!;
 	expect(
 		(await bare.post(`${A}/mcp`, { headers: bearer(tokens.access_token), data: MCP_CALL })).status()

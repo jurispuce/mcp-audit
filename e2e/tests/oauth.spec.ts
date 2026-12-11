@@ -1,6 +1,4 @@
-import { auth } from '@modelcontextprotocol/sdk/client/auth.js';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { auth, Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { ADMIN, expect, loginAs, sampleCopy, seed, test, unique } from '../helpers';
 import { TestProvider, callbackOf } from '../oauth-client';
 
@@ -67,9 +65,13 @@ test('the MCP SDK OAuth client registers, is approved, calls tools as "<app> on 
 	expect(callback.searchParams.get('iss')).toBe(new URL(baseURL!).origin);
 
 	// 3. Exchange the code (PKCE) and call tools with the access token.
-	expect(await auth(provider, { serverUrl, authorizationCode: callback.searchParams.get('code')! })).toBe(
-		'AUTHORIZED'
-	);
+	expect(
+		await auth(provider, {
+			serverUrl,
+			authorizationCode: callback.searchParams.get('code')!,
+			iss: callback.searchParams.get('iss') ?? undefined
+		})
+	).toBe('AUTHORIZED');
 	expect(provider.saved?.access_token).toMatch(/^mcpo_/);
 	const client = new Client({ name: 'oauth-e2e', version: '1.0.0' });
 	await client.connect(new StreamableHTTPClientTransport(serverUrl, { authProvider: provider }));

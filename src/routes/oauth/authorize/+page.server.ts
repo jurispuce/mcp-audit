@@ -6,6 +6,7 @@ import {
 	denyAuthorization,
 	validateAuthorizeRequest
 } from '#lib/domain/oauth.ts';
+import { ensureMetadataClient } from '#lib/domain/oauth-cimd.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { requireUser, uiActor } from '#lib/server/http.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -15,9 +16,11 @@ import type { Actions, PageServerLoad } from './$types';
  * login page first and back here after). Problems with the client or its redirect URI are shown here;
  * anything else goes back to the client as an OAuth error.
  */
-export const load: PageServerLoad = ({ url, locals }) => {
+export const load: PageServerLoad = async ({ url, locals }) => {
 	const user = requireUser(locals);
 	try {
+		// A client named by its metadata document's URL is read first (#255).
+		await ensureMetadataClient(appDatabase(), url.searchParams.get('client_id'));
 		const req = validateAuthorizeRequest(appDatabase(), url.searchParams, url.origin);
 		return {
 			user: { name: user.name, email: user.email },

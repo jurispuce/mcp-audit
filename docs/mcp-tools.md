@@ -92,3 +92,7 @@ Implementation (`src/lib/ai/runner.ts`):
 - At most 30 rounds; tool results over 30,000 characters are cut. Jobs are recorded in `ai_job` (status, steps, summary, error); a restart closes jobs left running. Only the starter or an admin can cancel.
 - Settings live in `app_setting`: `ai.gateway` (address and write-only key), `ai.models` (each with its tool-calling check), `ai.assignments` (model per action and a default).
 - Tests use `e2e/fake-llm.mjs`, a scripted OpenAI-compatible gateway that calls the real tools.
+
+## Skills over MCP (#254)
+
+The connector skills are also served through the official Skills extension (`io.modelcontextprotocol/skills`): `skills/list` and `skills/get` return each as `skill://<name>/SKILL.md` with its frontmatter and a manifest of every file (SKILL.md as edited on Settings, Skills; `references/`; `assets/` report templates) with SHA-256 digests and sizes, and `resources/read` (and directory reads) serve the files. Lists and files are private, reused for a minute at most. The prompts stay for clients without the extension.

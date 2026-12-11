@@ -1,5 +1,6 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { McpServer } from '@modelcontextprotocol/server';
+import type { SkillCatalog } from '@modelcontextprotocol/server/ext/skills';
+import type { CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { AppDatabase } from '#lib/db/client.ts';
 import { mcpActor, type SessionUser } from '#lib/domain/auth.ts';
@@ -103,9 +104,22 @@ export function createMcpServer(
 	app: AppDatabase,
 	user: SessionUser,
 	/** In-app AI jobs pass their own actor (channel ai, the model as agent); MCP clients use the default. */
-	actor: Actor = mcpActor(user, AGENT_NAME)
+	actor: Actor = mcpActor(user, AGENT_NAME),
+	/** The skills to serve through the Skills extension (#254), from skillCatalog(); none for in-app AI jobs. */
+	skills?: SkillCatalog
 ): McpServer {
-	const server = new McpServer({ name: 'mcp-audit', version: APP_VERSION }, { instructions: INSTRUCTIONS });
+	const server = new McpServer(
+		{ name: 'mcp-audit', version: APP_VERSION },
+		{
+			instructions: INSTRUCTIONS,
+			// 2026-07-28 cache hints (#253): what a user may call and use changes with their engagements and
+			// the instance's skills, so lists are private and reused for a minute at most.
+			cacheHints: {
+				'tools/list': { ttlMs: 60_000, cacheScope: 'private' },
+				'prompts/list': { ttlMs: 60_000, cacheScope: 'private' }
+			}
+		}
+	);
 	const lib = { auditeeId: null }; // library tools read from outside any engagement
 	/** Read context: an engagement's auditee when engagement_id is given, else the shared library. */
 	const ctx = (engagement_id?: string) => {
@@ -133,7 +147,7 @@ export function createMcpServer(
 			title: 'Search requirements',
 			description:
 				'Full-text search over reference code, title and text across the library (or one source). Diacritics are ignored.',
-			inputSchema: {
+			inputSchema: z.object({
 				query: z.string().min(1),
 				source: z.string().optional().describe('Limit to one source code, for example "nis2".'),
 				role: z
@@ -143,7 +157,7 @@ export function createMcpServer(
 						'With source: only requirements that apply to this role of the source (a key, such as "important"), and those for all roles.'
 					),
 				limit: z.number().int().min(1).max(50).optional()
-			},
+			}),
 			annotations: { readOnlyHint: true }
 		},
 		({ query, source, role, limit }) =>
@@ -178,7 +192,7 @@ export function createMcpServer(
 			title: 'Get requirement',
 			description:
 				'One requirement with its text, parent and children, links in both directions, guidance, general criteria and language versions.',
-			inputSchema: { requirement: reqRef, engagement_id: inEngagement },
+			inputSchema: z.object({ requirement: reqRef, engagement_id: inEngagement }),
 			annotations: { readOnlyHint: true }
 		},
 		({ requirement, engagement_id }) =>
@@ -243,7 +257,7 @@ export function createMcpServer(
 			title: 'Create or update sources',
 			description:
 				'Create sources (laws, standards) or update them, matched by code. Only external sources; internal ones belong to an engagement.',
-			inputSchema: {
+			inputSchema: z.object({
 				sources: z
 					.array(
 						z.object({
@@ -288,7 +302,7 @@ export function createMcpServer(
 					)
 					.min(1)
 					.max(50)
-			}
+			})
 		},
 		({ sources }) =>
 			run(() => {
@@ -306,7 +320,7 @@ export function createMcpServer(
 			title: 'Create or update requirements',
 			description:
 				'Create or update requirements of one source in bulk, matched by reference. Only the fields given change. Store full text of licensed standards (ISO) only when the auditor confirms the licence allows it.',
-			inputSchema: {
+			inputSchema: z.object({
 				source: z.string().min(1).describe('Source code.'),
 				requirements: z
 					.array(
@@ -354,7 +368,7 @@ export function createMcpServer(
 					)
 					.min(1)
 					.max(500)
-			}
+			})
 		},
 		({ source, requirements }) =>
 			run(() => {
@@ -374,7 +388,7 @@ export function createMcpServer(
 			title: 'Link requirements',
 			description:
 				'Propose typed, directional links between requirements, within or across sources: details, explains, implements (needs coverage full or partial), equivalent, conflicts, each with a reason in note. Links you make are proposed; the auditor reviews them on Library, Mapping. An existing identical link is reported, not duplicated.',
-			inputSchema: {
+			inputSchema: z.object({
 				links: z
 					.array(
 						z.object({
@@ -390,7 +404,7 @@ export function createMcpServer(
 					)
 					.min(1)
 					.max(200)
-			}
+			})
 		},
 		({ links }) =>
 			run(() => {
@@ -431,11 +445,11 @@ export function createMcpServer(
 			title: 'Set guidance',
 			description:
 				"Replace a requirement's guidance (how to audit it). Guidance is versioned apart from the requirement text. Give base_version from get_requirement when editing existing guidance.",
-			inputSchema: {
+			inputSchema: z.object({
 				requirement: reqRef,
 				body: z.string().max(20000),
 				base_version: z.number().int().optional()
-			}
+			})
 		},
 		({ requirement, body, base_version }) =>
 			run(() => {
@@ -452,13 +466,13 @@ export function createMcpServer(
 			title: 'Set general criteria',
 			description:
 				"Set a requirement's general criteria: what evidence must show. mode replace (default) keeps criteria with the same text, updates their expected evidence, adds new ones and removes the rest; mode add only adds.",
-			inputSchema: {
+			inputSchema: z.object({
 				requirement: reqRef,
 				criteria: z
 					.array(z.object({ text: z.string().min(1), expected_evidence: z.array(z.string()).optional() }))
 					.max(50),
 				mode: z.enum(['replace', 'add']).optional()
-			}
+			})
 		},
 		({ requirement, criteria, mode }) =>
 			run(() => {
@@ -475,12 +489,12 @@ export function createMcpServer(
 		{
 			title: 'Add comment',
 			description: 'Add a comment to any item. Comments are append-only: they cannot be edited or deleted.',
-			inputSchema: {
+			inputSchema: z.object({
 				entity_type: entityType,
 				entity_id: z.string().min(1),
 				body: z.string().min(1).max(10000),
 				engagement_id: inEngagement
-			}
+			})
 		},
 		({ entity_type, entity_id, body, engagement_id }) =>
 			run(() => {
@@ -496,12 +510,12 @@ export function createMcpServer(
 			title: 'Get history',
 			description:
 				'Versions of any item, newest first: who (and which agent) changed what, when and through which channel.',
-			inputSchema: {
+			inputSchema: z.object({
 				entity_type: entityType,
 				entity_id: z.string().min(1),
 				limit: z.number().int().min(1).max(100).optional(),
 				engagement_id: inEngagement
-			},
+			}),
 			annotations: { readOnlyHint: true }
 		},
 		({ entity_type, entity_id, limit, engagement_id }) =>
@@ -530,13 +544,13 @@ export function createMcpServer(
 			title: 'Revert item',
 			description:
 				'Revert any item to an earlier version. Creates a new version that copies it; nothing is lost. base_version is the current version (from get_history). The same rules apply as for any AI write.',
-			inputSchema: {
+			inputSchema: z.object({
 				entity_type: entityType,
 				entity_id: z.string().min(1),
 				to_version: z.number().int().min(1),
 				base_version: z.number().int().min(1),
 				engagement_id: inEngagement
-			}
+			})
 		},
 		({ entity_type, entity_id, to_version, base_version, engagement_id }) =>
 			run(() => {
@@ -546,6 +560,7 @@ export function createMcpServer(
 			})
 	);
 
+	skills?.attach(server);
 	return server;
 }
 
