@@ -9,6 +9,7 @@ import { listArtifacts, registerGeneratedArtifact, type Artifact } from './artif
 import { findingScaleOf, getEngagement, listMembers, listScopes } from './engagements';
 import { ValidationError } from './errors';
 import { listLimitations } from './limitations';
+import { getRequirement, listSources } from './library';
 import { makeSpreadsheet } from '#lib/reports/xlsx.ts';
 import { listLinks, listNotes } from './execution';
 import { gapsOf, unitCards, type FindingGap } from './findings';
@@ -354,6 +355,21 @@ export function buildFindingsReport(
 			...body.map((r) => `| ${r.map((c) => esc(c.replace(/\r?\n/g, ' ').trim()) || ' ').join(' | ')} |`)
 		].join('\n');
 	const col = words.columns;
+	// Each criteria document's edition (#259), for part 2 and each finding's Requirement row.
+	const editionOf = new Map(listSources(app).map((x) => [x.code, x.edition]));
+	const sourceTitleOf = new Map(listSelected(app, engagementId).map((x) => [x.requirementId, x.sourceTitle]));
+	/**
+	 * What a finding was made against (#259): the clause and its title, the criteria document with its edition
+	 * and where in it, then what it asks.
+	 */
+	const requirementLine = (c: (typeof cards)[number]) => {
+		const title = sourceTitleOf.get(c.requirementId) ?? c.sourceCode;
+		const edition = editionOf.get(c.sourceCode);
+		const doc = `${title}${edition && !title.includes(edition) ? `, ${edition}` : ''} (${c.sourceCode})`;
+		const at = getRequirement(app, c.requirementId).locator;
+		const asks = c.text && c.text !== c.title ? `: ${c.text}` : '';
+		return `${c.refCode} ${c.title}, ${doc}${at ? `, ${at}` : ''}${asks}`;
+	};
 
 	const top = [...nc, ...improve.filter((c) => c.finding!.value!.code === 'obs')].slice(0, 5);
 	const actions = [...nc, ...improve]
@@ -401,12 +417,11 @@ export function buildFindingsReport(
 
 	// Part 2: objective, scopes, exclusions, criteria, the auditee's own documents.
 	const selected = listSelected(app, engagementId);
-	const bySource = new Map<string, string[]>();
-	for (const s of selected)
-		bySource.set(`${s.sourceTitle} (${s.sourceCode})`, [
-			...(bySource.get(`${s.sourceTitle} (${s.sourceCode})`) ?? []),
-			s.refCode
-		]);
+	const bySource = new Map<string, { title: string; refs: string[] }>();
+	for (const s of selected) {
+		const k = s.sourceCode;
+		bySource.set(k, { title: s.sourceTitle, refs: [...(bySource.get(k)?.refs ?? []), s.refCode] });
+	}
 	const artifacts = listArtifacts(app, engagementId).filter((a) => a.kind !== 'generated_report');
 	const RULES = new Set(['policy', 'procedure', 'instruction', 'statement_of_applicability']);
 	const ruleDocs = artifacts.filter((a) => a.state === 'received' && a.kind && RULES.has(a.kind));
@@ -428,8 +443,12 @@ export function buildFindingsReport(
 			: []),
 		`**${words.criteria}:**`,
 		table(
-			[col.source, col.selected],
-			[...bySource].map(([t, refs]) => [t, refs.join(', ')])
+			[col.source, col.version, col.selected],
+			[...bySource].map(([code, x]) => [
+				`${x.title} (${code})`,
+				editionOf.get(code) || '—',
+				x.refs.join(', ')
+			])
 		),
 		`**${words.internalDocuments}:**`,
 		ruleDocs.length
@@ -631,7 +650,7 @@ export function buildFindingsReport(
 					grade: `${markOf(c.finding!.value!)} ${c.finding!.value!.label}${mark(c)}`,
 					'requirement reference': c.refCode,
 					title: `${c.title}${multi ? `, ${scopeOf(c)}` : ''}`,
-					'what the requirement asks': c.text ?? c.title,
+					'what the requirement asks': requirementLine(c),
 					'the evidence IDs and what each showed': `${evidenceOf(c).ids.join(', ')}${evidenceOf(c).ids.length ? ': ' : ''}${shown(c)}`,
 					'the fact found': fact(c),
 					'why this grade and not the neighbouring one':
@@ -649,7 +668,7 @@ export function buildFindingsReport(
 						grade: `${markOf(c.finding!.value!)} ${c.finding!.value!.label}${mark(c)}`,
 						'requirement reference': c.refCode,
 						title: `${c.title}${multi ? `, ${scopeOf(c)}` : ''}`,
-						'the requirement that is not met': c.text ?? c.title,
+						'the requirement that is not met': requirementLine(c),
 						'the fact found': fact(c),
 						'the evidence IDs and what each showed': `${evidenceOf(c).ids.join(', ')}${evidenceOf(c).ids.length ? ': ' : ''}${shown(c)}`,
 						'accepted or disputed': r?.decision ?? '',
