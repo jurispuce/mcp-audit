@@ -11,6 +11,7 @@ import { validatePlanInputs, type PlanInputs } from './plan-inputs';
 import { ENGAGEMENT_ROLES, type EngagementRole } from './roles';
 import {
 	createEntity,
+	deleteEntity,
 	readRow,
 	updateEntity,
 	type Actor,
@@ -746,6 +747,111 @@ export function listMembers(app: AppDatabase, engagementId: string): Member[] {
 		name: String(r.name),
 		role: r.role as EngagementRole
 	}));
+}
+
+// ---- The audit team (#245): who the reports name as authors, team and sign-off
+
+/** The lead auditor of the engagement or an admin changes the team; never AI, as it decides who signs. */
+export function canManageTeam(app: AppDatabase, actor: Actor, engagementId: string): boolean {
+	if (!isHuman(actor)) return false;
+	return (
+		isAdmin(app, actor) ||
+		listMembers(app, engagementId).some((m) => m.userId === actor.userId && m.role === 'lead_auditor')
+	);
+}
+
+function assertCanManageTeam(app: AppDatabase, actor: Actor, engagementId: string) {
+	requireHuman(actor, 'Changing the audit team');
+	if (!canManageTeam(app, actor, engagementId))
+		throw new ForbiddenError('Only the lead auditor or an admin changes the audit team.');
+}
+
+/** Hand the lead to someone else: the current lead auditor becomes an auditor. */
+function demoteLead(app: AppDatabase, actor: Actor, engagementId: string, except: string) {
+	for (const m of listMembers(app, engagementId))
+		if (m.role === 'lead_auditor' && m.id !== except) {
+			const row = readRow(app, memberDefinition, m.id)!;
+			updateEntity(
+				app,
+				actor,
+				memberDefinition,
+				m.id,
+				Number(row.current_version),
+				{ role: 'auditor' },
+				'Lead handed over'
+			);
+		}
+}
+
+/** Add a user of this instance to the team with a role; there is always exactly one lead auditor. */
+export function addMember(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	userId: string,
+	role: EngagementRole
+): Member {
+	assertCanManageTeam(app, actor, engagementId);
+	return app.sqlite.transaction(() => {
+		const user = app.sqlite
+			.prepare('SELECT id, active FROM "user" WHERE id = ? AND deleted = 0')
+			.get(userId) as { id: string; active: number } | undefined;
+		if (!user) throw new NotFoundError('User not found');
+		if (!Number(user.active)) throw new ValidationError('This user is deactivated; reactivate them first.');
+		if (listMembers(app, engagementId).some((m) => m.userId === userId))
+			throw new ValidationError('Already on the team; change their role instead.');
+		// One who was removed comes back as a new version of the same member.
+		const old = app.sqlite
+			.prepare(
+				'SELECT id, current_version FROM engagement_member WHERE engagement_id = ? AND user_id = ? AND deleted = 1'
+			)
+			.get(engagementId, userId) as { id: string; current_version: number } | undefined;
+		const id = old
+			? (updateEntity(app, actor, memberDefinition, old.id, Number(old.current_version), {
+					role,
+					deleted: false
+				}),
+				old.id)
+			: String(
+					createEntity(app, actor, memberDefinition, { engagement_id: engagementId, user_id: userId, role })
+						.row.id
+				);
+		if (role === 'lead_auditor') demoteLead(app, actor, engagementId, id);
+		return listMembers(app, engagementId).find((m) => m.id === id)!;
+	})();
+}
+
+/** Change a member's role; making someone lead auditor hands the lead over. */
+export function setMemberRole(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	memberId: string,
+	role: EngagementRole
+): Member {
+	assertCanManageTeam(app, actor, engagementId);
+	return app.sqlite.transaction(() => {
+		const m = listMembers(app, engagementId).find((x) => x.id === memberId);
+		if (!m) throw new NotFoundError('Team member not found');
+		if (m.role === role) return m;
+		if (m.role === 'lead_auditor')
+			throw new ValidationError('Make someone else lead auditor first; the lead then becomes an auditor.');
+		const row = readRow(app, memberDefinition, memberId)!;
+		updateEntity(app, actor, memberDefinition, memberId, Number(row.current_version), { role });
+		if (role === 'lead_auditor') demoteLead(app, actor, engagementId, memberId);
+		return listMembers(app, engagementId).find((x) => x.id === memberId)!;
+	})();
+}
+
+/** Remove a member; the lead auditor stays until someone else leads. */
+export function removeMember(app: AppDatabase, actor: Actor, engagementId: string, memberId: string): void {
+	assertCanManageTeam(app, actor, engagementId);
+	const m = listMembers(app, engagementId).find((x) => x.id === memberId);
+	if (!m) throw new NotFoundError('Team member not found');
+	if (m.role === 'lead_auditor')
+		throw new ValidationError('The lead auditor stays on the team. Make someone else lead auditor first.');
+	const row = readRow(app, memberDefinition, memberId)!;
+	deleteEntity(app, actor, memberDefinition, memberId, Number(row.current_version), 'Removed from the team');
 }
 
 // ---- Commands

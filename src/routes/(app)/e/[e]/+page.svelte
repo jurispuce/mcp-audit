@@ -53,6 +53,7 @@
 	);
 	const f = $derived(result?.fields ?? {});
 	const s = (k: string) => String(shown[k] ?? '');
+	import { ENGAGEMENT_ROLE_LABELS } from '#lib/domain/roles.ts';
 </script>
 
 <svelte:head><title>Home · {e.name} · {page.data.instance}</title></svelte:head>
@@ -193,6 +194,11 @@
 				<dd>{e.startDate}{e.endDate ? ` to ${e.endDate}` : ', no end date'}</dd>
 				<dt>Languages</dt>
 				<dd>Working {e.workingLanguage.toUpperCase()}, report {e.reportLanguage.toUpperCase()}</dd>
+				<dt>Audit team</dt>
+				<dd data-testid="home-team">
+					{data.team.map((m) => `${m.name} (${ENGAGEMENT_ROLE_LABELS[m.role].toLowerCase()})`).join(', ')}
+					<a class="au-btn au-btn--small au-btn--ghost" href="/e/{e.id}/setup/team">Change the team</a>
+				</dd>
 				<dt>AI</dt>
 				<dd>
 					{e.aiAllowed ? 'Allowed' : 'Switched off'}{e.aiAllowed && e.llmProfile

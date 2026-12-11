@@ -6,8 +6,12 @@ import type { AppDatabase } from '#lib/db/client.ts';
 import { createTestDatabase } from '#lib/db/test-db.ts';
 import './entities';
 import {
+	addMember,
 	addScaleValue,
+	canManageTeam,
 	createEngagement,
+	removeMember,
+	setMemberRole,
 	defaultScale,
 	findingScaleOf,
 	moveScaleValue,
@@ -49,6 +53,7 @@ import {
 } from './selection';
 import { createFirstAdmin, createUser } from './users';
 import { saveDraft, unitCards } from './findings';
+import { buildFindingsReport } from './reports';
 import { updateEntity, type Actor } from './write';
 
 let app: AppDatabase;
@@ -188,6 +193,54 @@ describe('engagement (#35)', () => {
 		expect(getItem(app, 'engagement', e.id).label).toBe('NIS 2 audit');
 		expect(getItem(app, 'scope', listScopes(app, e.id)[0]!.id).label).toBe('Baltic Freight SIA');
 		expect(getItem(app, 'auditee', e.auditeeId).label).toBe('Baltic Freight SIA');
+	});
+});
+
+describe('the audit team (#245)', () => {
+	it('the lead auditor or an admin changes it; there is always one lead; the reports follow', async () => {
+		const { user: bo } = await createUser(app, human, {
+			name: 'Bo',
+			email: 'bo@example.test',
+			role: 'auditor'
+		});
+		const { user: cy } = await createUser(app, human, {
+			name: 'Cy',
+			email: 'cy@example.test',
+			role: 'auditor'
+		});
+		const asBo: Actor = { userId: bo.id, channel: 'ui' };
+		const e = newEngagement();
+		const team = () => listMembers(app, e.id).map((m) => `${m.name}:${m.role}`);
+		expect(team()).toEqual(['Ada:lead_auditor']);
+
+		// Not on the team, not an admin: cannot change it. AI never can.
+		expect(canManageTeam(app, asBo, e.id)).toBe(false);
+		expect(() => addMember(app, asBo, e.id, bo.id, 'lead_auditor')).toThrow(ForbiddenError);
+		expect(() => addMember(app, ai, e.id, bo.id, 'auditor')).toThrow(ForbiddenError);
+
+		const b = addMember(app, human, e.id, bo.id, 'auditor');
+		expect(() => addMember(app, human, e.id, bo.id, 'reviewer')).toThrow(/Already on the team/);
+		// Handing over the lead: Ada becomes an auditor; Bo now manages the team.
+		setMemberRole(app, human, e.id, b.id, 'lead_auditor');
+		expect(team()).toEqual(['Ada:auditor', 'Bo:lead_auditor']);
+		expect(canManageTeam(app, asBo, e.id)).toBe(true);
+		expect(() => removeMember(app, asBo, e.id, b.id)).toThrow(/lead auditor stays/);
+		expect(() => setMemberRole(app, asBo, e.id, b.id, 'auditor')).toThrow(/someone else lead auditor first/);
+
+		// A reviewer signs off; one removed comes back as the same member.
+		const c = addMember(app, asBo, e.id, cy.id, 'reviewer');
+		removeMember(app, asBo, e.id, c.id);
+		expect(team()).toEqual(['Ada:auditor', 'Bo:lead_auditor']);
+		expect(addMember(app, asBo, e.id, cy.id, 'reviewer').id).toBe(c.id);
+		expect(getItemHistory(app, 'engagement_member', c.id).map((h) => h.note)).toContain(
+			'Removed from the team'
+		);
+
+		const md = buildFindingsReport(app, e.id).markdown;
+		expect(md).toContain('**Authors:** Ada, Bo, Cy');
+		expect(md).toMatch(/\| Lead auditor \| Bo \|/);
+		expect(md).toMatch(/\| Reviewer \| Cy \|/);
+		expect(md).not.toMatch(/\| Lead auditor \| Ada \|/);
 	});
 });
 
