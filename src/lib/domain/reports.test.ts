@@ -199,7 +199,9 @@ describe('findings report in ten parts (#59, #165)', () => {
 		expect(md).toContain(
 			'| Requirement | Art. 21(2)(i) Human resources security, access control and asset management, NIS 2 Directive (EU) 2022/2555 (nis2): human resources security, access control policies and asset management; |'
 		);
-		expect(md).toMatch(/\| Criteria \| Version \| Requirements selected \|\n\| --- \| --- \| --- \|\n\| NIS 2 Directive \(EU\) 2022\/2555 \(nis2\) \| 2022 \| /);
+		expect(md).toMatch(
+			/\| Criteria \| Version \| Requirements selected \|\n\| --- \| --- \| --- \|\n\| NIS 2 Directive \(EU\) 2022\/2555 \(nis2\) \| 2022 \| /
+		);
 		expect(md).toContain('| Why this grade | The control is absent for contractors. |');
 		expect(md).toContain('| Recommendation | Disable accounts on the last working day. |');
 		expect(md).toContain('| Priority | High |');

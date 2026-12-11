@@ -444,7 +444,11 @@ export function buildFindingsReport(
 		`**${words.criteria}:**`,
 		table(
 			[col.source, col.version, col.selected],
-			[...bySource].map(([code, x]) => [`${x.title} (${code})`, editionOf.get(code) || '—', x.refs.join(', ')])
+			[...bySource].map(([code, x]) => [
+				`${x.title} (${code})`,
+				editionOf.get(code) || '—',
+				x.refs.join(', ')
+			])
 		),
 		`**${words.internalDocuments}:**`,
 		ruleDocs.length
