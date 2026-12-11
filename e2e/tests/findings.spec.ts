@@ -95,6 +95,32 @@ test('missing evidence never makes a non-conformity; approve all drafts; conclus
 	const download = page.waitForEvent('download');
 	await page.getByTestId('download-report').click();
 	expect((await download).suggestedFilename()).toMatch(/^findings-report-\d{4}-\d{2}-\d{2}\.pdf$/);
+
+	// One HTML file (#238): opened offline, its overview filters, its codes link inside it.
+	await page.getByRole('button', { name: 'Export report as HTML' }).click();
+	await expect(page.getByRole('status')).toContainText('.html is ready.');
+	const html = page.waitForEvent('download');
+	await page.getByTestId('download-report').click();
+	const file = await html;
+	expect(file.suggestedFilename()).toMatch(/^findings-report-\d{4}-\d{2}-\d{2}\.html$/);
+	const saved = test.info().outputPath('report.html');
+	await file.saveAs(saved);
+	const report = await page.context().newPage();
+	// Offline: anything but the file itself is refused.
+	await report.route('**/*', (route) =>
+		route.request().url().startsWith('file:') ? route.continue() : route.abort()
+	);
+	await report.goto(`file://${saved}`);
+	await expect(report.getByRole('heading', { level: 1 })).toHaveText('Audita ziņojums');
+	const rows = report.locator('#req-table tbody tr:visible');
+	const all = await rows.count();
+	await report.locator('.chip[data-dim="result"]').first().click();
+	expect(await rows.count()).toBeLessThan(all);
+	await report.getByRole('button', { name: 'Rādīt visu' }).click();
+	await expect(rows).toHaveCount(all);
+	await report.locator('a[href="#L-1"]').first().click();
+	await expect(report.locator('#L-1')).toBeInViewport();
+	await report.close();
 });
 
 test('Requirements to report: each requirement is fixed on its row, filtered by kind of fix; one is excluded from scope (#194, #201)', async ({

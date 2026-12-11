@@ -814,11 +814,11 @@ export function registerRunTools(
 		{
 			title: 'Render the findings report',
 			description:
-				"The audit report in ten parts (cover and document control, executive summary, objective and scope, method and team with the grading scale, limitations, results per requirement, findings register, corrective action plan, conclusion, annexes) from the assurance-review template, in the report language. Only approved findings, unless include_drafts, which marks the report DRAFT. format markdown returns text and the six checks before sending (with what fails); docx or pdf saves it with the engagement's documents.",
+				"The audit report in ten parts (cover and document control, executive summary, objective and scope, method and team with the grading scale, limitations, results per requirement, findings register, corrective action plan, conclusion, annexes) from the assurance-review template, in the report language. Only approved findings, unless include_drafts, which marks the report DRAFT. format markdown returns text and the six checks before sending (with what fails); docx, pdf or html saves it with the engagement's documents; html is one self-contained file with an overview and every finding, requirement, evidence and limitation linked (#238).",
 			inputSchema: {
 				engagement_id: engagementId,
 				include_drafts: z.boolean().optional(),
-				format: z.enum(['markdown', 'docx', 'pdf']).optional()
+				format: z.enum(['markdown', 'docx', 'pdf', 'html']).optional()
 			}
 		},
 		({ engagement_id, include_drafts, format }) =>

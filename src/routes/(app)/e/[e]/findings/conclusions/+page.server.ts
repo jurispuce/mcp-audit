@@ -4,7 +4,7 @@ import {
 	exportCapTemplate,
 	exportFindingsReport,
 	reportChecks,
-	type ReportFormat
+	type FindingsFormat
 } from '#lib/domain/reports.ts';
 import { markdownToHtml } from '#lib/reports/render.ts';
 import { getEngagement, listScopes, setReportBasis } from '#lib/domain/engagements.ts';
@@ -134,7 +134,7 @@ export const actions: Actions = {
 		try {
 			const v = await issueReportVersion(appDatabase(), uiActor(locals), loadConfig().filesDir, params.e, {
 				change: values.change,
-				format: data.get('format') === 'pdf' ? 'pdf' : 'docx',
+				format: formatOf(data.get('format')),
 				overrideReason: values.override_reason || null
 			});
 			return { success: `Version ${v.label} issued.`, issued: v.label };
@@ -144,7 +144,7 @@ export const actions: Actions = {
 	},
 	export: async ({ request, locals, params }) => {
 		const data = await request.formData();
-		const format = (data.get('format') === 'pdf' ? 'pdf' : 'docx') as ReportFormat;
+		const format = formatOf(data.get('format'));
 		try {
 			const a = await exportFindingsReport(
 				appDatabase(),
@@ -160,3 +160,8 @@ export const actions: Actions = {
 		}
 	}
 };
+
+/** DOCX, PDF or one HTML file (#238). */
+function formatOf(v: FormDataEntryValue | null): FindingsFormat {
+	return v === 'pdf' ? 'pdf' : v === 'html' ? 'html' : 'docx';
+}

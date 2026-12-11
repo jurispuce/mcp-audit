@@ -238,6 +238,35 @@ describe('findings report in ten parts (#59, #165)', () => {
 		expect((await extractText(new Uint8Array(bytes), 'r.pdf')).text).toContain('Major non-conformity');
 	});
 
+	it('exports one self-contained HTML file: overview first, every code linked and linked back (#238)', async () => {
+		conclude();
+		const a = await exportFindingsReport(app, human, path.join(dir, 'files'), e.id, 'html');
+		expect(a).toMatchObject({ mimeType: 'text/html' });
+		expect(a.filename).toMatch(/^findings-report-.*\.html$/);
+		const html = readFileSync(path.join(dir, 'files', a.fileHash!.slice(0, 2), a.fileHash!), 'utf8');
+		// Nothing from the network: no external scripts, styles, images or fonts.
+		expect(html).not.toMatch(/<(script|link|img|iframe)[^>]+(src|href)=/i);
+		expect(html).not.toMatch(/url\(|@import|https?:\/\//);
+		// Every link inside the file has its target.
+		const ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
+		const targets = [...html.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+		expect(targets.length).toBeGreaterThan(10);
+		expect(targets.filter((t) => !ids.has(t))).toEqual([]);
+		// The overview comes before part 0, with the counts and a row per requirement.
+		expect(html.indexOf('id="overview"')).toBeLessThan(html.indexOf('0. Document control'));
+		expect(html).toContain('data-dim="result" data-value="Major non-conformity"');
+		expect(html.match(/<tr data-result=/g)).toHaveLength(8);
+		// F-01 is defined in part 6, linked from page one and part 5, and lists where it is cited.
+		expect(html).toMatch(/<h3 id="F-01">/);
+		expect(html).toMatch(/<a href="#F-01">F-01<\/a>/);
+		expect(html).toMatch(
+			/<h3 id="F-01">[^]*?<\/h3><span class="cited">Cited by: [^<]*<a href="#(part-\d+|R-\d\d)">/
+		);
+		// The limitation is a row of part 4, cited by its requirement's row.
+		expect(html).toMatch(/<tr id="L-1">/);
+		expect(html).toMatch(/<tr id="R-\d\d">[^]*?<a href="#L-1">L-1<\/a>/);
+	});
+
 	it('runs the six checks before sending, each saying what fails', () => {
 		conclude();
 		const before = Object.fromEntries(reportChecks(app, e.id).map((c) => [c.key, c]));

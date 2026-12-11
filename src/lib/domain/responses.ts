@@ -4,7 +4,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from './errors';
 import { approveFinding, listFindings, reopenFinding, saveDraft, unitCards, type Finding } from './findings';
 import { requireHuman } from './guards';
 import { registerEntity } from './registry';
-import { exportFindingsReport, reportChecks, type CapResponse, type ReportFormat } from './reports';
+import { exportFindingsReport, reportChecks, type CapResponse, type FindingsFormat } from './reports';
 import { isAdmin } from './users';
 import {
 	createEntity,
@@ -414,7 +414,7 @@ export async function issueReportVersion(
 	actor: Actor,
 	filesDir: string,
 	engagementId: string,
-	input: { change: string; format?: ReportFormat; overrideReason?: string | null },
+	input: { change: string; format?: FindingsFormat; overrideReason?: string | null },
 	today = new Date()
 ): Promise<ReportVersion> {
 	requireHuman(actor, 'Issuing a report version');
