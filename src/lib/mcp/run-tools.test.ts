@@ -62,7 +62,11 @@ describe('the tools that were missing (#252)', () => {
 				engagement_id: e.id,
 				event_id: ev.id,
 				notes: [
-					{ type: 'promise', text: 'Head of IT sends the leaver list', mentions: [{ type: 'evidence_item', id: leavers.id, label: leavers.text }] },
+					{
+						type: 'promise',
+						text: 'Head of IT sends the leaver list',
+						mentions: [{ type: 'evidence_item', id: leavers.id, label: leavers.text }]
+					},
 					{ type: 'issue', text: 'Leavers may keep access' }
 				]
 			})
@@ -72,7 +76,10 @@ describe('the tools that were missing (#252)', () => {
 			engagement_id: e.id,
 			changes: [{ note_id: issue!.id, action: 'edit', text: 'Leavers may keep access for 30 days' }]
 		});
-		expect(edited.data.notes[0]).toMatchObject({ type: 'issue', text: 'Leavers may keep access for 30 days' });
+		expect(edited.data.notes[0]).toMatchObject({
+			type: 'issue',
+			text: 'Leavers may keep access for 30 days'
+		});
 		// A false positive is the auditor's decision; a promise may be closed.
 		const fp = await call('update_notes', {
 			engagement_id: e.id,
@@ -84,15 +91,27 @@ describe('the tools that were missing (#252)', () => {
 			changes: [{ note_id: promise!.id, action: 'close', resolution: 'fulfilled' }]
 		});
 		expect(kept.data.notes[0]).toMatchObject({ resolution: 'fulfilled' });
-		await call('update_notes', { engagement_id: e.id, changes: [{ note_id: promise!.id, action: 'reopen' }] });
+		await call('update_notes', {
+			engagement_id: e.id,
+			changes: [{ note_id: promise!.id, action: 'reopen' }]
+		});
 		// AI removes its own note, never a person's.
 		const person = addNote(app, { userId: humanId, channel: 'ui' }, e.id, ev.id, { text: 'Seen on site' });
 		expect(
-			(await call('update_notes', { engagement_id: e.id, changes: [{ note_id: person.note.id, action: 'remove' }] }))
-				.isError
+			(
+				await call('update_notes', {
+					engagement_id: e.id,
+					changes: [{ note_id: person.note.id, action: 'remove' }]
+				})
+			).isError
 		).toBe(true);
 		expect(
-			(await call('update_notes', { engagement_id: e.id, changes: [{ note_id: issue!.id, action: 'remove' }] })).data
+			(
+				await call('update_notes', {
+					engagement_id: e.id,
+					changes: [{ note_id: issue!.id, action: 'remove' }]
+				})
+			).data
 		).toEqual({ notes: [{ id: issue!.id, removed: true }] });
 
 		// A proposed link is withdrawn; a confirmed one is not.

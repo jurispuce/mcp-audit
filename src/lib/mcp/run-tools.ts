@@ -308,7 +308,7 @@ export function registerRunTools(
 		{
 			title: 'Withdraw a proposed evidence link',
 			description:
-				"Withdraw an evidence link (link_evidence) that is still proposed and turned out wrong: the document does not show the planned evidence. A link the auditor confirmed is removed by a person; then say in your summary why it is wrong.",
+				'Withdraw an evidence link (link_evidence) that is still proposed and turned out wrong: the document does not show the planned evidence. A link the auditor confirmed is removed by a person; then say in your summary why it is wrong.',
 			inputSchema: {
 				engagement_id: engagementId,
 				link_ids: z.array(z.string().min(1)).min(1).max(100)

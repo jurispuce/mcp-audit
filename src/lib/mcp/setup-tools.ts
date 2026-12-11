@@ -345,7 +345,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 		{
 			title: 'Set the criticality of selected requirements',
 			description:
-				"Override the criticality (high, medium, low) of selected requirements, or clear it (null) to take it from the linked risks again. Criticality decides how much evidence a requirement needs and is shown with each one; give the reason in your summary. A versioned change the auditor can revert.",
+				'Override the criticality (high, medium, low) of selected requirements, or clear it (null) to take it from the linked risks again. Criticality decides how much evidence a requirement needs and is shown with each one; give the reason in your summary. A versioned change the auditor can revert.',
 			inputSchema: {
 				engagement_id: engagementId,
 				items: z
@@ -358,7 +358,8 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 			run(() => {
 				const e = engagement(engagement_id);
 				app.sqlite.transaction(() => {
-					for (const i of items) setCriticality(app, actor, e.id, requirement(e, i.requirement), i.criticality);
+					for (const i of items)
+						setCriticality(app, actor, e.id, requirement(e, i.requirement), i.criticality);
 				})();
 				const crit = criticalityOf(app, e.id);
 				return {
@@ -376,7 +377,7 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 		{
 			title: 'Use the newer library version of selected requirements',
 			description:
-				"A selected requirement is pinned at the library version it had when selected. When the library has a newer confirmed version, move the pin to it (as Set-up, Requirements offers). Its findings stay; say in your summary what changed in the wording. Refused while the newer version is still a proposed library change.",
+				'A selected requirement is pinned at the library version it had when selected. When the library has a newer confirmed version, move the pin to it (as Set-up, Requirements offers). Its findings stay; say in your summary what changed in the wording. Refused while the newer version is still a proposed library change.',
 			inputSchema: { engagement_id: engagementId, requirements: z.array(reqRef).min(1).max(500) }
 		},
 		({ engagement_id, requirements }) =>
@@ -387,7 +388,10 @@ export function registerSetupTools(server: McpServer, app: AppDatabase, actor: A
 				})();
 				const pinned = new Map(listSelected(app, e.id).map((x) => [x.requirementId, x.pinned.version]));
 				return {
-					requirements: requirements.map((r) => ({ requirement: r, pinned_version: pinned.get(requirement(e, r)) }))
+					requirements: requirements.map((r) => ({
+						requirement: r,
+						pinned_version: pinned.get(requirement(e, r))
+					}))
 				};
 			})
 	);
