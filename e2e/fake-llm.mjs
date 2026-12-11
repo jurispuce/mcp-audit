@@ -499,11 +499,18 @@ const SCRIPTS = {
 									finding: u.finding.ref,
 									limitations: [overview?.limitations?.[0]?.ref ?? 'L-1']
 								}
-							: {
-									engagement_id: ctx.engagement_id,
-									finding: u.finding.ref,
-									statement: `${u.requirement.title}: the fact found (DOC-01).`
-								}
+							: ctx.gap === 'advice'
+								? {
+										engagement_id: ctx.engagement_id,
+										finding: u.finding.ref,
+										statement: `${u.requirement.title}: the fact found (DOC-01).`,
+										recommendation: 'Review it every year.'
+									}
+								: {
+										engagement_id: ctx.engagement_id,
+										finding: u.finding.ref,
+										statement: `${u.requirement.title}: the fact found (DOC-01).`
+									}
 					)
 				);
 			return calls.length ? calls : null;

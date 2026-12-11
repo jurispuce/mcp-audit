@@ -997,3 +997,65 @@ test('Conclusions: evidence after fieldwork on the row, a note on the Post-audit
 	await page.goto(`/e/${e.id}/plan/events`);
 	await expect(page.locator('main')).not.toContainText('Post-audit review');
 });
+
+test('Conclusions: statements that give advice open filtered from the check; moved by hand or by AI (#236)', async ({
+	page,
+	baseURL
+}) => {
+	const e = await sampleCopy(page.request);
+	const client = await mcpClient(baseURL!, await createToken(page, 'Advice apart'));
+	const { units } = (await call(client, 'list_assessment_units', { engagement_id: e.id })) as {
+		units: { id: string }[];
+	};
+	for (const u of units.slice(0, 2))
+		await call(client, 'propose_finding', {
+			engagement_id: e.id,
+			unit_id: u.id,
+			value: 'ofi',
+			rationale: 'The review is manual.',
+			statement: 'The review is done by hand (DOC-01). It should be automated.'
+		});
+	await client.close();
+	await page.goto(`/e/${e.id}/findings/to-approve`);
+	const bar = page.getByTestId('selection-bar');
+	await page
+		.getByRole('checkbox', { name: /^Select / })
+		.first()
+		.check();
+	await bar.getByRole('button', { name: /^Select all/ }).click();
+	await bar.getByRole('button', { name: 'Approve selected' }).click();
+	await expect(page.getByText('Nothing waiting for approval.')).toBeVisible();
+
+	// The check links to the list, filtered to those two.
+	await page.goto(`/e/${e.id}/findings/conclusions`);
+	await expect(page.getByTestId('check-gaps-advice')).toContainText('2 statements give advice');
+	await page.getByTestId('check-fix-advice').click();
+	const list = page.getByTestId('requirements-to-report');
+	await expect(
+		list.getByRole('group', { name: 'Kind of fix' }).getByRole('button', { name: /^Gives advice · 2$/ })
+	).toHaveAttribute('aria-pressed', 'true');
+	const rows = list.getByRole('list', { name: 'Requirements to report' }).locator('[data-testid^="rtr-"]');
+	await expect(rows).toHaveCount(2);
+
+	// By hand: the advice is marked and already moved; the auditor checks both and saves.
+	const row = rows.first();
+	await row.getByRole('button', { name: /^Move the advice: / }).click();
+	await expect(row.getByTestId('advice-now').locator('mark')).toHaveText('It should be automated.');
+	await expect(row.getByLabel(/^Statement of/)).toHaveValue('The review is done by hand (DOC-01).');
+	await expect(row.getByLabel(/^Recommendation of/)).toHaveValue('It should be automated.');
+	await row.getByRole('button', { name: /^Save both to / }).click();
+	await expect(page.getByRole('status')).toContainText('advice moved to the recommendation');
+	await expect(rows).toHaveCount(1);
+
+	// With AI: it proposes both; the auditor saves them.
+	const other = rows.first();
+	await other.getByRole('button', { name: /^Separate it with AI: / }).click();
+	const ai = other.locator('[data-testid^="ai-draft-"]');
+	await ai.getByRole('button', { name: 'Separate it with AI', exact: true }).click();
+	await expect(ai).toHaveAttribute('data-status', 'succeeded', { timeout: 20_000 });
+	await expect(other.getByLabel(/^Statement of/)).toHaveValue(/the fact found \(DOC-01\)\.$/);
+	await expect(other.getByLabel(/^Recommendation of/)).toHaveValue('Review it every year.');
+	await other.getByRole('button', { name: /^Save both to / }).click();
+	await expect(rows).toHaveCount(0);
+	await expect(page.getByTestId('check-advice')).not.toHaveClass(/au-checks__fail/);
+});

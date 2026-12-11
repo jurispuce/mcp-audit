@@ -124,6 +124,22 @@
 		{card}
 		{limitations}
 	/>
+{:else if mode === 'advice' && r.findingId}
+	<FindingGapPanel
+		g={{
+			findingId: r.findingId,
+			unitId: r.unitId,
+			name: `${r.findingCode ?? ''} ${r.refCode}`.trim(),
+			gap: 'advice',
+			proposedStatement: r.proposedStatement,
+			proposedRecommendation: r.proposedRecommendation,
+			statement: r.statement,
+			recommendation: r.recommendation,
+			proposedLimitationIds: r.proposedLimitationIds
+		}}
+		{card}
+		{limitations}
+	/>
 {:else if mode === 'decide' && r.findingId}
 	<div class="au-rtr__decide">
 		<div class="au-stack">

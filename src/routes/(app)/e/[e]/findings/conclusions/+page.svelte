@@ -172,16 +172,29 @@
 								/>
 							{/if}
 							{#if c.gaps.length}
-								<!-- Fixed in the requirements list above (#201). -->
+								<!-- Fixed in the requirements list above (#201), opened filtered to them (#236). -->
+								{@const g = c.gaps[0]!.gap}
+								{@const n = c.gaps.length}
 								<p class="au-muted" data-testid="check-gaps-{c.key}">
-									{c.gaps.length}
-									{c.gaps[0]!.gap === 'statement'
-										? c.gaps.length === 1
+									{n}
+									{g === 'statement'
+										? n === 1
 											? 'finding has no statement'
 											: 'findings have no statement'
-										: c.gaps.length === 1
-											? 'Not verified finding names no limitation'
-											: 'Not verified findings name no limitation'}: fix them in Requirements to report above.
+										: g === 'advice'
+											? n === 1
+												? 'statement gives advice'
+												: 'statements give advice'
+											: n === 1
+												? 'Not verified finding names no limitation'
+												: 'Not verified findings name no limitation'}.
+									<a
+										class="au-btn au-btn--small au-btn--ghost"
+										href="?need={g === 'limitations' ? 'limitation' : g}"
+										data-sveltekit-noscroll
+										data-testid="check-fix-{c.key}"
+										>Fix {n === 1 ? 'it' : `the ${n}`} in Requirements to report</a
+									>
 								</p>
 							{/if}
 							{#if others.length && c.key !== 'scope' && !(c.key === 'control' && others.every( (p) => /distribution|classification/.test(p) ))}

@@ -1,4 +1,5 @@
 import type { AppDatabase } from '#lib/db/client.ts';
+import { ADVICE, adviceWord } from './advice';
 import { nextFindingCode } from './register-codes';
 import { engagementGuard, findingScaleOf, getEngagement, type FindingValue } from './engagements';
 import { ForbiddenError, NotFoundError, ValidationError } from './errors';
@@ -29,7 +30,12 @@ export const CONFIDENCE = ['high', 'medium', 'low'] as const;
 const str = (v: unknown) => (v == null ? '' : String(v)).trim();
 
 /** Where AI's proposals for a gap in a finding wait for a person (#194). */
-const GAP_PROPOSALS = ['proposed_statement', 'proposed_limitation_ids', 'proposed_revision'] as const;
+const GAP_PROPOSALS = [
+	'proposed_statement',
+	'proposed_recommendation',
+	'proposed_limitation_ids',
+	'proposed_revision'
+] as const;
 
 /**
  * A gap an approved finding may have filled without reopening it (#194): an empty statement, or the
@@ -41,6 +47,9 @@ function fillsGap(existing: Row, input: Record<string, unknown>): boolean {
 	if (!keys.length) return false;
 	return keys.every((k) => {
 		if (k === 'proposed_statement') return true;
+		if (k === 'proposed_recommendation') return true;
+		// A statement that gives advice is rewritten, its advice moved to the recommendation (#236).
+		if ((k === 'statement' || k === 'recommendation') && ADVICE.test(str(existing.statement))) return true;
 		if (k === 'proposed_limitation_ids') return true;
 		// AI's redraft from evidence added after approval (#206) waits beside the approved finding.
 		if (k === 'proposed_revision') return true;
@@ -70,6 +79,7 @@ export const findingDefinition: EntityDefinition = registerEntity({
 		'approved_at',
 		'approved_version',
 		'proposed_statement',
+		'proposed_recommendation',
 		'proposed_limitation_ids',
 		'proposed_revision'
 	],
@@ -99,6 +109,7 @@ export const findingDefinition: EntityDefinition = registerEntity({
 		approved_at: 'Approved at',
 		approved_version: 'Approved version',
 		proposed_statement: 'Statement proposed by AI',
+		proposed_recommendation: 'Recommendation proposed by AI',
 		proposed_limitation_ids: 'Limitations proposed by AI',
 		proposed_revision: 'Redraft proposed by AI'
 	},
@@ -183,6 +194,12 @@ export const findingDefinition: EntityDefinition = registerEntity({
 			if (t.length > 5000)
 				throw new ValidationError('Keep it under 5,000 characters.', { statement: 'Too long' });
 			out.proposed_statement = t || null;
+		}
+		if ('proposed_recommendation' in input) {
+			const t = str(input.proposed_recommendation);
+			if (t.length > 5000)
+				throw new ValidationError('Keep it under 5,000 characters.', { recommendation: 'Too long' });
+			out.proposed_recommendation = t || null;
 		}
 		if ('proposed_limitation_ids' in input)
 			out.proposed_limitation_ids =
@@ -325,6 +342,8 @@ export interface Finding {
 	approvedVersion: number | null;
 	/** What AI drafted for an empty statement (#194), for a person to accept. */
 	proposedStatement: string | null;
+	/** With a proposed statement for a statement that gives advice (#236): the recommendation it moves to. */
+	proposedRecommendation: string | null;
 	/** The limitations AI proposed for a Not verified finding that names none (#194). */
 	proposedLimitationIds: string[];
 	/** AI's redraft of the approved finding from evidence added after it (#206), for a person to accept. */
@@ -408,6 +427,7 @@ function toFinding(app: AppDatabase, r: Row, scale: FindingValue[]): Finding {
 		approvedAt: r.approved_at ? new Date(Number(r.approved_at)) : null,
 		approvedVersion: r.approved_version == null ? null : Number(r.approved_version),
 		proposedStatement: (r.proposed_statement as string | null) ?? null,
+		proposedRecommendation: (r.proposed_recommendation as string | null) ?? null,
 		proposedLimitationIds: idList(r.proposed_limitation_ids),
 		proposedRevision: revisionOf(r.proposed_revision),
 		version: Number(r.current_version)
@@ -978,6 +998,7 @@ export function acceptRevision(
 				confidence: r.confidence,
 				proposed_revision: null,
 				proposed_statement: null,
+				proposed_recommendation: null,
 				proposed_limitation_ids: null,
 				status: 'draft'
 			},
@@ -1048,7 +1069,8 @@ export function approveAllDrafts(app: AppDatabase, actor: Actor, engagementId: s
 
 // ---- Gaps in findings, filled from the checks before sending the report (#194)
 
-export type FindingGap = 'statement' | 'limitations';
+/** A statement that gives advice is a gap too (#236): the advice belongs in the recommendation. */
+export type FindingGap = 'statement' | 'limitations' | 'advice';
 
 /** Values that need no statement in the report: conformities and Not verified. */
 const NO_STATEMENT = new Set(['c', 'cp', 'cn', 'na']);
@@ -1059,6 +1081,7 @@ export function gapsOf(f: Finding): FindingGap[] {
 	const out: FindingGap[] = [];
 	if (!NO_STATEMENT.has(f.value.code) && !f.statement) out.push('statement');
 	if (f.value.code === 'na' && !f.limitationIds.length) out.push('limitations');
+	if (f.statement && ADVICE.test(f.statement)) out.push('advice');
 	return out;
 }
 
@@ -1127,12 +1150,23 @@ export function proposeFindingGap(
 	actor: Actor,
 	engagementId: string,
 	ref: string,
-	input: { statement?: string | null; limitationIds?: string[] }
+	input: { statement?: string | null; recommendation?: string | null; limitationIds?: string[] }
 ): Finding {
 	const f = resolveFinding(app, engagementId, ref);
 	const gaps = gapsOf(f);
 	const data: Record<string, unknown> = {};
-	if (input.statement !== undefined) {
+	if (input.statement !== undefined && gaps.includes('advice')) {
+		// The statement without its advice, and the recommendation the advice moves to (#236).
+		const t = str(input.statement);
+		if (!t) throw new ValidationError('Write the statement.');
+		const word = adviceWord(t);
+		if (word)
+			throw new ValidationError(
+				`The statement still gives advice (“${word}”). State the fact only; put the advice in the recommendation.`
+			);
+		data.proposed_statement = t;
+		data.proposed_recommendation = str(input.recommendation) || null;
+	} else if (input.statement !== undefined) {
 		if (!gaps.includes('statement'))
 			throw new ValidationError(`${f.refCode} needs no statement: it has one, or its grade needs none.`);
 		const t = str(input.statement);
@@ -1161,6 +1195,25 @@ export function reviewFindingGap(
 ): Finding {
 	requireHuman(actor, 'Reviewing a proposal');
 	const f = findingById(app, engagementId, id);
+	if (gap === 'advice') {
+		if (!f.proposedStatement || !gapsOf(f).includes('advice'))
+			throw new ValidationError('Nothing proposed to review.');
+		if (verdict === 'accept')
+			return separateAdvice(app, actor, engagementId, id, {
+				statement: f.proposedStatement,
+				recommendation: f.proposedRecommendation
+			});
+		updateEntity(
+			app,
+			actor,
+			findingDefinition,
+			f.id,
+			f.version,
+			{ proposed_statement: null, proposed_recommendation: null },
+			'Proposal rejected'
+		);
+		return findingById(app, engagementId, f.id);
+	}
 	const proposed = gap === 'statement' ? f.proposedStatement : f.proposedLimitationIds;
 	if (!proposed || (Array.isArray(proposed) && !proposed.length))
 		throw new ValidationError('Nothing proposed to review.');
@@ -1199,10 +1252,54 @@ export function acceptAllFindingGaps(
 ): number {
 	requireHuman(actor, 'Accepting proposals');
 	return app.sqlite.transaction(() => {
-		const open = listFindings(app, engagementId).filter((f) =>
-			gap === 'statement' ? !!f.proposedStatement : f.proposedLimitationIds.length > 0
-		);
+		const open = listFindings(app, engagementId).filter((f) => hasGapProposal(f, gap));
 		for (const f of open) reviewFindingGap(app, actor, engagementId, f.id, gap, 'accept');
 		return open.length;
 	})();
+}
+
+/** Whether AI's proposal for this gap waits on the finding. */
+export function hasGapProposal(f: Finding, gap: FindingGap): boolean {
+	if (gap === 'limitations') return f.proposedLimitationIds.length > 0;
+	// A finding with a statement that gives advice has no statement gap, so the proposal is for the advice.
+	return !!f.proposedStatement && gapsOf(f).includes(gap);
+}
+
+/**
+ * A person moves the advice out of a finding's statement into its recommendation (#236). The statement
+ * keeps the fact found; an approved finding stays approved, and its history says it changed after approval.
+ */
+export function separateAdvice(
+	app: AppDatabase,
+	actor: Actor,
+	engagementId: string,
+	id: string,
+	input: { statement: string | null; recommendation: string | null }
+): Finding {
+	requireHuman(actor, 'Completing a finding');
+	const f = findingById(app, engagementId, id);
+	if (!gapsOf(f).includes('advice'))
+		throw new ValidationError(`${f.refCode}: its statement gives no advice to move.`);
+	const statement = str(input.statement);
+	if (!statement) throw new ValidationError('Write the statement.', { statement: 'Required' });
+	const word = adviceWord(statement);
+	if (word)
+		throw new ValidationError(
+			`The statement still gives advice (“${word}”). Keep the fact found; move the advice to the recommendation.`,
+			{ statement: 'Gives advice' }
+		);
+	updateEntity(
+		app,
+		actor,
+		findingDefinition,
+		f.id,
+		f.version,
+		{
+			statement,
+			recommendation: str(input.recommendation) || null,
+			...(f.proposedStatement ? { proposed_statement: null, proposed_recommendation: null } : {})
+		},
+		`Advice moved to the recommendation${f.status === 'approved' ? ' after approval' : ''}`
+	);
+	return findingById(app, engagementId, f.id);
 }

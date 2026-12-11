@@ -806,8 +806,6 @@ export interface ReportCheck {
 	}[];
 }
 
-const ADVICE = /\b(should|recommend|we suggest|ieteicams|vajadzētu|jā(?:ievieš|nodrošin))/i;
-
 /**
  * The six checks before the report goes out (#165), from "What a good audit report looks like": page
  * one states the verdict and the counts; every finding has a requirement, evidence IDs, a statement and
@@ -860,6 +858,10 @@ export function reportChecks(
 	const statementGaps = included
 		.filter((c) => gapsOf(c.finding!).includes('statement'))
 		.map((c) => gap(c, 'statement', `${name(c)} has no statement.`));
+	// A statement that gives advice is fixed in the list too (#236).
+	const adviceGaps = included
+		.filter((c) => gapsOf(c.finding!).includes('advice'))
+		.map((c) => gap(c, 'advice', `${name(c)}: the statement gives advice; move it to the recommendation.`));
 	const limitationGaps = notVerified
 		.filter((c) => gapsOf(c.finding!).includes('limitations'))
 		.map((c) => gap(c, 'limitations', `${name(c)} is Not verified without a limitation.`));
@@ -922,10 +924,9 @@ export function reportChecks(
 		check(
 			'advice',
 			'Recommendations sit apart from findings; owner and date are left for the auditee.',
-			graded
-				.filter((c) => ADVICE.test(c.finding!.statement ?? ''))
-				.map((c) => `${name(c)}: the statement gives advice; move it to the recommendation.`),
-			'/findings/matrix'
+			[],
+			'',
+			adviceGaps
 		),
 		check(
 			'control',

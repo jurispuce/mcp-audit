@@ -5,7 +5,7 @@ import { AI_ACTIONS, resolveModel, webSearchFor, type AiAction } from '#lib/doma
 import { getArtifact } from '#lib/domain/artifacts.ts';
 import { documentFindings } from '#lib/domain/recognition.ts';
 import { getEngagement } from '#lib/domain/engagements.ts';
-import { gapsOf, listFindings, unitCard, unitCards } from '#lib/domain/findings.ts';
+import { gapsOf, hasGapProposal, listFindings, unitCard, unitCards } from '#lib/domain/findings.ts';
 import { planningBrief } from '#lib/domain/plan-inputs.ts';
 import { linkReceivedDocuments } from '#lib/domain/received-documents.ts';
 import {
@@ -318,6 +318,8 @@ Then call set_report_basis once with only those fields; they are proposals for t
 			const which = units.length
 				? `the findings of these assessment units: ${units.join(', ')}`
 				: 'the findings that lack it';
+			if (ctx.gap === 'advice')
+				return `Separate the advice from the statement of ${which}. Each statement gives advice (should, recommend, …), but the statement states the fact found and the advice belongs in the recommendation. Read each with get_assessment_unit: its grade, rationale, statement, recommendation and evidence. Then call propose_finding_completion with the finding's F code, the statement and the recommendation. The statement: the fact found, in one or two sentences a reader can verify without the auditor present, citing the evidence IDs the rationale relies on, with no advice and no words like should or recommend. Keep every fact the statement had; drop only remarks that are neither fact nor advice. The recommendation: what the auditee could do, starting from the recommendation it already has and adding the advice taken out of the statement, without repeating it. Leave the owner and the date to the auditee. Do not change the grade or the rationale. Write in the language of the statement. End with a two-sentence summary of what the auditor should check.`;
 			return ctx.gap === 'limitations'
 				? `Name the limitations of ${which}. Each is Not verified (na) and names no limitation, so the report cannot say why it could not be verified. Read the limitations with get_engagement_overview, and each finding with get_assessment_unit (its rationale and the evidence still planned, missing or partly received). For each, call propose_finding_completion with the finding's F code and the limitations that explain it, by L code: reuse an existing limitation wherever it fits, so one limitation covers every requirement that lacks the same evidence. Only where none fits, propose one first with upsert_limitations (what could not be verified, and why, in the report language) and name it. Do not change the finding's grade or rationale. End with a short summary: which limitations you used for how many findings, and which you proposed new.`
 				: `Write the missing statement of ${which}. Read each with get_assessment_unit: its grade, rationale and evidence. Then call propose_finding_completion with the finding's F code and the statement: the fact found, in one or two sentences a reader can verify without the auditor present, citing the evidence IDs (DOC-nn, SYS-nn, ITV-nn, OBV-nn) the rationale relies on. For a non-conformity, as ISO 19011 asks: the requirement, what is not met, and the objective evidence. State the fact only, no advice, and do not argue the grade: it is approved. State only the fact that bears on this requirement's own wording; where the fact belongs to its heading, a sub-requirement or a sibling (the related units get_assessment_unit gives), refer to that finding by its F code instead of retelling it. Write in the language of the rationale. End with a two-sentence summary of what the auditor should check.`;
@@ -386,13 +388,14 @@ export function findingBatchesFor(
 	}
 	// Complete findings (#194): those with the gap and nothing proposed for it yet.
 	else if (job.action === 'complete_findings') {
-		const gap = job.context.gap === 'limitations' ? 'limitations' : 'statement';
+		const gap =
+			job.context.gap === 'limitations'
+				? 'limitations'
+				: job.context.gap === 'advice'
+					? 'advice'
+					: 'statement';
 		ids = listFindings(app, job.context.engagement_id)
-			.filter(
-				(f) =>
-					gapsOf(f).includes(gap) &&
-					(gap === 'statement' ? !f.proposedStatement : !f.proposedLimitationIds.length)
-			)
+			.filter((f) => gapsOf(f).includes(gap) && !hasGapProposal(f, gap))
 			.map((f) => f.unitId);
 		if (gap === 'limitations') size = size * 2;
 	} else return null;

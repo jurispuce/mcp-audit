@@ -38,6 +38,7 @@
 		{ key: 'redraft', label: 'Redraft to review' },
 		{ key: 'limitation', label: 'No limitation' },
 		{ key: 'statement', label: 'No statement' },
+		{ key: 'advice', label: 'Gives advice' },
 		{ key: 'finding', label: 'No finding' },
 		{ key: 'evidence', label: 'Evidence still open' },
 		{ key: 'excluded', label: 'Excluded' }
@@ -76,6 +77,10 @@
 	const proposedLimitations = $derived(
 		rows.filter((r) => r.kinds.includes('limitation') && r.proposedLimitationIds.length).length
 	);
+	const noAdvice = $derived(rows.filter((r) => r.kinds.includes('advice') && !r.proposedStatement).length);
+	const proposedAdvice = $derived(
+		rows.filter((r) => r.kinds.includes('advice') && r.proposedStatement).length
+	);
 	const used = $derived.by(() => {
 		const n: Record<string, number> = {};
 		for (const r of rows) for (const id of r.limitationIds) n[id] = (n[id] ?? 0) + 1;
@@ -89,6 +94,7 @@
 	const chosen = $derived(rows.filter((r) => selected.includes(r.unitId)));
 	const selNoLimitation = $derived(chosen.filter((r) => r.kinds.includes('limitation')));
 	const selNoStatement = $derived(chosen.filter((r) => r.kinds.includes('statement')));
+	const selAdvice = $derived(chosen.filter((r) => r.kinds.includes('advice')));
 	const selExcludable = $derived(chosen.filter((r) => !r.excludedReason));
 	const allListed = $derived(listed.length > 0 && listed.every((r) => selected.includes(r.unitId)));
 	function toggleAll() {
@@ -99,6 +105,7 @@
 		[
 			selNoLimitation.length && `${selNoLimitation.length} without a limitation`,
 			selNoStatement.length && `${selNoStatement.length} without a statement`,
+			selAdvice.length && `${selAdvice.length} giving advice`,
 			chosen.filter((r) => r.kinds.includes('finding')).length &&
 				`${chosen.filter((r) => r.kinds.includes('finding')).length} without a finding`
 		]
@@ -159,6 +166,16 @@
 			// Without storage the page steps through all requirements and Back shows the list as it opens.
 		}
 	}
+	// A report check's link opens the list filtered to what it found (#236): ?need=advice.
+	const need = $derived(page.url.searchParams.get('need'));
+	$effect(() => {
+		const k = need;
+		if (!k || !KINDS.some((x) => x.key === k)) return;
+		show = 'action';
+		kinds = [k as Kind];
+		query = '';
+		tick().then(() => document.getElementById('rtr-title')?.scrollIntoView({ block: 'start' }));
+	});
 	const just = $derived(page.url.searchParams.get('just'));
 	let restored = false;
 	$effect(() => {
@@ -222,7 +239,7 @@
 		</div>
 	</div>
 
-	{#if noStatement || noLimitation || proposedStatements || proposedLimitations}
+	{#if noStatement || noLimitation || noAdvice || proposedStatements || proposedLimitations || proposedAdvice}
 		<div class="au-row au-wrap">
 			{#if noStatement}<AiAction
 					action="complete_findings"
@@ -236,6 +253,19 @@
 					testid="ai-complete-limitations"
 					context={{ gap: 'limitations' }}
 				/>{/if}
+			{#if noAdvice}<AiAction
+					action="complete_findings"
+					label="Separate the advice with AI"
+					testid="ai-complete-advice"
+					context={{ gap: 'advice' }}
+				/>{/if}
+			{#if proposedAdvice}<form method="POST" action="?/acceptAllGaps" use:enhance={done}>
+					<input type="hidden" name="gap" value="advice" /><button class="au-btn au-btn--small" type="submit"
+						>{proposedAdvice === 1
+							? 'Accept the proposed separation'
+							: `Accept all ${proposedAdvice} proposed separations`}</button
+					>
+				</form>{/if}
 			{#if proposedStatements}<form method="POST" action="?/acceptAllGaps" use:enhance={done}>
 					<input type="hidden" name="gap" value="statement" /><button
 						class="au-btn au-btn--small"
@@ -300,6 +330,12 @@
 							: 'statements'} with AI"
 						testid="ai-bulk-statements"
 						context={{ gap: 'statement', units: selNoStatement.map((r) => r.unitId).join(',') }}
+					/>{/if}
+				{#if selAdvice.length}<AiAction
+						action="complete_findings"
+						label="Separate the advice of {selAdvice.length} with AI"
+						testid="ai-bulk-advice"
+						context={{ gap: 'advice', units: selAdvice.map((r) => r.unitId).join(',') }}
 					/>{/if}
 				<button class="au-btn au-btn--small au-btn--ghost" type="button" onclick={() => (selected = [])}
 					>Clear</button

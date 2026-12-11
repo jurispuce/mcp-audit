@@ -707,6 +707,9 @@ describe('A finding stays on its own requirement (#208)', () => {
 		expect(order.indexOf(head.unitId)).toBeGreaterThan(order.indexOf(sub.unitId));
 		expect(taskText('propose_findings', { unit_ids: 'a,b' })).toMatch(/Stay on the requirement/);
 		expect(taskText('complete_findings', { unit_ids: 'a' })).toMatch(/refer to that finding by its F code/);
+		expect(taskText('complete_findings', { gap: 'advice', unit_id: 'a' })).toMatch(
+			/Separate the advice from the statement.*recommendation/s
+		);
 	});
 });
 
@@ -853,7 +856,9 @@ describe('Complete findings (#194)', () => {
 
 		const job = { action: 'complete_findings' as const, context: { engagement_id: e.id, gap: 'statement' } };
 		expect(findingBatchesFor(app, job)).toEqual([[a]]);
-		await expect(run('complete_findings', { gap: 'other' })).rejects.toThrow(/statements or the limitations/);
+		await expect(run('complete_findings', { gap: 'other' })).rejects.toThrow(
+			/statements, the limitations or the advice/
+		);
 		const r = await run('complete_findings', { gap: 'statement' });
 		expect(r.status).toBe('succeeded');
 		expect(r.summary).toMatch(/^Proposed for 1 of the 1 findings without a statement\./);

@@ -12,13 +12,22 @@ import type { Actor } from './write';
  */
 
 /** What a requirement still needs before the report goes out; 'excluded' marks a ready, excluded one. */
-export const FIX_KINDS = ['redraft', 'limitation', 'statement', 'finding', 'evidence', 'excluded'] as const;
+export const FIX_KINDS = [
+	'redraft',
+	'limitation',
+	'statement',
+	'advice',
+	'finding',
+	'evidence',
+	'excluded'
+] as const;
 export type FixKind = (typeof FIX_KINDS)[number];
 
 export const FIX_LABELS: Record<FixKind, string> = {
 	redraft: 'Redraft to review',
 	limitation: 'No limitation',
 	statement: 'No statement',
+	advice: 'Gives advice',
 	finding: 'No finding',
 	evidence: 'Evidence still open',
 	excluded: 'Excluded'
@@ -49,6 +58,11 @@ export interface ReadinessRow {
 	excludedReason: string | null;
 	proposedExclusionReason: string | null;
 	proposedStatement: string | null;
+	/** With a proposed statement for one that gives advice (#236). */
+	proposedRecommendation: string | null;
+	/** The statement and recommendation now, for moving the advice (#236). */
+	statement: string | null;
+	recommendation: string | null;
 	proposedLimitationIds: string[];
 	limitationIds: string[];
 	/** Planned or promised evidence for it. */
@@ -145,6 +159,10 @@ export function readinessOf(
 				kinds.push('statement');
 				missing.push('No statement');
 			}
+			if (gaps.includes('advice')) {
+				kinds.push('advice');
+				missing.push('Statement gives advice');
+			}
 		}
 		if (openEvidence.length) {
 			kinds.push('evidence');
@@ -176,6 +194,9 @@ export function readinessOf(
 		excludedReason: c.excludedReason,
 		proposedExclusionReason: c.proposedExclusionReason,
 		proposedStatement: f?.proposedStatement ?? null,
+		proposedRecommendation: f?.proposedRecommendation ?? null,
+		statement: f?.statement ?? null,
+		recommendation: f?.recommendation ?? null,
 		proposedLimitationIds: f?.proposedLimitationIds ?? [],
 		limitationIds: f?.limitationIds ?? [],
 		openEvidence,

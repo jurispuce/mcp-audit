@@ -34,8 +34,10 @@ import {
 	rejectProposal,
 	reopenFinding,
 	saveDraft,
+	separateAdvice,
 	unitCards
 } from './findings';
+import { splitAdvice } from './advice';
 import { itemLinks, unlinkItem } from './item-links';
 import { addLimitation, listLimitations, rejectLimitation, removeLimitation } from './limitations';
 import { excludeUnits, includeUnit, proposeExclusion, reviewExclusion } from './exclusions';
@@ -753,6 +755,67 @@ describe('gaps in approved findings, filled from the checks (#194)', () => {
 		expect(listLimitations(app, e.id).find((x) => x.id === l.id)!.proposed).toBe(false);
 		const cards = unitCards(app, e.id);
 		expect(cards.map((c) => c.finding!.statement ?? c.finding!.limitationIds[0])).toEqual(['Again.', l.id]);
+	});
+
+	it('a statement that gives advice is a gap: moved to the recommendation by hand or by AI (#236)', () => {
+		const { obs } = legacy();
+		const advice = 'The policy dates from 2019 (DOC-01). It should be reviewed every year.';
+		fillFindingGap(app, human, e.id, obs.id, { statement: advice });
+		const check = () => reportChecks(app, e.id).find((c) => c.key === 'advice')!;
+		expect(check().gaps.map((g) => [g.gap, g.findingId])).toEqual([['advice', obs.id]]);
+		const row = () => requirementsToReport(app, e.id).find((r) => r.findingId === obs.id)!;
+		expect(row()).toMatchObject({ kinds: ['advice'], missing: ['Statement gives advice'] });
+		expect(splitAdvice(advice, null)).toEqual({
+			statement: 'The policy dates from 2019 (DOC-01).',
+			recommendation: 'It should be reviewed every year.'
+		});
+
+		// AI proposes both; the finding keeps its statement, approval and grade until a person accepts.
+		expect(() =>
+			proposeFindingGap(app, ai, e.id, obs.refCode!, { statement: 'We recommend a review.' })
+		).toThrow(/still gives advice \(“recommend”\)/);
+		const p = proposeFindingGap(app, ai, e.id, obs.refCode!, {
+			statement: 'The policy dates from 2019 (DOC-01).',
+			recommendation: 'Review the policy every year.'
+		});
+		expect(p).toMatchObject({
+			status: 'approved',
+			statement: advice,
+			proposedStatement: 'The policy dates from 2019 (DOC-01).',
+			proposedRecommendation: 'Review the policy every year.'
+		});
+		expect(() => reviewFindingGap(app, ai, e.id, obs.id, 'advice', 'accept')).toThrow(ForbiddenError);
+		expect(reviewFindingGap(app, human, e.id, obs.id, 'advice', 'reject')).toMatchObject({
+			statement: advice,
+			proposedStatement: null,
+			proposedRecommendation: null
+		});
+
+		// By hand: refused while the statement still gives advice; the approval stays, the history says so.
+		expect(() => separateAdvice(app, human, e.id, obs.id, { statement: advice, recommendation: '' })).toThrow(
+			/still gives advice \(“should”\)/
+		);
+		expect(() => separateAdvice(app, ai, e.id, obs.id, { statement: 'x', recommendation: '' })).toThrow(
+			ForbiddenError
+		);
+		const s = separateAdvice(app, human, e.id, obs.id, splitAdvice(advice, null));
+		expect(s).toMatchObject({
+			status: 'approved',
+			statement: 'The policy dates from 2019 (DOC-01).',
+			recommendation: 'It should be reviewed every year.'
+		});
+		expect(getItemHistory(app, 'finding', obs.id)[0]!.note).toBe(
+			'Advice moved to the recommendation after approval'
+		);
+		expect(check()).toMatchObject({ ok: true, gaps: [] });
+		// The rest stays locked.
+		expect(() => saveDraft(app, human, e.id, s.unitId, { rationale: 'changed' })).toThrow(/locked/);
+
+		// Accept all of AI's separations at once.
+		app.sqlite.prepare('UPDATE finding SET statement = ? WHERE id = ?').run(advice, obs.id);
+		proposeFindingGap(app, ai, e.id, obs.id, { statement: 'Dated 2019.', recommendation: 'Review it.' });
+		expect(acceptAllFindingGaps(app, human, e.id, 'advice')).toBe(1);
+		expect(row()).toMatchObject({ statement: 'Dated 2019.', recommendation: 'Review it.', kinds: [] });
 	});
 
 	it('a requirement is excluded from the scope on its own, with the reason the report prints (#201)', () => {

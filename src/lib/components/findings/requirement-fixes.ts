@@ -4,8 +4,8 @@ import type { IconName } from '../icons';
  * The fixes of a requirement to report (#201, #206), shared by its row on Conclusions and its own page
  * (#225): the same icons, cards and panels in both places.
  */
-export type Mode = 'decide' | 'exclude' | 'statement' | 'evidence' | 'propose' | 'add' | 'redraft';
-export type Kind = 'redraft' | 'limitation' | 'statement' | 'finding' | 'evidence' | 'excluded';
+export type Mode = 'decide' | 'exclude' | 'statement' | 'advice' | 'evidence' | 'propose' | 'add' | 'redraft';
+export type Kind = 'redraft' | 'limitation' | 'statement' | 'advice' | 'finding' | 'evidence' | 'excluded';
 export interface Side {
 	value: { label: string; tone: string; code: string } | null;
 	rationale: string | null;
@@ -31,6 +31,9 @@ export interface Row {
 	excludedReason: string | null;
 	proposedExclusionReason: string | null;
 	proposedStatement: string | null;
+	proposedRecommendation: string | null;
+	statement: string | null;
+	recommendation: string | null;
 	proposedLimitationIds: string[];
 	limitationIds: string[];
 	openEvidence: { id: string; refCode: string | null; text: string; status: string }[];
@@ -134,6 +137,25 @@ function fixesAfter(r: Row, name: string, base: string): (Fix | null)[] {
 				preview: `${r.findingCode ?? n}: statement proposed by AI`,
 				ai: true,
 				mode: 'statement'
+			}
+		];
+	if (r.kinds.includes('advice'))
+		return [
+			{
+				icon: 'pen',
+				label: 'Move the advice',
+				hint: 'Shows the statement with its advice marked, and moves it to the recommendation for you to check and save.',
+				preview: `${r.findingCode ?? n}: the fact in the statement, the advice in the recommendation`,
+				mode: 'advice'
+			},
+			null,
+			{
+				icon: 'spark',
+				label: 'Separate it with AI',
+				hint: 'AI rewrites the statement as the fact found and moves the advice to the recommendation; you edit, accept or reject it.',
+				preview: `${r.findingCode ?? n}: statement and recommendation proposed by AI`,
+				ai: true,
+				mode: 'advice'
 			}
 		];
 	if (r.kinds.includes('finding'))
