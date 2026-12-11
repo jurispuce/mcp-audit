@@ -1,8 +1,8 @@
 import type { AppDatabase } from '#lib/db/client.ts';
 import { addMentionedDocument, listArtifacts, type Artifact } from './artifacts';
 import { engagementGuard, getEngagement } from './engagements';
-import { NotFoundError, ValidationError } from './errors';
-import { requireHuman } from './guards';
+import { ForbiddenError, NotFoundError, ValidationError } from './errors';
+import { isHuman, requireHuman } from './guards';
 import { internalRefs, listInternal, whereWritten, type InternalRequirement } from './internal';
 import { listPeople } from './people';
 import {
@@ -106,8 +106,8 @@ export const noteDefinition: EntityDefinition = registerEntity({
 		resolution_reason: 'Reason',
 		resolved_by: 'Closed by'
 	},
-	// Closing a note (#127) is a person's decision; AI only adds notes.
-	humanOnly: ['resolution', 'resolution_reason', 'resolved_by'],
+	// AI may close a promise (#252); the reason a suspected issue is a false positive is a person's (#127).
+	humanOnly: ['resolution_reason'],
 	formatValue(column, value) {
 		if (column === 'type')
 			return value === 'promise' ? 'Promise' : value === 'issue' ? 'Suspected issue' : 'Note';
@@ -148,6 +148,13 @@ export const noteDefinition: EntityDefinition = registerEntity({
 		}
 		if ('resolution_reason' in input) out.resolution_reason = str(input.resolution_reason) || null;
 		if ('resolved_by' in input) out.resolved_by = str(input.resolved_by) || null;
+		// A false positive carries the reason a person gave (#127); the reason only a person writes, so AI
+		// never closes a suspected issue this way, whatever the path (#252).
+		if (
+			out.resolution === 'false_positive' &&
+			!(out.resolution_reason ?? (existing?.resolution_reason as string | null | undefined))
+		)
+			throw new ForbiddenError('Only a person marks a suspected issue a false positive, with the reason.');
 		return out;
 	},
 	afterWrite(app, _actor, row) {
@@ -596,7 +603,7 @@ export function editNote(
 	baseVersion: number,
 	input: NoteEdit
 ): Note {
-	requireHuman(actor, 'Editing a note');
+	// AI may edit a note too (#252): a new version, written as Claude on behalf of the user, revertable.
 	const n = noteOf(app, engagementId, id);
 	if (input.due && !/^\d{4}-\d{2}-\d{2}$/.test(input.due))
 		throw new ValidationError('Use a date such as 2026-11-20.', { due: 'Not a date' });
@@ -652,7 +659,9 @@ export function closeNote(
 	resolution: NoteResolution,
 	reason?: string | null
 ): Note {
-	requireHuman(actor, 'Closing a note');
+	// That a suspected issue is a false positive is a person's call (#252): it can clear the way to
+	// a conformity. AI may close a promise as fulfilled or withdrawn.
+	if (resolution === 'false_positive') requireHuman(actor, 'Marking a suspected issue a false positive');
 	const n = noteOf(app, engagementId, id);
 	const why = str(reason);
 	if (resolution === 'false_positive' && !why)
@@ -687,7 +696,6 @@ export function closeNote(
 
 /** Open a closed note again. */
 export function reopenNote(app: AppDatabase, actor: Actor, engagementId: string, id: string): Note {
-	requireHuman(actor, 'Reopening a note');
 	const n = noteOf(app, engagementId, id);
 	if (!n.resolution) throw new ValidationError('This note is open.');
 	updateEntity(
@@ -706,6 +714,9 @@ export function removeNote(app: AppDatabase, actor: Actor, engagementId: string,
 	const row = readRow(app, noteDefinition, id);
 	if (!row || Number(row.deleted) === 1 || row.engagement_id !== engagementId)
 		throw new NotFoundError('Note not found');
+	// AI removes only notes AI wrote (#252); a person's note stays unless a person removes it.
+	if (!isHuman(actor) && !writtenByAgent(app, 'note', id))
+		throw new ForbiddenError('A note a person wrote is removed by a person; edit it or say why it is wrong.');
 	deleteEntity(app, actor, noteDefinition, id, Number(row.current_version), 'Note removed');
 }
 
@@ -973,6 +984,11 @@ export function editLink(
 
 export function removeLink(app: AppDatabase, actor: Actor, engagementId: string, id: string): void {
 	const l = linkOf(app, engagementId, id);
+	// AI withdraws a link still proposed (#252); one the auditor confirmed is removed by a person.
+	if (!isHuman(actor) && l.status === 'confirmed')
+		throw new ForbiddenError(
+			'The auditor confirmed this link, so only a person removes it. Say in your summary why it is wrong.'
+		);
 	deleteEntity(
 		app,
 		actor,
@@ -1060,3 +1076,13 @@ evidenceDefinition.linkCount = (app, row) => {
 	const x = evidenceLinks(app, row);
 	return x.requirements.length + x.internal.length + x.documents.length;
 };
+
+/** Whether an item's first version was written by AI (#252). */
+export function writtenByAgent(app: AppDatabase, type: string, id: string): boolean {
+	const r = app.sqlite
+		.prepare(
+			'SELECT author_agent FROM revision WHERE entity_type = ? AND entity_id = ? ORDER BY version LIMIT 1'
+		)
+		.get(type, id) as { author_agent: string | null } | undefined;
+	return !!r?.author_agent;
+}
