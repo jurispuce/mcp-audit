@@ -204,10 +204,17 @@ export const ACTION_TOOLS: Record<AiAction, string[]> = {
 		'upsert_sources',
 		'upsert_requirements',
 		'list_library_proposals',
+		'list_source_requirements',
 		'search_requirements',
 		'get_requirement'
 	],
-	library_mapping: ['search_requirements', 'get_requirement', 'list_library_proposals', 'link_requirements']
+	library_mapping: [
+		'list_source_requirements',
+		'search_requirements',
+		'get_requirement',
+		'list_library_proposals',
+		'link_requirements'
+	]
 };
 
 /**
@@ -349,7 +356,7 @@ Then call set_report_basis once with only those fields; they are proposals for t
 			return `Extract the auditable requirements from library document ${ctx.document_id} into a source${ctx.source_code ? ` with code "${ctx.source_code}"` : ''}${ctx.source_title ? ` titled "${ctx.source_title}"` : ''}. ${roles} If the source already has requirements (search_requirements with the source), keep them: add the chosen role keys to those that also apply to those roles, passing each one's full roles list, and add only the requirements that are new for them. Create or update the source with upsert_sources (pass document_id), then add the requirements with upsert_requirements in document order: the reference exactly as written, a short title, a self-contained text, the original passage as source_text where the text is reworded, and parent to keep the chapter and article headings that hold auditable requirements; give a heading that only groups others and sets no obligation of its own auditable: false, so it is not audited itself. Skip provisions that are not auditable, and list them with the reason in your summary.`;
 		}
 		case 'library_mapping':
-			return `Propose links from the requirements of source "${ctx.from_source}" to the source "${ctx.to_source}" with link_requirements. Give each link a one-line note; start it with "Low confidence:" where that applies. Do not invent links where nothing matches.`;
+			return `Propose links from the requirements of source "${ctx.from_source}" to the source "${ctx.to_source}" with link_requirements. First list both sources with list_source_requirements (page until next_offset is null) and name requirements only by references from those lists, as "<source code>:<reference>"; never guess a reference. Skip heading_only requirements. Read a requirement with get_requirement when its title is not enough to judge. Give each link a one-line note; start it with "Low confidence:" where that applies. Do not invent links where nothing matches.`;
 	}
 }
 

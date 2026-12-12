@@ -730,6 +730,44 @@ export function requirementTree(app: AppDatabase, sourceId: string): TreeNode[] 
 	return roots;
 }
 
+/**
+ * The requirements of one source in document order, flattened from the tree, for a model to see every
+ * reference it may name (#264). Each carries its parent's reference.
+ */
+export function sourceRequirementList(
+	app: AppDatabase,
+	sourceId: string
+): { node: TreeNode; parentRef: string | null }[] {
+	const out: { node: TreeNode; parentRef: string | null }[] = [];
+	const walk = (list: TreeNode[], parentRef: string | null) => {
+		for (const n of list) {
+			out.push({ node: n, parentRef });
+			walk(n.children, n.refCode);
+		}
+	};
+	walk(requirementTree(app, sourceId), null);
+	return out;
+}
+
+/** References of a source closest to one that was not found: the same leading number or prefix. */
+function closestRefs(refs: string[], wanted: string, max = 8): string[] {
+	const w = wanted.trim().toLowerCase();
+	const lead = w.match(/^[^\d]*\d+/)?.[0] ?? w.slice(0, 2);
+	const score = (r: string) => {
+		const c = r.toLowerCase();
+		if (c.startsWith(w) || w.startsWith(c)) return 0;
+		if (lead && c.startsWith(lead)) return 1;
+		if (lead && c.includes(lead.replace(/^\D+/, ''))) return 2;
+		return 3;
+	};
+	return refs
+		.map((r) => ({ r, s: score(r) }))
+		.filter((x) => x.s < 3)
+		.sort((a, b) => a.s - b.s || collator.compare(a.r, b.r))
+		.slice(0, max)
+		.map((x) => x.r);
+}
+
 // ---- Selecting by role (#110)
 
 /** Whether a requirement applies to a role of its source. No role chosen, or no roles on it: yes. */
@@ -1118,6 +1156,70 @@ export function requirementExtra(app: AppDatabase, requirementId: string) {
 requirementDefinition.extra = (app, row) => requirementExtra(app, String(row.id));
 requirementDefinition.linkCount = (app, row) => linksOf(app, String(row.id)).length;
 
+// ---- References (#264)
+
+/**
+ * How references are compared everywhere a reference is looked up: case, spacing and trailing dots
+ * do not matter ("42.1." is "42.1"), a reference that covers several provisions answers to each of
+ * them ("3, 4, 5" and "3–5" answer to "4"), and a role suffix ("40 [essential]") is kept apart so a
+ * bare "40" can find its role variants.
+ */
+export function normalizeRef(value: string): string {
+	return value
+		.trim()
+		.toLowerCase()
+		.replace(/\s+/g, ' ')
+		.replace(/\s*([(),])\s*/g, '$1')
+		.replace(/\.+$/, '');
+}
+
+export interface RefParts {
+	/** Each provision the reference covers, normalized. */
+	parts: string[];
+	/** The role suffix without brackets, normalized, or null. */
+	role: string | null;
+}
+
+export function refParts(ref: string): RefParts {
+	const m = ref.trim().match(/^(.*?)\s*\[([^\]]+)\]\s*$/);
+	const body = m ? m[1]! : ref;
+	const role = m ? normalizeRef(m[2]!) : null;
+	const parts: string[] = [];
+	for (const piece of body.split(/\s*[,;]\s*/)) {
+		const range = piece.match(/^(\d+)\s*[–—-]\s*(\d+)$/);
+		if (range) {
+			const [a, b] = [Number(range[1]), Number(range[2])];
+			if (b >= a && b - a <= 200) for (let n = a; n <= b; n++) parts.push(String(n));
+			continue;
+		}
+		const p = normalizeRef(piece);
+		if (p) parts.push(p);
+	}
+	// "Art. 22(1), (2)": a part that is only a bracket continues the first one.
+	const first = parts[0];
+	return {
+		parts: parts.map((p) => (first && /^\(/.test(p) ? `${first.replace(/\([^)]*\)$/, '')}${p}` : p)),
+		role
+	};
+}
+
+/**
+ * The requirements of a pool a written reference names: the same reference, else the ones that cover
+ * it (as one of their provisions), keeping the role when one is given. More than one: role variants or
+ * overlapping references, for the caller to list.
+ */
+export function refMatches<T extends { ref_code: string }>(pool: T[], wanted: string): T[] {
+	const w = normalizeRef(wanted);
+	const exact = pool.filter((r) => normalizeRef(r.ref_code) === w);
+	if (exact.length) return exact;
+	const { parts, role } = refParts(wanted);
+	if (parts.length !== 1) return [];
+	return pool.filter((r) => {
+		const p = refParts(r.ref_code);
+		return p.parts.includes(parts[0]!) && (!role || p.role === role);
+	});
+}
+
 // ---- Helpers for tools (MCP and in-app AI)
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -1146,6 +1248,22 @@ export function resolveRequirementRef(
 		const rest = value.slice(at + 1).trim();
 		const found = src ? findRequirement(app, src.id, rest) : null;
 		if (found) return found.id;
+		if (src) {
+			const pool = (
+				app.sqlite
+					.prepare('SELECT id, ref_code FROM requirement WHERE source_id = ? AND deleted = 0')
+					.all(src.id) as { id: string; ref_code: string }[]
+			).map((r) => ({ ...r, code }));
+			const covered = refMatches(pool, rest);
+			if (covered.length === 1) return covered[0]!.id;
+			if (covered.length > 1)
+				throw new NotFoundError(
+					`"${value}" matches several requirements: ${covered
+						.slice(0, 8)
+						.map((r) => `"${code}:${r.ref_code}"`)
+						.join(', ')}. Use one of them.`
+				);
+		}
 		// "nis2:Art. 21(2)(b) Incident handling": the reference with its title after it.
 		if (src) {
 			const hit = bareMatches(
@@ -1157,6 +1275,16 @@ export function resolveRequirementRef(
 				rest
 			);
 			if (hit.length === 1) return hit[0]!.id;
+			// Name what the source does have, so the caller can pick instead of guessing again (#264).
+			const refs = (
+				app.sqlite
+					.prepare('SELECT ref_code FROM requirement WHERE source_id = ? AND deleted = 0')
+					.all(src.id) as { ref_code: string }[]
+			).map((r) => r.ref_code);
+			const near = closestRefs(refs, rest);
+			throw new NotFoundError(
+				`No requirement "${rest}" in source ${code} (it has ${refs.length}).${near.length ? ` Closest: ${near.map((r) => `"${code}:${r}"`).join(', ')}.` : ''} List them all with list_source_requirements.`
+			);
 		}
 	}
 	if (value) {
@@ -1182,7 +1310,8 @@ export function resolveRequirementRef(
 						  WHERE r.deleted = 0 AND s.deleted = 0 AND s.auditee_id IS NULL`
 					)
 					.all() as { id: string; ref_code: string; code: string }[]);
-		const hit = bareMatches(pool, value);
+		const covered = refMatches(pool, value);
+		const hit = covered.length ? covered : bareMatches(pool, value);
 		if (hit.length === 1) return hit[0]!.id;
 		if (hit.length > 1)
 			throw new NotFoundError(

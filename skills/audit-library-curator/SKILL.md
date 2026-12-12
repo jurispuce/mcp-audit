@@ -65,6 +65,8 @@ Keep the source's own structure through `parent` and its exact reference codes. 
 
 **Scope as one applicability requirement.** Combine the scope, the exclusions and any applicability conditions into one requirement under the first scope provision's reference, titled as applicability: the entity has determined whether the document applies to it, which of its networks, systems or activities are covered, and which exclusions it relies on, followed by the scope and every exclusion as written. The auditor checks it against the entity's own determination.
 
+**References.** Write each reference as the document numbers its own provisions, in its language and numbering, without translating it: "10", "42.1" and "3.1. apakšnodaļa" in a Latvian regulation, "Art. 21(2)(b)" in the English NIS 2. Keep one style for the whole source. A requirement that covers several provisions lists each of them, "3, 4, 5" or "18–20", and is then found by any of them. A requirement for one role adds the role key in brackets, "40 [essential]". A heading keeps the document's own heading reference, "3. nodaļa". Never invent a reference: to name one that exists, take it from `list_source_requirements`.
+
 **A lead-in and its list are one requirement.** When a provision is a lead-in ("must do the following:", "does not apply to:") followed by items (a), b), 1), indents), make one requirement with the lead-in and every item in its text. Split the items only when each is a separate obligation needing its own evidence, such as a list of security measures each to be implemented; then each item's text repeats the lead-in so it stands alone, and the lead-in becomes a heading. Lists of conditions, cases, exclusions, definitions or the contents of one document stay whole. Where it is unclear, ask the auditor, and tell them which lists you kept whole and which you split.
 
 **One role per requirement where it matters.** Give each requirement `roles`, the keys it applies to; leave it out when it applies to all of them. Where one provision sets different obligations for different roles, make one requirement per role, with the role key in square brackets after the reference, for example `Art. 5(1) [important]`.
@@ -73,7 +75,7 @@ Keep the source's own structure through `parent` and its exact reference codes. 
 
 ### 5. Cross-source mapping
 
-Work requirement by requirement; read both sides with `get_requirement` first (existing links show up there). Propose links with a one-line justification each and mark low-confidence ones so the auditor reviews those first. Many-to-many is normal. Do not force a link where the two texts merely share a topic.
+First list both sources with `list_source_requirements` and name requirements only by references from those lists, as `<source code>:<reference>`. Work requirement by requirement; read both sides with `get_requirement` first (existing links show up there). Propose links with a one-line justification each and mark low-confidence ones so the auditor reviews those first. Many-to-many is normal. Do not force a link where the two texts merely share a topic.
 
 ## Judgement notes
 

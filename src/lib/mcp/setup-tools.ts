@@ -74,7 +74,7 @@ const reqRef = z
 	.string()
 	.min(1)
 	.describe(
-		'Requirement id, "<source code>:<reference>" such as "nis2:Art. 21(2)(b)", or within an engagement the bare reference such as "A.8.23" when it names one selected requirement.'
+		'Requirement id, "<source code>:<reference>" such as "nis2:Art. 21(2)(b)", or within an engagement the bare reference such as "A.8.23" when it names one selected requirement. A provision inside a requirement that covers several ("4" in "3, 4, 5") finds that requirement. Take references from list_source_requirements; never guess one.'
 	);
 
 /**
