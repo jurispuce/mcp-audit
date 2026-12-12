@@ -11,6 +11,8 @@ import {
 	getGuidance,
 	getSourceByCode,
 	LINK_TYPES,
+	normalizeRef,
+	refMatches,
 	requirementDefinition,
 	setGuidance,
 	sourceDefinition
@@ -422,9 +424,25 @@ export function upsertRequirements(
 	if (src.auditee_id)
 		throw new ValidationError(`${sourceCode} is an internal source; it is changed through its engagement.`);
 	const seen = new Set<string>();
+	// One reading of references everywhere (#264): "42.1." or "42.1 " is the stored "42.1".
+	const stored = app.sqlite
+		.prepare('SELECT ref_code FROM requirement WHERE source_id = ? AND deleted = 0')
+		.all(src.id) as { ref_code: string }[];
+	const storedByNorm = new Map(stored.map((r) => [normalizeRef(r.ref_code), r.ref_code]));
+	const overlaps: string[] = [];
 	const fileItems: FileRequirement[] = items.map((i, n) => {
-		const ref = s(i.ref);
-		if (!ref) throw new ValidationError(`Item ${n + 1} has no ref.`);
+		const given = s(i.ref);
+		if (!given) throw new ValidationError(`Item ${n + 1} has no ref.`);
+		const ref = storedByNorm.get(normalizeRef(given)) ?? given;
+		if (!storedByNorm.has(normalizeRef(given))) {
+			const covering = refMatches(stored, given).map((r) => r.ref_code);
+			if (covering.length)
+				overlaps.push(
+					`${given} is already covered by ${covering.join(', ')}; check that it is not imported twice.`
+				);
+		}
+		const parentGiven = s(i.parent);
+		if (parentGiven) i = { ...i, parent: storedByNorm.get(normalizeRef(parentGiven)) ?? parentGiven };
 		if (seen.has(ref)) throw new ValidationError(`${ref} appears twice.`);
 		seen.add(ref);
 		const exists = findRequirement(app, String(src.id), ref);
@@ -458,7 +476,7 @@ export function upsertRequirements(
 		links: { created: 0, existing: 0 },
 		guidance: { created: 0, updated: 0 },
 		criteria: { created: 0 },
-		warnings: []
+		warnings: [...overlaps]
 	};
 	app.sqlite.transaction(() =>
 		applyRequirements(

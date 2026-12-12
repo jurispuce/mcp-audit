@@ -88,6 +88,7 @@ describe('MCP endpoint (#30)', () => {
 				'list_internal_requirements',
 				'list_library_documents',
 				'list_library_proposals',
+				'list_source_requirements',
 				'propose_evidence_rewrite',
 				'propose_finding',
 				'propose_recheck',
@@ -143,6 +144,26 @@ describe('orientation and library tools (#31)', () => {
 	it('lists no engagements in an empty database, and refuses an unknown one', async () => {
 		expect((await call('list_engagements')).data).toMatchObject({ engagements: [] });
 		expect((await call('get_engagement_overview', { engagement_id: 'x' })).isError).toBe(true);
+	});
+
+	it('lists a source in document order and names the closest references when one is not found (#264)', async () => {
+		const { data } = await call('list_source_requirements', { source: 'nis2', limit: 2 });
+		expect(data.source).toBe('nis2');
+		expect(data.requirements).toHaveLength(2);
+		expect(data.total).toBeGreaterThan(2);
+		expect(data.next_offset).toBe(2);
+		const rest = (await call('list_source_requirements', { source: 'nis2', offset: 2, limit: 300 })).data;
+		expect(rest.next_offset).toBeNull();
+		const refs = [...data.requirements, ...rest.requirements].map((r: { ref: string }) => r.ref);
+		expect(refs).toContain('Art. 21(2)(h)');
+		expect(new Set(refs).size).toBe(refs.length);
+		expect((await call('list_source_requirements', { source: 'nope' })).isError).toBe(true);
+
+		const miss = await call('get_requirement', { requirement: 'nis2:Art. 21(2)(z)' });
+		expect(miss.isError).toBe(true);
+		expect(miss.text).toMatch(/No requirement "Art. 21\(2\)\(z\)" in source nis2/);
+		expect(miss.text).toMatch(/Closest: "nis2:Art. 21/);
+		expect(miss.text).toMatch(/list_source_requirements/);
 	});
 
 	it('searches requirements compactly with ids', async () => {

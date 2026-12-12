@@ -16,6 +16,7 @@ import {
 	criteriaOf,
 	getRequirement,
 	getSourceByCode,
+	sourceRequirementList,
 	LINK_TYPES,
 	linksOf,
 	requirementTree,
@@ -52,7 +53,7 @@ const INSTRUCTIONS = `mcp-audit is an audit planning and running database. You a
 Rules: every change you make is versioned and shown as "${AGENT_NAME} on behalf of <auditor>". Judgement writes (internal requirements, evidence links, findings, drafted events, roles, document kinds) are stored as proposed for a person to accept. You cannot approve findings, change plan status or delete files. Results are compact JSON and include ids; pass ids back to other tools.
 Start with list_engagements, then get_engagement_overview to see the audit path (five steps, each with numbered substeps) and what is missing next.
 Set-up: select_requirements, upsert_scopes, set_scope_handling, upsert_people (roles, proposed), upsert_risks. Documents: list_artifacts, get_artifact_text (paged, cite the locator), register_artifact, recognise_documents (a kind for each document, proposed, plus the external rules and sites it names). Internal requirements from the auditee's documents: list_internal_requirements, upsert_internal_requirements (proposed); after a new version of a document, compare_with_new_version and propose_recheck (proposed). Planning: first ask the auditor for the fieldwork days, hours, about how many meetings and exceptions, and record them with set_planning_inputs; then list_events, upsert_events and upsert_evidence_items (drafts until the auditor accepts them), get_coverage, render_audit_plan. Running: get_event_status, upsert_notes, link_evidence (proposed), propose_evidence_rewrite (an unclear item reworded or proposed as not needed, for the auditor to accept), render_post_event_report. Screenshots and photos have no text until described: look with get_artifact_image, record what it shows with describe_image. Concluding: list_assessment_units, get_assessment_unit, propose_finding (proposed; missing evidence means no reasonable assurance), render_findings_report. Approval is done by the auditor in the app. Engagement tools refuse to run where the auditor switched AI off, and never read another auditee's internal requirements.
-Library: search_requirements and get_requirement read; upsert_sources, upsert_requirements, link_requirements, set_guidance and set_criteria write. Library documents (laws and standards to import from): list_library_documents, get_library_document_text. Sources, requirements and links you write are proposed until the auditor reviews them (list_library_proposals); before mapping, ask the auditor which existing source to map to. A requirement can be named by its id or as "<source code>:<reference>", for example "nis2:Art. 21(2)(b)". Pass engagement_id to get_requirement, add_comment, get_history and revert to work on an engagement's own items.
+Library: list_source_requirements, search_requirements and get_requirement read; upsert_sources, upsert_requirements, link_requirements, set_guidance and set_criteria write. Library documents (laws and standards to import from): list_library_documents, get_library_document_text. Sources, requirements and links you write are proposed until the auditor reviews them (list_library_proposals); before mapping, ask the auditor which existing source to map to. A requirement can be named by its id or as "<source code>:<reference>", for example "nis2:Art. 21(2)(b)". Pass engagement_id to get_requirement, add_comment, get_history and revert to work on an engagement's own items.
 Skills: each audit skill (engagement setup, document analysis, role discovery, plan builder, event debrief, assurance review, library curator) is also offered as a prompt with the instructions saved on this instance; follow it when the auditor's task matches.`;
 
 type Json = Record<string, unknown> | unknown[];
@@ -93,7 +94,7 @@ const reqRef = z
 	.string()
 	.min(1)
 	.describe(
-		'Requirement id, "<source code>:<reference>" such as "nis2:Art. 21(2)(b)", or within an engagement the bare reference such as "A.8.23" when it names one selected requirement.'
+		'Requirement id, "<source code>:<reference>" such as "nis2:Art. 21(2)(b)", or within an engagement the bare reference such as "A.8.23" when it names one selected requirement. A provision inside a requirement that covers several ("4" in "3, 4, 5") finds that requirement. Take references from list_source_requirements; never guess one.'
 	);
 const entityType = z
 	.string()
@@ -182,6 +183,43 @@ export function createMcpServer(
 						...(r.auditable ? {} : { heading_only: true }),
 						snippet: r.snippet
 					}))
+				};
+			})
+	);
+
+	server.registerTool(
+		'list_source_requirements',
+		{
+			title: "List a source's requirements",
+			description:
+				'Every requirement of one library source in document order: reference, title, parent reference, heading_only and status. Use it to see which references exist before naming them, for example before mapping. Paged: pass next_offset back as offset until it is null.',
+			inputSchema: z.object({
+				source: z.string().min(1).describe('The source code, for example "nis2".'),
+				offset: z.number().int().min(0).optional(),
+				limit: z.number().int().min(1).max(300).optional()
+			}),
+			annotations: { readOnlyHint: true }
+		},
+		({ source, offset, limit }) =>
+			run(() => {
+				const src = getSourceByCode(app, source);
+				// Library sources only: an auditee's internal requirements are not listed here.
+				if (!src) throw new NotFoundError(`No library source ${source}.`);
+				const all = sourceRequirementList(app, src.id);
+				const from = offset ?? 0;
+				const page = all.slice(from, from + (limit ?? 200));
+				const next = from + page.length;
+				return {
+					source: src.code,
+					total: all.length,
+					requirements: page.map(({ node, parentRef }) => ({
+						ref: node.refCode,
+						title: node.title,
+						...(parentRef ? { parent: parentRef } : {}),
+						...(node.auditable ? {} : { heading_only: true }),
+						status: node.status
+					})),
+					next_offset: next < all.length ? next : null
 				};
 			})
 	);
@@ -325,7 +363,12 @@ export function createMcpServer(
 				requirements: z
 					.array(
 						z.object({
-							ref: z.string().min(1).describe('Reference code, for example "Art. 21(2)(b)" or "A.5.15".'),
+							ref: z
+								.string()
+								.min(1)
+								.describe(
+									'As the document numbers the provision, in its language: "Art. 21(2)(b)", "A.5.15", "42.1". Several provisions in one requirement: "3, 4, 5" or "18–20". One role: "40 [essential]". Case, spacing and a trailing dot do not matter; an existing reference is reused as stored.'
+								),
 							title: z.string().optional().describe('Required for a new requirement.'),
 							text: z
 								.string()
