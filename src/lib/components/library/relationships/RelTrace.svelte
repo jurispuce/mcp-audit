@@ -29,6 +29,15 @@
 	let depth = $state(2);
 	let subs = $state(true);
 	const sets = new SvelteSet(untrack(() => graph.groups.map((g) => g.key)));
+	// Sets that appear later (internal requirements after choosing an engagement) start switched on.
+	const known: Record<string, true> = {};
+	$effect(() => {
+		for (const g of graph.groups)
+			if (!known[g.key]) {
+				known[g.key] = true;
+				untrack(() => sets.add(g.key));
+			}
+	});
 	let query = $state('');
 	let open = $state(false);
 	let viewHeight = $state(800);
