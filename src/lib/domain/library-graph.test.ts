@@ -106,6 +106,8 @@ describe('coverage, trace and layouts (#266)', () => {
 		const g = buildGraph(libraryGraph(app));
 		expect(g.pairs).toEqual([{ key: 'law>iso', from: 'law', to: 'iso', count: 2 }]);
 		expect(coverage(g, 'iso', all)).toEqual({ total: 3, covered: 2, proposedOnly: 0, gaps: 1 });
+		// One mapping counts only its own links.
+		expect(coverage(g, 'iso', all, 'internal')).toEqual({ total: 3, covered: 0, proposedOnly: 0, gaps: 3 });
 		expect(isGap(g, g.nodes.get(id('iso:A.5.30'))!, all)).toBe(true);
 		expect(isGap(g, g.nodes.get(id('law:11'))!, all)).toBe(false);
 	});

@@ -91,7 +91,7 @@
 		</svg>
 		<div class="au-rel-cards">
 			{#each graph.pairs as p (p.key)}
-				{@const c = coverage(graph, p.to, show)}
+				{@const c = coverage(graph, p.to, show, p.from)}
 				{@const to = graph.group.get(p.to)!}
 				<section class="au-rel-card" data-testid="rel-coverage-{p.key}">
 					<h3>{graph.group.get(p.from)!.short} → {to.name}</h3>

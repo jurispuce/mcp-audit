@@ -180,13 +180,16 @@ export interface Coverage {
 	gaps: number;
 }
 
-/** How much of a group has something mapped to it; headings are not counted. */
-export function coverage(g: Graph, key: string, show: Show = () => true): Coverage {
+/**
+ * How much of a group has something mapped to it; headings are not counted. With `from`, only links
+ * from that group count (one mapping); without, links from any group.
+ */
+export function coverage(g: Graph, key: string, show: Show = () => true, from?: string): Coverage {
 	const rs = g.list.filter((n) => n.group === key && !n.heading);
 	let covered = 0;
 	let proposedOnly = 0;
 	for (const n of rs) {
-		const ins = n.ins.filter(show);
+		const ins = n.ins.filter((l) => show(l) && (!from || l.from.group === from));
 		if (ins.some((l) => l.status === 'confirmed')) covered++;
 		else if (ins.length) proposedOnly++;
 	}

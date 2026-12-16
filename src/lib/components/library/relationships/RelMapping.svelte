@@ -3,7 +3,6 @@
 	import {
 		animate,
 		GROUP_COLOUR,
-		isGap,
 		LINK_COLOUR,
 		mappingRows,
 		mappingTargets,
@@ -89,10 +88,14 @@
 		return `M${x1},${ya} C${m},${ya} ${m},${yb} ${x2},${yb}`;
 	};
 	const toggle = (id: string) => (selected = selected === id ? null : id);
-	const gapsFrom = $derived(
-		cols.from.filter((r) => r.node && !r.node.heading && !r.node.outs.some(show)).length
+	// In a mapping, a gap is a requirement with no link to or from the other set.
+	const mapped = $derived(
+		Object.fromEntries(cols.links.flatMap((l) => [l.from.id, l.to.id]).map((id) => [id, true]))
 	);
-	const gapsTo = $derived(cols.to.filter((r) => r.node && isGap(graph, r.node, show)).length);
+	const gapsIn = (rows: typeof cols.from) =>
+		rows.filter((r) => r.node && !r.node.heading && !mapped[r.node.id]).length;
+	const gapsFrom = $derived(gapsIn(cols.from));
+	const gapsTo = $derived(gapsIn(cols.to));
 	const from = $derived(graph.group.get(pair.from)!);
 	const to = $derived(graph.group.get(pair.to)!);
 </script>
@@ -157,7 +160,7 @@
 					<text class="au-rel-doc" x={x + 4} y="18">{cut(r.doc.title, chars + 8)}</text>
 				{:else if r.node}
 					{@const n = r.node}
-					{@const gap = gaps && (r.side === 'to' ? isGap(graph, n, show) : !n.heading && !n.outs.some(show))}
+					{@const gap = gaps && !n.heading && !mapped[n.id]}
 					{@const indent = Math.min(r.depth, 3) * 12}
 					{@const tx = r.side === 'from' ? x + indent + 6 : x + 22 + indent}
 					<g
