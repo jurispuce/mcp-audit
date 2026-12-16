@@ -3,6 +3,7 @@
 	import AiAction from '#lib/components/ai/AiAction.svelte';
 	import { enhance } from '$app/forms';
 	import FormMessage from '#lib/components/FormMessage.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import ClaudePrompt from '#lib/components/library/ClaudePrompt.svelte';
 	import { formatWhen } from '#lib/format.ts';
 
@@ -169,6 +170,50 @@ For a licensed standard store codes and titles only unless I confirm the licence
 						<a class="au-btn au-btn--small au-btn--ghost" href="/library/documents/{d.id}/file" download
 							>Download</a
 						>
+						{#each d.sources as s (s.id)}
+							{@const popId = `del-${s.id}`}
+							<span class="au-fix" data-testid="delete-source-{s.code}">
+								<form
+									method="POST"
+									action="?/deleteSource"
+									use:enhance={({ cancel }) => {
+										if (
+											s.usedBy ||
+											!confirm(
+												`Delete ${s.title} with its ${s.requirements} requirements and their links? It stays in the history.`
+											)
+										)
+											return cancel();
+										return async ({ update }) => update();
+									}}
+								>
+									<input type="hidden" name="source" value={s.id} />
+									<input type="hidden" name="title" value={s.title} />
+									<button
+										class="au-fix__btn"
+										type="submit"
+										disabled={s.usedBy > 0}
+										aria-label="Delete imported requirements: {s.title}"
+										aria-describedby={popId}><Icon name="trash" /></button
+									>
+								</form>
+								<span class="au-fix__pop" role="tooltip" id={popId}>
+									<strong>Delete imported requirements</strong>
+									{#if s.usedBy}
+										<span class="au-muted"
+											>Used by {s.usedBy === 1 ? 'an engagement' : `${s.usedBy} engagements`}: remove its
+											requirements there first.</span
+										>
+									{:else}
+										<span class="au-muted"
+											>Removes the source, its requirements, their links, guidance and criteria. The document
+											stays; you can extract again. Kept in the history.</span
+										>
+									{/if}
+									<span class="au-fix__preview">{s.title} · {s.requirements} requirements</span>
+								</span>
+							</span>
+						{/each}
 					</div>
 				</li>
 			{/each}
