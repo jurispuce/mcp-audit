@@ -40,6 +40,7 @@ Copy these as the route table. `:e` is the engagement id.
 /library                       Sources and requirements library
 /library/review                Imports and changes proposed by AI: preview, edit, accept, publish
 /library/mapping               Map one source to another; review proposed links, map by hand
+/library/relationships         How requirements map across sources: overview, trace, mapping graph
 /library/import                Library documents, import with Claude, YAML import
 /settings                      Account, Users and AI (admins), Access tokens
 /guide                         Audit steps: the video and the five steps; ?e=<engagement> shows its progress

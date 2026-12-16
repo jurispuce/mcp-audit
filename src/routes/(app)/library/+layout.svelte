@@ -5,6 +5,7 @@
 		{ label: 'Sources', href: '/library' },
 		{ label: 'Review', href: '/library/review' },
 		{ label: 'Mapping', href: '/library/mapping' },
+		{ label: 'Relationships', href: '/library/relationships' },
 		{ label: 'Import', href: '/library/import' }
 	];
 	const current = $derived(
