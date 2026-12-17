@@ -3,7 +3,14 @@ import type { AppDatabase } from '#lib/db/client.ts';
 import { createTestDatabase } from '#lib/db/test-db.ts';
 import { NotFoundError } from './errors';
 import { upsertRequirements } from './library-import';
-import { getRequirement, normalizeRef, refParts, resolveRequirementRef, upsertSources } from './library';
+import {
+	closestRefs,
+	getRequirement,
+	normalizeRef,
+	refParts,
+	resolveRequirementRef,
+	upsertSources
+} from './library';
 import { createFirstAdmin } from './users';
 import type { Actor } from './write';
 
@@ -67,5 +74,37 @@ describe('one reading of references (#264)', () => {
 		expect(r.requirements.updated).toBe(1);
 		expect(r.warnings.join(' ')).toMatch(/4 is already covered by 3, 4, 5/);
 		expect(getRequirement(app, resolveRequirementRef(app, 'lv-mk397:4')).refCode).toBe('4');
+	});
+});
+
+describe('dots and dashes between reference parts (#271)', () => {
+	beforeEach(() => {
+		upsertSources(app, actor, [{ code: 'etsi', title: 'ETSI EN 319 401' }]);
+		upsertRequirements(app, actor, 'etsi', [
+			{ ref: 'REQ-7.1.1-01', title: 'a', text: 'x' },
+			{ ref: 'REQ-7.1.1-02', title: 'b', text: 'x' },
+			{ ref: 'REQ-7.11.1-01', title: 'c', text: 'x' },
+			{ ref: 'REQ-7.11-1-02', title: 'd', text: 'x' },
+			{ ref: 'REQ-7.11.1-03', title: 'e', text: 'x' }
+		]);
+	});
+
+	it('finds a reference stored with a dash where a dot was asked for, and the other way round', () => {
+		expect(refOf('etsi:REQ-7.11.1-02')).toBe('REQ-7.11-1-02');
+		expect(refOf('etsi:req-7.11.1–02')).toBe('REQ-7.11-1-02');
+		expect(refOf('etsi:REQ-7-11-1-01')).toBe('REQ-7.11.1-01');
+		// Parts still count: 7.1.11 is not 7.11.1.
+		expect(() => resolveRequirementRef(app, 'etsi:REQ-7.1.11-02')).toThrow(NotFoundError);
+	});
+
+	it('ranks closest references by similarity, near-misses first', () => {
+		const refs = ['REQ-7.1.1-01', 'REQ-7.1.1-02', 'REQ-7.11.1-01', 'REQ-7.11-1-02', 'REQ-7.11.1-03'];
+		expect(closestRefs(refs, 'REQ-7.11.1-04').slice(0, 3).sort()).toEqual([
+			'REQ-7.11-1-02',
+			'REQ-7.11.1-01',
+			'REQ-7.11.1-03'
+		]);
+		expect(closestRefs(refs, 'REQ-7.11.2-02')[0]).toBe('REQ-7.11-1-02');
+		expect(() => resolveRequirementRef(app, 'etsi:REQ-7.11.4-02')).toThrow(/Closest: "etsi:REQ-7.11-1-02"/);
 	});
 });
