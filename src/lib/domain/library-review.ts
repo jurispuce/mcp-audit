@@ -2,7 +2,9 @@ import type { AppDatabase } from '#lib/db/client.ts';
 import { NotFoundError, ValidationError } from './errors';
 import { requireHuman } from './guards';
 import {
+	criterionDefinition,
 	getRequirement,
+	guidanceDefinition,
 	LINK_LABELS,
 	linkDefinition,
 	listSources,
@@ -209,6 +211,82 @@ export function rejectSource(app: AppDatabase, actor: Actor, sourceId: string): 
 			Number(row.current_version),
 			'Proposed source rejected'
 		);
+	})();
+}
+
+/** Engagements (not deleted) that selected any requirement of a source. */
+export function engagementsUsingSource(app: AppDatabase, sourceId: string): { id: string; name: string }[] {
+	return app.sqlite
+		.prepare(
+			`SELECT DISTINCT e.id, e.name FROM engagement_requirement er
+			   JOIN requirement r ON r.id = er.requirement_id
+			   JOIN engagement e ON e.id = er.engagement_id
+			  WHERE r.source_id = ? AND er.deleted = 0 AND e.deleted = 0
+			  ORDER BY e.name`
+		)
+		.all(sourceId) as { id: string; name: string }[];
+}
+
+/** What deleting a source would remove, and how many engagements stop it (#269). */
+export function sourceDeleteInfo(
+	app: AppDatabase,
+	sourceId: string
+): { requirements: number; usedBy: number } {
+	const n = app.sqlite
+		.prepare('SELECT count(*) AS n FROM requirement WHERE source_id = ? AND deleted = 0')
+		.get(sourceId) as { n: number };
+	return { requirements: Number(n.n), usedBy: engagementsUsingSource(app, sourceId).length };
+}
+
+export interface DeletedSource {
+	requirements: number;
+	links: number;
+}
+
+/**
+ * Delete a shared source (#269), proposed or published: its requirements, their links in both
+ * directions, guidance and criteria go with it. Delete is a flag, so all of it stays in the history;
+ * a published source is first set back to proposed, so a later import under the same code is
+ * reviewed again. Refused while an engagement uses any of its requirements. A person's action only.
+ */
+export function deleteSource(app: AppDatabase, actor: Actor, sourceId: string): DeletedSource {
+	requireHuman(actor, 'Deleting a library source');
+	return app.sqlite.transaction(() => {
+		const row = sharedSource(app, sourceId);
+		const using = engagementsUsingSource(app, sourceId);
+		if (using.length)
+			throw new ValidationError(
+				`${String(row.title)} is used by ${using.length === 1 ? 'an engagement' : `${using.length} engagements`}; remove its requirements from ${using.length === 1 ? 'that engagement' : 'those engagements'} first.`
+			);
+		const ids = (sql: string) =>
+			app.sqlite.prepare(sql).all(sourceId, sourceId) as { id: string; current_version: number }[];
+		const inSource = 'SELECT id FROM requirement WHERE source_id = ?';
+		const links = ids(
+			`SELECT id, current_version FROM requirement_link WHERE deleted = 0 AND (from_id IN (${inSource}) OR to_id IN (${inSource}))`
+		);
+		for (const l of links)
+			deleteEntity(app, actor, linkDefinition, l.id, l.current_version, 'Source deleted');
+		const extra = (table: string) =>
+			app.sqlite
+				.prepare(
+					`SELECT id, current_version FROM ${table} WHERE deleted = 0 AND requirement_id IN (${inSource})`
+				)
+				.all(sourceId) as { id: string; current_version: number }[];
+		for (const c of extra('criterion'))
+			deleteEntity(app, actor, criterionDefinition, c.id, c.current_version, 'Source deleted');
+		for (const g of extra('guidance'))
+			deleteEntity(app, actor, guidanceDefinition, g.id, g.current_version, 'Source deleted');
+		const reqs = flatten(requirementTree(app, sourceId));
+		for (const r of reqs.reverse())
+			deleteEntity(app, actor, requirementDefinition, r.id, r.version, 'Source deleted');
+		let version = Number(row.current_version);
+		if (row.status !== 'proposed')
+			version = Number(
+				updateEntity(app, actor, sourceDefinition, sourceId, version, { status: 'proposed' }, 'Deleting').row
+					.current_version
+			);
+		deleteEntity(app, actor, sourceDefinition, sourceId, version, 'Source deleted');
+		return { requirements: reqs.length, links: links.length };
 	})();
 }
 

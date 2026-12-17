@@ -23,6 +23,7 @@ import { importBuiltInSource, importSourceYaml, upsertRequirements } from './lib
 import {
 	acceptAllLinks,
 	acceptRequirement,
+	deleteSource,
 	editLink,
 	listLibraryProposals,
 	mappingOf,
@@ -253,5 +254,42 @@ describe('mapping with review (#71)', () => {
 		expect(again.done).toBe(1);
 		expect(again.skipped).toEqual([{ id: links[0], reason: 'Already reviewed.' }]);
 		expect(() => reviewLinks(app, ai, [links[1]!], 'reject')).toThrow();
+	});
+});
+
+describe('deleting an imported source (#269)', () => {
+	it('removes a published source with its requirements, links, guidance and criteria; history keeps them', () => {
+		const src = aiImport();
+		const six = findRequirement(app, src.id, '6')!;
+		addLink(app, human, { fromId: six.id, toId: nis2('i').id, type: 'details', note: 'Access' });
+		publishSource(app, human, src.id);
+		const out = deleteSource(app, human, src.id);
+		expect(out).toEqual({ requirements: 3, links: 1 });
+		expect(getSourceByCode(app, 'mk397')).toBeNull();
+		expect(listSources(app, { includeProposed: true }).some((s) => s.code === 'mk397')).toBe(false);
+		expect(linksOf(app, nis2('i').id)).toEqual([]);
+		expect(getItemHistory(app, 'requirement', six.id).length).toBeGreaterThan(1);
+	});
+
+	it('a re-import under the same code comes back as proposed', () => {
+		const src = aiImport();
+		publishSource(app, human, src.id);
+		deleteSource(app, human, src.id);
+		upsertSources(app, ai, [{ code: 'mk397', title: 'MK noteikumi Nr. 397', type: 'law', language: 'lv' }]);
+		const back = listSources(app, { includeProposed: true }).find((s) => s.code === 'mk397')!;
+		expect(back.id).toBe(src.id);
+		expect(back.status).toBe('proposed');
+	});
+
+	it('refuses a source an engagement uses, an AI actor and an unknown source', () => {
+		const src = aiImport();
+		publishSource(app, human, src.id);
+		expect(() => deleteSource(app, ai, src.id)).toThrow(ForbiddenError);
+		const nis = getSourceByCode(app, 'nis2')!;
+		const e = createEngagement(app, human, { name: 'A', auditeeName: 'B', startDate: '2026-11-16' });
+		selectRequirements(app, human, e.id, [nis2('i').id]);
+		expect(() => deleteSource(app, human, nis.id)).toThrow(/used by an engagement/);
+		expect(getSourceByCode(app, 'nis2')).not.toBeNull();
+		expect(() => deleteSource(app, human, 'nope')).toThrow(/not found/);
 	});
 });

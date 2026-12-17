@@ -27,6 +27,8 @@ export const ICONS = {
 	// The evidence of a requirement on its page (#222).
 	nofile: 'M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9zM14 3v6h6M9.5 12.5l5 5M14.5 12.5l-5 5',
 	unlink:
-		'M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7M3 3l18 18'
+		'M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7M3 3l18 18',
+	// Delete an imported library source (#269).
+	trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'
 } as const;
 export type IconName = keyof typeof ICONS;

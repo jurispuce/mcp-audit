@@ -13,7 +13,7 @@ import {
 	uploadLibraryDocuments
 } from '#lib/domain/library-documents.ts';
 import { importSourceYaml } from '#lib/domain/library-import.ts';
-import { listLibraryProposals } from '#lib/domain/library-review.ts';
+import { deleteSource, listLibraryProposals, sourceDeleteInfo } from '#lib/domain/library-review.ts';
 import { loadConfig } from '#lib/server/config.ts';
 import { appDatabase } from '#lib/server/db.ts';
 import { formFailure, uiActor } from '#lib/server/http.ts';
@@ -25,7 +25,12 @@ export const load: PageServerLoad = () => {
 	const app = appDatabase();
 	const p = listLibraryProposals(app);
 	return {
-		documents: listLibraryDocuments(app).map((d) => ({ ...d, createdAt: d.createdAt.toISOString() })),
+		documents: listLibraryDocuments(app).map((d) => ({
+			...d,
+			createdAt: d.createdAt.toISOString(),
+			// How many requirements each imported source holds and how many engagements use it (#269).
+			sources: d.sources.map((s) => ({ ...s, ...sourceDeleteInfo(app, s.id) }))
+		})),
 		sources: listSources(app, { includeProposed: true }).map((s) => ({
 			code: s.code,
 			title: s.title,
@@ -85,6 +90,19 @@ export const actions: Actions = {
 			return {
 				success: `${added.length} ${added.length === 1 ? 'document' : 'documents'} added.${notes.length ? ` ${notes.join(' ')}` : ''}`,
 				uploaded: added[0]?.document?.id ?? null
+			};
+		} catch (e) {
+			return formFailure(e);
+		}
+	},
+	// Deleting an imported source with its requirements and links (#269).
+	deleteSource: async ({ request, locals }) => {
+		const data = await request.formData();
+		try {
+			const title = String(data.get('title') ?? 'The source');
+			const r = deleteSource(appDatabase(), uiActor(locals), String(data.get('source') ?? ''));
+			return {
+				success: `${title} deleted: ${r.requirements} ${r.requirements === 1 ? 'requirement' : 'requirements'} and ${r.links} ${r.links === 1 ? 'link' : 'links'}. They stay in the history.`
 			};
 		} catch (e) {
 			return formFailure(e);

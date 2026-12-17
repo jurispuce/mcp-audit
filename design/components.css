@@ -738,6 +738,7 @@ details.au-item > summary { cursor: pointer; min-height: var(--touch-target); di
 .au-fix__btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); cursor: pointer; }
 .au-fix__btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .au-fix__btn:hover, .au-fix__btn:focus-visible, .au-fix__btn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--accent-soft); }
+.au-fix__btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; border-color: var(--border-strong); color: var(--ink); }
 .au-fix__btn--ai { border-style: dashed; border-color: var(--ai); background: var(--ai-soft); color: var(--ai); }
 .au-fix__pop { display: none; position: absolute; right: 0; top: 50px; z-index: 5; width: 280px; flex-direction: column; gap: var(--space-1); padding: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-raised); font: 13px/18px var(--font-sans); color: var(--ink); text-align: left; }
 .au-fix:hover .au-fix__pop, .au-fix:focus-within .au-fix__pop { display: flex; }
