@@ -749,21 +749,17 @@ export function sourceRequirementList(
 	return out;
 }
 
-/** References of a source closest to one that was not found: the same leading number or prefix. */
-function closestRefs(refs: string[], wanted: string, max = 8): string[] {
-	const w = wanted.trim().toLowerCase();
-	const lead = w.match(/^[^\d]*\d+/)?.[0] ?? w.slice(0, 2);
-	const score = (r: string) => {
-		const c = r.toLowerCase();
-		if (c.startsWith(w) || w.startsWith(c)) return 0;
-		if (lead && c.startsWith(lead)) return 1;
-		if (lead && c.includes(lead.replace(/^\D+/, ''))) return 2;
-		return 3;
-	};
+/**
+ * References of a source closest to one that was not found, most similar first (#271): by edit
+ * distance with dots and dashes read alike, so "REQ-7.11.1-02" puts "REQ-7.11-1-02" first.
+ */
+export function closestRefs(refs: string[], wanted: string, max = 8): string[] {
+	const w = separatorsAlike(normalizeRef(wanted));
+	const limit = Math.max(3, Math.ceil(w.length / 3));
 	return refs
-		.map((r) => ({ r, s: score(r) }))
-		.filter((x) => x.s < 3)
-		.sort((a, b) => a.s - b.s || collator.compare(a.r, b.r))
+		.map((r) => ({ r, d: editDistance(separatorsAlike(normalizeRef(r)), w) }))
+		.filter((x) => x.d <= limit)
+		.sort((a, b) => a.d - b.d || collator.compare(a.r, b.r))
 		.slice(0, max)
 		.map((x) => x.r);
 }
@@ -1214,10 +1210,31 @@ export function refMatches<T extends { ref_code: string }>(pool: T[], wanted: st
 	if (exact.length) return exact;
 	const { parts, role } = refParts(wanted);
 	if (parts.length !== 1) return [];
-	return pool.filter((r) => {
+	const covered = pool.filter((r) => {
 		const p = refParts(r.ref_code);
 		return p.parts.includes(parts[0]!) && (!role || p.role === role);
 	});
+	if (covered.length) return covered;
+	// "REQ-7.11.1-02" for a stored "REQ-7.11-1-02": a dot and a dash between parts are the same (#271).
+	const s = separatorsAlike(w);
+	return pool.filter((r) => separatorsAlike(normalizeRef(r.ref_code)) === s);
+}
+
+/** A reference with every dot, hyphen, en or em dash between two parts read as one separator (#271). */
+export function separatorsAlike(ref: string): string {
+	return ref.replace(/\s*[.\-–—]\s*/g, '.');
+}
+
+/** Edit distance between two strings (insertions, deletions, substitutions). */
+function editDistance(a: string, b: string): number {
+	let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+	for (let i = 1; i <= a.length; i++) {
+		const cur = [i];
+		for (let j = 1; j <= b.length; j++)
+			cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+		prev = cur;
+	}
+	return prev[b.length]!;
 }
 
 // ---- Helpers for tools (MCP and in-app AI)
